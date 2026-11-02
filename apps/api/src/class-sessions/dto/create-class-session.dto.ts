@@ -1,0 +1,29 @@
+import { Transform } from 'class-transformer';
+import { IsEnum, IsOptional, IsUUID, Matches } from 'class-validator';
+import { AmbiguousTimeResolutionDto } from './generate-class-sessions.dto';
+
+const trim = ({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value;
+
+export class CreateClassSessionDto {
+  @IsUUID()
+  classGroupId!: string;
+
+  @IsUUID()
+  instructorId!: string;
+
+  @Transform(trim)
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  sessionDate!: string;
+
+  @Transform(trim)
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/)
+  startTime!: string;
+
+  @Transform(trim)
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/)
+  endTime!: string;
+
+  @IsOptional()
+  @IsEnum(AmbiguousTimeResolutionDto)
+  ambiguousTimeResolution?: AmbiguousTimeResolutionDto;
+}

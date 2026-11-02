@@ -4,10 +4,12 @@ import { ListClassGroupsQueryDto } from './dto/list-class-groups-query.dto';
 import { CreateRecurringScheduleDto, UpdateRecurringScheduleDto } from './dto/recurring-schedule.dto';
 import { UpdateClassGroupDto } from './dto/update-class-group.dto';
 import { ClassGroupsService } from './class-groups.service';
+import { GenerateClassSessionsDto } from '../class-sessions/dto/generate-class-sessions.dto';
+import { ClassSessionsService } from '../class-sessions/class-sessions.service';
 
 @Controller('class-groups')
 export class ClassGroupsController {
-  constructor(private readonly classGroupsService: ClassGroupsService) {}
+  constructor(private readonly classGroupsService: ClassGroupsService, private readonly classSessionsService: ClassSessionsService) {}
 
   @Get()
   list(@Query() query: ListClassGroupsQueryDto) { return this.classGroupsService.list(query); }
@@ -43,4 +45,11 @@ export class ClassGroupsController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Param('scheduleId', new ParseUUIDPipe()) scheduleId: string
   ) { return this.classGroupsService.deleteSchedule(id, scheduleId); }
+
+  @Post(':id/schedules/:scheduleId/generate')
+  generateSessions(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('scheduleId', new ParseUUIDPipe()) scheduleId: string,
+    @Body() dto: GenerateClassSessionsDto
+  ) { return this.classSessionsService.generateFromSchedule(id, scheduleId, dto); }
 }

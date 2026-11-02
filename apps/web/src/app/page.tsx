@@ -141,7 +141,7 @@ export default function DashboardPage() {
 
         <div className="nav-label nav-label-lower">MANAGE</div>
         <nav className="main-nav" aria-label="Management navigation">
-          <a className="nav-link muted-link" href="#schedule"><Clock3 size={18} /><span>Schedule</span><span className="soon-pill">Soon</span></a>
+          <Link className="nav-link" href="/class-sessions"><Clock3 size={18} /><span>Class Sessions</span></Link>
           <a className="nav-link muted-link" href="#settings"><Settings2 size={18} /><span>Settings</span></a>
         </nav>
 

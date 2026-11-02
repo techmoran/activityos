@@ -33,7 +33,11 @@ export PATH="/Applications/Docker.app/Contents/Resources/bin:$PATH"
 
 The API is the only application component that connects to PostgreSQL. For this local-only milestone it scopes requests to the seeded organization selected by `DEMO_ORGANIZATION_SLUG` (default: `demo-dance-academy`). The browser never supplies organization ownership IDs.
 
-The instructor/class schedule migration adds an organization timezone (default `America/Los_Angeles`) and an empty `recurring_schedules` table. Apply additive migrations to an existing database with `pnpm db:deploy`; this does not reseed or reset existing records. Class and schedule times are weekly local wall-clock times in that organization's IANA timezone. Individual class sessions are not generated.
+The instructor/class schedule migration adds an organization timezone (default `America/Los_Angeles`) and an empty `recurring_schedules` table. Apply additive migrations to an existing database with `pnpm db:deploy`; this does not reseed or reset existing records. Class and schedule times are weekly local wall-clock times in that organization's IANA timezone.
+
+The v0.5 E1.1 class-session schema stores a session's local date and wall-clock times, timezone snapshot, and UTC instants. A nullable recurring-schedule reference distinguishes one-time sessions, while a unique schedule/date key makes recurring generation idempotent. Session history stores before/after JSON snapshots; `actor_id` remains nullable and is not tied to an account table because authentication is not implemented. The E1.2 API uses Node.js 26's built-in Temporal API (`PlainDateTime.toZonedDateTime` with `earlier` and `later`, then round-trips to the requested local time) to distinguish normal times, nonexistent spring-forward times, and ambiguous fall-back times without a fixed offset or added timezone package. It generates from recurring schedules for a validated range of up to 56 local calendar dates, starting today in the organization's timezone. It creates scheduled occurrences only, skips and reports nonexistent local times, and requires an explicit `EARLIER` or `LATER` choice for ambiguous times. Generation checks conflicts with other active weekly templates and scheduled sessions for the same instructor; adjacent sessions are allowed. Repeated and concurrent generation requests safely reuse the unique schedule/date key. Generated session snapshots remain unchanged when their recurring template is later edited.
+
+Deleting an unreferenced recurring schedule removes the template. Deleting a schedule referenced by generated sessions archives it, preserves those sessions, and keeps the template visible in the archived-schedules list. Archived schedules cannot generate more sessions. Generation and schedule/timezone mutations take an organization row lock, followed by class-group and instructor locks in the documented order, so supported API operations serialize within an organization. Direct database writes that bypass this protocol are outside the application-level conflict guarantee. The endpoint is `POST /api/v1/class-groups/:id/schedules/:scheduleId/generate` with `fromDate`, `toDate`, and optional `ambiguousTimeResolution` (`EARLIER` or `LATER`). Schedule edits do not reconcile already-generated sessions; future-session reconciliation requires an explicit workflow. E1.2 did not include one-time session creation or a session calendar UI; E1.3 adds the one-time session API only.
 
 Timezone changes are validated as IANA identifiers. An organization with any recurring schedules cannot change its timezone; delete its weekly rules first. Schedule strings remain local wall-clock values and are never converted when the timezone changes. Timezone updates and schedule mutations lock the organization row in the same PostgreSQL transaction. Schedule conflict operations then acquire locks in this order: organization row, class-group advisory lock, instructor advisory lock. Instructor reassignment also takes a class-group row lock between the class-group and instructor locks. This serializes supported API writes. Direct database writes that bypass these locks are outside the application-level conflict guarantee.
 
@@ -44,6 +48,44 @@ Enrollment history uses `ACTIVE` and `INACTIVE` periods. Re-enrollment creates a
 The local enrollment count was previously reported as 32 and later inspected as 37. The latest five rows were created between 2026-11-02 09:38:33Z and 09:40:31Z; one previously active period was also ended through a transfer, explaining the later active/inactive split. No rows were changed to reconcile the count. The database does not record which user or operation created those rows.
 
 New enrollments and re-enrollment periods require both the student and class group to be active. Deactivation retains the enrollment row. Transfers end the source period with `TRANSFERRED` and link it to the newly created destination period. Students may be actively enrolled in multiple class groups.
+
+### Class session management API (E1.3)
+
+These endpoints are organization-scoped through the local `DEMO_ORGANIZATION_SLUG` setting. Authentication is not implemented, so keep them in local development. Dates and times are local wall-clock values in the organization's IANA timezone; clients do not set `organizationId` or `timeZone`.
+
+- `GET /api/v1/class-sessions` lists sessions with optional `fromDate`, `toDate`, `classGroupId`, `instructorId`, and `status` filters. Dates compare against the stored organization-local calendar date. Results are ordered by date, local start time, then ID. Pagination uses `page` (default 1) and `pageSize` (default 25, maximum 100); response includes `meta.total` and `meta.pageCount`.
+- `GET /api/v1/class-sessions/:id` returns the session, group, instructor, source schedule (including archived sources), reschedule links, and ordered history.
+- `POST /api/v1/class-sessions` creates one standalone session. The server uses the organization's current timezone and leaves `recurringScheduleId` null.
+
+```json
+{
+  "classGroupId": "<class-group-uuid>",
+  "instructorId": "<instructor-uuid>",
+  "sessionDate": "2030-03-04",
+  "startTime": "17:00",
+  "endTime": "18:00"
+}
+```
+
+- `PATCH /api/v1/class-sessions/:id` edits only `SCHEDULED` session dates, local times, and instructor. It preserves the ID and recurring-schedule source; omitted fields remain unchanged. Changing an ambiguous fall-back local time requires `ambiguousTimeResolution: "EARLIER"` or `"LATER"`.
+- `POST /api/v1/class-sessions/:id/cancel` requires a non-empty `reason`, changes status to `CANCELLED`, and retains the row.
+- `POST /api/v1/class-sessions/:id/reschedule` requires replacement `sessionDate`, `startTime`, and `endTime`, with optional `instructorId` (defaults to the existing instructor) and optional DST resolution. It atomically cancels the original, creates a new one-time session ID linked through `rescheduledFromSessionId`, and writes history for both records. It does not change the recurring template or other occurrences.
+
+```http
+PATCH /api/v1/class-sessions/<session-uuid>
+Content-Type: application/json
+{"sessionDate":"2030-03-05","startTime":"17:30","endTime":"18:30"}
+
+POST /api/v1/class-sessions/<session-uuid>/cancel
+Content-Type: application/json
+{"reason":"Instructor unavailable"}
+
+POST /api/v1/class-sessions/<session-uuid>/reschedule
+Content-Type: application/json
+{"sessionDate":"2030-03-06","startTime":"18:00","endTime":"19:00","instructorId":"<instructor-uuid>"}
+```
+
+Creation, editing, cancellation, and rescheduling append `ClassSessionHistory` entries with before/after snapshots and a null actor until authentication exists. Nonexistent spring-forward local times are rejected for these individual-session operations; ambiguous fall-back times require an explicit resolution. Instructor conflicts are checked against scheduled sessions and unarchived recurring templates; adjacent times are accepted, while cancelled and completed sessions do not block availability. Session writes use organization, class-group, and instructor locks and are serialized with supported schedule/timezone API writes. Direct database writes can bypass application-level conflict checks. Ordinary edits and rescheduling do not reconcile other generated occurrences.
 
 ## Useful commands
 

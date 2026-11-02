@@ -14,7 +14,7 @@ const classGroupSelect = {
   createdAt: true, updatedAt: true,
   instructor: { select: { id: true, firstName: true, lastName: true, email: true, phone: true, status: true } },
   organization: { select: { timezone: true } },
-  recurringSchedules: { orderBy: [{ dayOfWeek: 'asc' }, { startTime: 'asc' }], select: { id: true, dayOfWeek: true, startTime: true, endTime: true } },
+  recurringSchedules: { where: { archivedAt: null }, orderBy: [{ dayOfWeek: 'asc' }, { startTime: 'asc' }], select: { id: true, dayOfWeek: true, startTime: true, endTime: true, archivedAt: true } },
   _count: { select: { enrollments: { where: { status: 'ACTIVE' } } } }
 } satisfies Prisma.ClassGroupSelect;
 
@@ -44,14 +44,21 @@ export class ClassGroupsService {
       ] })) } : {})
     };
     const rows = await this.prisma.classGroup.findMany({ where, orderBy: { name: 'asc' }, select: classGroupSelect });
-    return { data: rows.map(toClassGroupView) };
+    return { data: rows.map((group) => ({ ...toClassGroupView(group), archivedSchedules: [] })) };
   }
 
   async getById(id: string) {
     const organizationId = await this.demoOrganization.getId();
-    const group = await this.prisma.classGroup.findFirst({ where: { id, organizationId }, select: classGroupSelect });
+    const [group, archivedSchedules] = await Promise.all([
+      this.prisma.classGroup.findFirst({ where: { id, organizationId }, select: classGroupSelect }),
+      this.prisma.recurringSchedule.findMany({
+        where: { classGroupId: id, organizationId, archivedAt: { not: null } },
+        orderBy: [{ dayOfWeek: 'asc' }, { startTime: 'asc' }],
+        select: { id: true, dayOfWeek: true, startTime: true, endTime: true, archivedAt: true }
+      })
+    ]);
     if (!group) throw new NotFoundException('Class group not found');
-    return { data: toClassGroupView(group) };
+    return { data: { ...toClassGroupView(group), archivedSchedules } };
   }
 
   async create(dto: CreateClassGroupDto) {
@@ -101,7 +108,7 @@ export class ClassGroupsService {
       if (dto.instructorId !== undefined && dto.instructorId !== current.instructorId) {
         await this.assertActiveInstructor(dto.instructorId, organizationId, tx);
         await this.lockInstructorSchedule(tx, organizationId, dto.instructorId);
-        const schedules = await tx.recurringSchedule.findMany({ where: { classGroupId: id, organizationId } });
+        const schedules = await tx.recurringSchedule.findMany({ where: { classGroupId: id, organizationId, archivedAt: null } });
         for (const schedule of schedules) {
           await this.assertNoScheduleConflict(organizationId, id, dto.instructorId, schedule.dayOfWeek, schedule.startTime, schedule.endTime, schedule.id, tx);
         }
@@ -117,11 +124,17 @@ export class ClassGroupsService {
     const data = await this.prisma.$transaction(async (tx) => {
       const group = await tx.classGroup.findFirst({ where: { id: classGroupId, organizationId }, select: { id: true, organization: { select: { timezone: true } } } });
       if (!group) throw new NotFoundException('Class group not found');
-      const schedules = await tx.recurringSchedule.findMany({
-        where: { classGroupId, organizationId }, orderBy: [{ dayOfWeek: 'asc' }, { startTime: 'asc' }],
-        select: { id: true, classGroupId: true, dayOfWeek: true, startTime: true, endTime: true, createdAt: true, updatedAt: true }
-      });
-      return { timezone: group.organization.timezone, schedules };
+      const [schedules, archivedSchedules] = await Promise.all([
+        tx.recurringSchedule.findMany({
+          where: { classGroupId, organizationId, archivedAt: null }, orderBy: [{ dayOfWeek: 'asc' }, { startTime: 'asc' }],
+          select: { id: true, classGroupId: true, dayOfWeek: true, startTime: true, endTime: true, archivedAt: true, createdAt: true, updatedAt: true }
+        }),
+        tx.recurringSchedule.findMany({
+          where: { classGroupId, organizationId, archivedAt: { not: null } }, orderBy: [{ dayOfWeek: 'asc' }, { startTime: 'asc' }],
+          select: { id: true, classGroupId: true, dayOfWeek: true, startTime: true, endTime: true, archivedAt: true, createdAt: true, updatedAt: true }
+        })
+      ]);
+      return { timezone: group.organization.timezone, schedules, archivedSchedules };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
     return { data };
   }
@@ -155,7 +168,7 @@ export class ClassGroupsService {
         await this.lockOrganizationSchedules(tx, organizationId);
         await this.lockClassGroupSchedule(tx, organizationId, classGroupId);
         const group = await this.getGroupForSchedule(classGroupId, organizationId, tx);
-        const existing = await tx.recurringSchedule.findFirst({ where: { id: scheduleId, classGroupId, organizationId } });
+        const existing = await tx.recurringSchedule.findFirst({ where: { id: scheduleId, classGroupId, organizationId, archivedAt: null } });
         if (!existing) throw new NotFoundException('Recurring schedule not found');
         const next = {
           dayOfWeek: dto.dayOfWeek ?? existing.dayOfWeek,
@@ -179,13 +192,31 @@ export class ClassGroupsService {
 
   async deleteSchedule(classGroupId: string, scheduleId: string) {
     const organizationId = await this.demoOrganization.getId();
-    const deleted = await this.prisma.$transaction(async (tx) => {
+    const outcome = await this.prisma.$transaction(async (tx) => {
       await this.lockOrganizationSchedules(tx, organizationId);
+      await this.lockClassGroupSchedule(tx, organizationId, classGroupId);
+      await this.lockClassGroupForCapacity(tx, organizationId, classGroupId);
       await this.getGroupForSchedule(classGroupId, organizationId, tx);
-      return tx.recurringSchedule.deleteMany({ where: { id: scheduleId, classGroupId, organizationId } });
+      const schedule = await tx.recurringSchedule.findFirst({
+        where: { id: scheduleId, classGroupId, organizationId },
+        select: { id: true, archivedAt: true }
+      });
+      if (!schedule) throw new NotFoundException('Recurring schedule not found');
+      const sessionCount = await tx.classSession.count({ where: { organizationId, recurringScheduleId: scheduleId } });
+      if (sessionCount > 0) {
+        if (!schedule.archivedAt) {
+          await tx.recurringSchedule.updateMany({
+            where: { id: scheduleId, classGroupId, organizationId, archivedAt: null },
+            data: { archivedAt: new Date() }
+          });
+        }
+        return { id: scheduleId, deleted: false, archived: true };
+      }
+      const deleted = await tx.recurringSchedule.deleteMany({ where: { id: scheduleId, classGroupId, organizationId } });
+      if (deleted.count === 0) throw new NotFoundException('Recurring schedule not found');
+      return { id: scheduleId, deleted: true, archived: false };
     });
-    if (deleted.count === 0) throw new NotFoundException('Recurring schedule not found');
-    return { data: { id: scheduleId, deleted: true } };
+    return { data: outcome };
   }
 
   private async getGroupForSchedule(id: string, organizationId: string, client: Prisma.TransactionClient | PrismaService = this.prisma) {
@@ -208,7 +239,7 @@ export class ClassGroupsService {
   private async assertNoScheduleConflict(organizationId: string, classGroupId: string, instructorId: string, dayOfWeek: number, startTime: string, endTime: string, excludeId?: string, client: Prisma.TransactionClient | PrismaService = this.prisma) {
     const existing = await client.recurringSchedule.findMany({
       where: {
-        organizationId, dayOfWeek,
+        organizationId, dayOfWeek, archivedAt: null,
         ...(excludeId ? { id: { not: excludeId } } : {}),
         classGroup: { instructorId }
       }, select: {

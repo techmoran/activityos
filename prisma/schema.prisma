@@ -19,6 +19,8 @@ model Organization {
   classGroups        ClassGroup[]
   enrollments        Enrollment[]
   recurringSchedules RecurringSchedule[]
+  classSessions      ClassSession[]
+  classSessionHistory ClassSessionHistory[]
 
   @@map("organizations")
 }
@@ -54,6 +56,7 @@ model Instructor {
   updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
   organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   classGroups    ClassGroup[]
+  classSessions  ClassSession[]
 
   @@unique([id, organizationId])
   @@index([organizationId, lastName, firstName])
@@ -74,6 +77,7 @@ model ClassGroup {
   instructor         Instructor          @relation(fields: [instructorId, organizationId], references: [id, organizationId], onDelete: Restrict)
   enrollments        Enrollment[]
   recurringSchedules RecurringSchedule[]
+  classSessions      ClassSession[]
 
   @@unique([id, organizationId])
   @@index([organizationId, status, name])
@@ -88,15 +92,85 @@ model RecurringSchedule {
   dayOfWeek      Int          @map("day_of_week")
   startTime      String       @map("start_time") @db.VarChar(5)
   endTime        String       @map("end_time") @db.VarChar(5)
+  archivedAt     DateTime?    @map("archived_at") @db.Timestamptz(6)
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   classGroup     ClassGroup   @relation(fields: [classGroupId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  classSessions  ClassSession[]
 
   @@unique([classGroupId, dayOfWeek, startTime, endTime])
+  @@unique([id, organizationId, classGroupId], map: "recurring_schedules_id_organization_class_group_key")
   @@index([organizationId, dayOfWeek])
   @@index([classGroupId, dayOfWeek])
   @@map("recurring_schedules")
+}
+
+enum ClassSessionStatus {
+  SCHEDULED
+  CANCELLED
+  COMPLETED
+}
+
+enum ClassSessionChangeType {
+  CREATED
+  UPDATED
+  CANCELLED
+  RESCHEDULED
+}
+
+model ClassSession {
+  id                       String             @id @default(uuid()) @db.Uuid
+  organizationId           String             @map("organization_id") @db.Uuid
+  classGroupId             String             @map("class_group_id") @db.Uuid
+  instructorId             String             @map("instructor_id") @db.Uuid
+  recurringScheduleId      String?            @map("recurring_schedule_id") @db.Uuid
+  sessionDate              DateTime           @map("session_date") @db.Date
+  startTime                String             @map("start_time") @db.VarChar(5)
+  endTime                  String             @map("end_time") @db.VarChar(5)
+  timeZone                 String             @map("time_zone") @db.VarChar(64)
+  startsAt                 DateTime           @map("starts_at") @db.Timestamptz(6)
+  endsAt                   DateTime           @map("ends_at") @db.Timestamptz(6)
+  status                   ClassSessionStatus @default(SCHEDULED)
+  cancellationReason       String?            @map("cancellation_reason")
+  rescheduledFromSessionId String?            @map("rescheduled_from_session_id") @db.Uuid
+  createdAt                DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization             Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  classGroup               ClassGroup         @relation(fields: [classGroupId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  instructor               Instructor         @relation(fields: [instructorId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  recurringSchedule        RecurringSchedule? @relation(fields: [recurringScheduleId, organizationId, classGroupId], references: [id, organizationId, classGroupId], onDelete: Restrict, map: "class_sessions_recurring_schedule_id_organization_id_class_grou")
+  rescheduledFrom          ClassSession?      @relation("ClassSessionReschedule", fields: [rescheduledFromSessionId, organizationId, classGroupId], references: [id, organizationId, classGroupId], onDelete: Restrict, map: "class_sessions_rescheduled_from_session_id_organization_id_clas")
+  rescheduledTo            ClassSession?      @relation("ClassSessionReschedule")
+  history                  ClassSessionHistory[]
+
+  @@unique([id, organizationId], map: "class_sessions_id_organization_key")
+  @@unique([id, organizationId, classGroupId], map: "class_sessions_id_organization_class_group_key")
+  @@unique([organizationId, recurringScheduleId, sessionDate], map: "class_sessions_schedule_date_key")
+  @@unique([rescheduledFromSessionId, organizationId, classGroupId], map: "class_sessions_rescheduled_from_session_org_group_key")
+  @@index([organizationId, startsAt])
+  @@index([organizationId, classGroupId, startsAt])
+  @@index([organizationId, instructorId, startsAt])
+  @@index([recurringScheduleId, sessionDate])
+  @@index([organizationId, status, startsAt])
+  @@map("class_sessions")
+}
+
+model ClassSessionHistory {
+  id             String                 @id @default(uuid()) @db.Uuid
+  organizationId String                 @map("organization_id") @db.Uuid
+  classSessionId String                 @map("class_session_id") @db.Uuid
+  changeType     ClassSessionChangeType @map("change_type")
+  previousValues Json?                  @map("previous_values") @db.JsonB
+  newValues      Json?                  @map("new_values") @db.JsonB
+  changedAt      DateTime               @default(now()) @map("changed_at") @db.Timestamptz(6)
+  actorId        String?                @map("actor_id") @db.Uuid
+  organization   Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  classSession   ClassSession           @relation(fields: [classSessionId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([organizationId, classSessionId, changedAt], map: "class_session_history_organization_id_class_session_id_changed_")
+  @@index([organizationId, changedAt])
+  @@map("class_session_history")
 }
 
 model Enrollment {

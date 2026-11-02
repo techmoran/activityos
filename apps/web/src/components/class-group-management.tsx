@@ -87,6 +87,7 @@ export function ClassGroupDetails() {
   const [editing, setEditing] = useState(false);
   const [scheduleEdit, setScheduleEdit] = useState<Schedule | null | undefined>(undefined);
   const [busySchedule, setBusySchedule] = useState('');
+  const [scheduleNotice, setScheduleNotice] = useState('');
   const load = useCallback(async () => {
     setLoading(true); setError('');
     try { setGroup(await apiRequest<ClassGroup>(`/class-groups/${params.id}`)); }
@@ -104,9 +105,13 @@ export function ClassGroupDetails() {
   useEffect(() => { apiRequest<Instructor[]>('/instructors?status=ALL').then(setInstructors).catch((err) => setError(errorText(err))); }, []);
 
   async function removeSchedule(schedule: Schedule) {
-    if (!window.confirm(`Remove the recurring schedule ${scheduleSummary(schedule)}? This removes the weekly rule only.`)) return;
-    setBusySchedule(schedule.id); setError('');
-    try { await apiRequest(`/class-groups/${params.id}/schedules/${schedule.id}`, { method: 'DELETE' }); await load(); }
+    if (!window.confirm(`Remove the recurring schedule ${scheduleSummary(schedule)}? Existing generated sessions will be preserved.`)) return;
+    setBusySchedule(schedule.id); setError(''); setScheduleNotice('');
+    try {
+      const result = await apiRequest<{ archived: boolean }>(`/class-groups/${params.id}/schedules/${schedule.id}`, { method: 'DELETE' });
+      if (result.archived) setScheduleNotice('Schedule archived. Its generated class sessions remain available in history.');
+      await load();
+    }
     catch (err) { setError(errorText(err)); }
     finally { setBusySchedule(''); }
   }
@@ -119,7 +124,9 @@ export function ClassGroupDetails() {
       <section className="welcome-row"><div><div className="eyebrow">ACTIVITY GROUP DETAILS</div><h1>{group.name}</h1><p>{group.description || 'No description added.'}</p></div><button className="primary-button" onClick={() => setEditing(true)}>Edit class group</button></section>
       <div className="detail-stats"><div className="stat-card"><div className="stat-label">Primary instructor</div><div className="stat-value small-value">{group.instructor.firstName} {group.instructor.lastName}</div><div className="stat-note">{group.instructor.email ?? 'No email added'} · {group.instructor.status.toLowerCase()}</div>{group.instructor.status === 'INACTIVE' && <span className="status-pill status-inactive">Assigned instructor is inactive</span>}</div><div className="stat-card"><div className="stat-label">Capacity</div><div className="stat-value">{group.activeEnrollmentCount}<span className="capacity-divider"> / </span>{group.capacity}</div><div className="stat-note">{group.isFull ? 'Class is full' : `${group.remainingCapacity} spots remaining`}</div></div><div className="stat-card"><div className="stat-label">Organization timezone</div><div className="stat-value small-value">{group.organization.timezone}</div><div className="stat-note">Weekly times use this local timezone</div></div></div>
       <section className="panel management-panel schedule-panel"><div className="panel-header"><div><h2>Weekly schedule</h2><p>Recurring times; individual class sessions are not generated.</p></div><button className="primary-button" onClick={() => setScheduleEdit(null)}><Plus size={16} /> Add schedule</button></div>
+        {scheduleNotice && <div className="success-message" role="status">{scheduleNotice}</div>}
         <div className="management-list">{group.recurringSchedules.map((schedule) => <article className="management-row" key={schedule.id}><div className="class-color"><Clock3 size={18} /></div><div className="management-main"><strong>{weekday(schedule.dayOfWeek)}</strong><small>{formatLocalTime(schedule.startTime)}–{formatLocalTime(schedule.endTime)} · {group.organization.timezone}</small></div><div className="management-actions"><button className="secondary-button" onClick={() => setScheduleEdit(schedule)}>Edit</button><button className="secondary-button" disabled={busySchedule === schedule.id} onClick={() => void removeSchedule(schedule)}>{busySchedule === schedule.id ? 'Removing…' : 'Remove'}</button></div></article>)}{group.recurringSchedules.length === 0 && <div className="management-state">No weekly schedules yet. Add the first schedule for this group.</div>}</div>
+        {group.archivedSchedules.length > 0 && <div className="management-list archived-schedule-list"><h3>Archived schedules</h3>{group.archivedSchedules.map((schedule) => <article className="management-row" key={schedule.id}><div className="class-color"><Clock3 size={18} /></div><div className="management-main"><strong>{weekday(schedule.dayOfWeek)} <span className="status-pill status-inactive">Archived</span></strong><small>{formatLocalTime(schedule.startTime)}–{formatLocalTime(schedule.endTime)} · {group.organization.timezone}</small></div></article>)}</div>}
       </section>
       <EnrollmentManagement classGroupId={group.id} onChanged={() => void load()} />
     </>}

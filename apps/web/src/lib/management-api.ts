@@ -25,10 +25,10 @@ export type Instructor = {
   status: 'ACTIVE' | 'INACTIVE'; classGroups: { id: string; name: string; status?: string; capacity?: number; activeEnrollmentCount?: number }[];
 };
 
-export type Schedule = { id: string; dayOfWeek: number; startTime: string; endTime: string };
+export type Schedule = { id: string; dayOfWeek: number; startTime: string; endTime: string; archivedAt?: string | null };
 
 export type ClassGroup = {
   id: string; name: string; description: string | null; capacity: number; status: 'ACTIVE' | 'INACTIVE'; instructorId: string;
-  instructor: Instructor; organization: { timezone: string }; recurringSchedules: Schedule[];
+  instructor: Instructor; organization: { timezone: string }; recurringSchedules: Schedule[]; archivedSchedules: Schedule[];
   activeEnrollmentCount: number; remainingCapacity: number; isFull: boolean;
 };

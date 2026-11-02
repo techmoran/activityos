@@ -1,0 +1,42 @@
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { ClassSessionsService } from './class-sessions.service';
+import { ListClassSessionsDto } from './dto/list-class-sessions.dto';
+import { CreateClassSessionDto } from './dto/create-class-session.dto';
+import { UpdateClassSessionDto } from './dto/update-class-session.dto';
+import { CancelClassSessionDto } from './dto/cancel-class-session.dto';
+import { RescheduleClassSessionDto } from './dto/reschedule-class-session.dto';
+
+@Controller('class-sessions')
+export class ClassSessionsController {
+  constructor(private readonly classSessionsService: ClassSessionsService) {}
+
+  @Get()
+  list(@Query() query: ListClassSessionsDto) {
+    return this.classSessionsService.list(query);
+  }
+
+  @Get(':id')
+  getById(@Param('id', new ParseUUIDPipe()) id: string) {
+    return this.classSessionsService.getById(id);
+  }
+
+  @Post()
+  create(@Body() dto: CreateClassSessionDto) {
+    return this.classSessionsService.createOneTime(dto);
+  }
+
+  @Patch(':id')
+  update(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: UpdateClassSessionDto) {
+    return this.classSessionsService.updateSession(id, dto);
+  }
+
+  @Post(':id/cancel')
+  cancel(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: CancelClassSessionDto) {
+    return this.classSessionsService.cancelSession(id, dto);
+  }
+
+  @Post(':id/reschedule')
+  reschedule(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: RescheduleClassSessionDto) {
+    return this.classSessionsService.rescheduleSession(id, dto);
+  }
+}

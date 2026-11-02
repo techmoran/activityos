@@ -1,0 +1,845 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { DemoOrganizationService } from '../common/demo-organization.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { AmbiguousTimeResolutionDto, GenerateClassSessionsDto } from './dto/generate-class-sessions.dto';
+import { ListClassSessionsDto } from './dto/list-class-sessions.dto';
+import { CreateClassSessionDto } from './dto/create-class-session.dto';
+import { UpdateClassSessionDto } from './dto/update-class-session.dto';
+import { CancelClassSessionDto } from './dto/cancel-class-session.dto';
+import { RescheduleClassSessionDto } from './dto/reschedule-class-session.dto';
+import {
+  getGenerationDates,
+  getIsoWeekday,
+  intervalsOverlap,
+  LocalTimeResolution,
+  resolveLocalDateTime,
+  SessionDateRangeError
+} from './session-time';
+
+type GenerationConflict = {
+  sessionDate: string;
+  type: 'RECURRING_SCHEDULE' | 'CLASS_SESSION' | 'GENERATED_OCCURRENCE';
+  conflictingClassGroupId: string;
+  conflictingClassGroupName: string;
+  conflictingScheduleId?: string;
+  conflictingSessionId?: string;
+  startTime: string;
+  endTime: string;
+};
+
+type SkippedOccurrence = {
+  sessionDate: string;
+  startTime: string;
+  endTime: string;
+  timeZone: string;
+  reason: 'NONEXISTENT_LOCAL_TIME' | 'AMBIGUOUS_LOCAL_TIME' | 'UTC_END_NOT_AFTER_START';
+  affectedLocalTimes?: string[];
+  earlierUtc?: string[];
+  laterUtc?: string[];
+};
+
+const sessionRelatedSelect = {
+  id: true,
+  sessionDate: true,
+  startTime: true,
+  endTime: true,
+  timeZone: true,
+  startsAt: true,
+  endsAt: true,
+  status: true,
+  cancellationReason: true,
+  rescheduledFromSessionId: true
+} satisfies Prisma.ClassSessionSelect;
+
+const sessionDetailInclude = {
+  classGroup: { select: { id: true, name: true, status: true } },
+  instructor: { select: { id: true, firstName: true, lastName: true, status: true } },
+  recurringSchedule: { select: { id: true, dayOfWeek: true, startTime: true, endTime: true, archivedAt: true } },
+  rescheduledFrom: { select: sessionRelatedSelect },
+  rescheduledTo: { select: sessionRelatedSelect },
+  history: {
+    orderBy: [{ changedAt: 'asc' as const }, { id: 'asc' as const }],
+    select: { id: true, changeType: true, previousValues: true, newValues: true, changedAt: true, actorId: true }
+  }
+} satisfies Prisma.ClassSessionInclude;
+
+@Injectable()
+export class ClassSessionsService {
+  constructor(private readonly prisma: PrismaService, private readonly demoOrganization: DemoOrganizationService) {}
+
+  async list(query: ListClassSessionsDto) {
+    const organizationId = await this.demoOrganization.getId();
+    this.validateDateFilters(query.fromDate, query.toDate);
+    const where: Prisma.ClassSessionWhereInput = {
+      organizationId,
+      ...(query.fromDate ? { sessionDate: { gte: this.calendarDate(query.fromDate) } } : {}),
+      ...(query.toDate ? { sessionDate: { ...(query.fromDate ? { gte: this.calendarDate(query.fromDate) } : {}), lte: this.calendarDate(query.toDate) } } : {}),
+      ...(query.classGroupId ? { classGroupId: query.classGroupId } : {}),
+      ...(query.instructorId ? { instructorId: query.instructorId } : {}),
+      ...(query.status ? { status: query.status } : {})
+    };
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? 25;
+    const [rows, total] = await Promise.all([
+      this.prisma.classSession.findMany({
+        where,
+        orderBy: [{ sessionDate: 'asc' }, { startTime: 'asc' }, { id: 'asc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        include: {
+          classGroup: { select: { id: true, name: true, status: true } },
+          instructor: { select: { id: true, firstName: true, lastName: true, status: true } },
+          recurringSchedule: { select: { id: true, dayOfWeek: true, startTime: true, endTime: true, archivedAt: true } }
+        }
+      }),
+      this.prisma.classSession.count({ where })
+    ]);
+    return {
+      data: rows.map((row) => this.serializeSession(row)),
+      meta: { page, pageSize, total, pageCount: Math.ceil(total / pageSize) }
+    };
+  }
+
+  async getById(id: string) {
+    const organizationId = await this.demoOrganization.getId();
+    const data = await this.getSessionDetail(this.prisma, organizationId, id);
+    return { data };
+  }
+
+  async createOneTime(dto: CreateClassSessionDto) {
+    const organizationId = await this.demoOrganization.getId();
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOrganization(tx, organizationId);
+      await this.lockClassGroupSchedule(tx, organizationId, dto.classGroupId);
+      await this.lockClassGroupRow(tx, organizationId, dto.classGroupId);
+      const group = await tx.classGroup.findFirst({
+        where: { id: dto.classGroupId, organizationId }, select: { id: true, name: true, status: true }
+      });
+      if (!group) throw new NotFoundException('Class group not found');
+      if (group.status !== 'ACTIVE') this.throwInactiveGroup();
+
+      const instructors = await this.lockInstructorRows(tx, organizationId, [dto.instructorId]);
+      if (instructors.get(dto.instructorId) !== 'ACTIVE') this.throwUnavailableInstructor();
+      const timeZone = await this.getOrganizationTimezone(tx, organizationId);
+      const interval = this.resolveSessionInterval(dto.sessionDate, dto.startTime, dto.endTime, timeZone, dto.ambiguousTimeResolution);
+      await this.assertNoSessionConflict(tx, {
+        organizationId, classGroupId: group.id, classGroupName: group.name,
+        instructorId: dto.instructorId, sessionDate: dto.sessionDate,
+        startTime: dto.startTime, endTime: dto.endTime,
+        startsAt: interval.startsAt, endsAt: interval.endsAt
+      });
+
+      const created = await tx.classSession.create({
+        data: {
+          organizationId, classGroupId: group.id, instructorId: dto.instructorId,
+          recurringScheduleId: null, sessionDate: this.calendarDate(dto.sessionDate),
+          startTime: dto.startTime, endTime: dto.endTime, timeZone,
+          startsAt: interval.startsAt, endsAt: interval.endsAt, status: 'SCHEDULED'
+        }
+      });
+      await this.writeHistory(tx, organizationId, created.id, 'CREATED', null, this.sessionSnapshot(created));
+      return { data: await this.getSessionDetail(tx, organizationId, created.id) };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
+  }
+
+  async updateSession(id: string, dto: UpdateClassSessionDto) {
+    if (!Object.keys(dto).some((key) => key !== 'ambiguousTimeResolution')) {
+      throw new BadRequestException({ message: 'Provide at least one session field to update', fields: { session: 'No editable fields were provided.' } });
+    }
+    const organizationId = await this.demoOrganization.getId();
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOrganization(tx, organizationId);
+      const initial = await tx.classSession.findFirst({ where: { id, organizationId }, select: { classGroupId: true } });
+      if (!initial) throw new NotFoundException('Class session not found');
+      await this.lockClassGroupSchedule(tx, organizationId, initial.classGroupId);
+      await this.lockClassGroupRow(tx, organizationId, initial.classGroupId);
+      const session = await this.lockSessionRow(tx, organizationId, id);
+      this.assertScheduled(session.status);
+      const nextInstructorId = dto.instructorId ?? session.instructorId;
+      const instructors = await this.lockInstructorRows(tx, organizationId, [session.instructorId, nextInstructorId]);
+      if (dto.instructorId !== undefined && instructors.get(nextInstructorId) !== 'ACTIVE') this.throwUnavailableInstructor();
+      const group = await this.getActiveGroup(tx, organizationId, session.classGroupId);
+      const date = dto.sessionDate ?? session.sessionDate.toISOString().slice(0, 10);
+      const startTime = dto.startTime ?? session.startTime;
+      const endTime = dto.endTime ?? session.endTime;
+      let startsAt = session.startsAt;
+      let endsAt = session.endsAt;
+      const timeChanged = dto.sessionDate !== undefined || dto.startTime !== undefined || dto.endTime !== undefined;
+      if (timeChanged) {
+        const interval = this.resolveSessionInterval(date, startTime, endTime, session.timeZone, dto.ambiguousTimeResolution);
+        startsAt = interval.startsAt;
+        endsAt = interval.endsAt;
+      }
+      await this.assertNoSessionConflict(tx, {
+        organizationId, classGroupId: group.id, classGroupName: group.name,
+        instructorId: nextInstructorId, sessionDate: date, startTime, endTime, startsAt, endsAt,
+        excludeSessionId: session.id, excludeScheduleId: session.recurringScheduleId ?? undefined
+      });
+      const updated = await this.updateLockedSession(tx, organizationId, session.id, {
+          ...(dto.sessionDate !== undefined ? { sessionDate: this.calendarDate(date) } : {}),
+          ...(dto.startTime !== undefined ? { startTime } : {}),
+          ...(dto.endTime !== undefined ? { endTime } : {}),
+          ...(dto.instructorId !== undefined ? { instructorId: nextInstructorId } : {}),
+          ...(timeChanged ? { startsAt, endsAt } : {}),
+          updatedAt: new Date()
+      });
+      await this.writeHistory(tx, organizationId, session.id, 'UPDATED', this.sessionSnapshot(session), this.sessionSnapshot(updated));
+      return { data: await this.getSessionDetail(tx, organizationId, session.id) };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
+  }
+
+  async cancelSession(id: string, dto: CancelClassSessionDto) {
+    const organizationId = await this.demoOrganization.getId();
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOrganization(tx, organizationId);
+      const initial = await tx.classSession.findFirst({ where: { id, organizationId }, select: { classGroupId: true } });
+      if (!initial) throw new NotFoundException('Class session not found');
+      await this.lockClassGroupSchedule(tx, organizationId, initial.classGroupId);
+      await this.lockClassGroupRow(tx, organizationId, initial.classGroupId);
+      const session = await this.lockSessionRow(tx, organizationId, id);
+      this.assertScheduled(session.status);
+      const updated = await this.updateLockedSession(tx, organizationId, session.id, {
+        status: 'CANCELLED', cancellationReason: dto.reason, updatedAt: new Date()
+      });
+      await this.writeHistory(tx, organizationId, session.id, 'CANCELLED', this.sessionSnapshot(session), this.sessionSnapshot(updated));
+      return { data: await this.getSessionDetail(tx, organizationId, session.id) };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
+  }
+
+  async rescheduleSession(id: string, dto: RescheduleClassSessionDto) {
+    const organizationId = await this.demoOrganization.getId();
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOrganization(tx, organizationId);
+      const initial = await tx.classSession.findFirst({ where: { id, organizationId }, select: { classGroupId: true } });
+      if (!initial) throw new NotFoundException('Class session not found');
+      await this.lockClassGroupSchedule(tx, organizationId, initial.classGroupId);
+      await this.lockClassGroupRow(tx, organizationId, initial.classGroupId);
+      const original = await this.lockSessionRow(tx, organizationId, id);
+      this.assertScheduled(original.status);
+      const replacementInstructorId = dto.instructorId ?? original.instructorId;
+      const instructors = await this.lockInstructorRows(tx, organizationId, [original.instructorId, replacementInstructorId]);
+      if (instructors.get(replacementInstructorId) !== 'ACTIVE') this.throwUnavailableInstructor();
+      const group = await this.getActiveGroup(tx, organizationId, original.classGroupId);
+      const timeZone = await this.getOrganizationTimezone(tx, organizationId);
+      const interval = this.resolveSessionInterval(dto.sessionDate, dto.startTime, dto.endTime, timeZone, dto.ambiguousTimeResolution);
+      const existingReplacement = await tx.classSession.findFirst({
+        where: { organizationId, rescheduledFromSessionId: original.id }, select: { id: true }
+      });
+      if (existingReplacement) {
+        throw new BadRequestException({ message: 'This session already has a replacement', fields: { sessionId: 'A session can only be rescheduled once.' } });
+      }
+      await this.assertNoSessionConflict(tx, {
+        organizationId, classGroupId: group.id, classGroupName: group.name,
+        instructorId: replacementInstructorId, sessionDate: dto.sessionDate,
+        startTime: dto.startTime, endTime: dto.endTime,
+        startsAt: interval.startsAt, endsAt: interval.endsAt,
+        excludeSessionId: original.id, excludeScheduleId: original.recurringScheduleId ?? undefined
+      });
+
+      const replacement = await tx.classSession.create({
+        data: {
+          organizationId, classGroupId: original.classGroupId, instructorId: replacementInstructorId,
+          recurringScheduleId: null, sessionDate: this.calendarDate(dto.sessionDate),
+          startTime: dto.startTime, endTime: dto.endTime, timeZone,
+          startsAt: interval.startsAt, endsAt: interval.endsAt, status: 'SCHEDULED',
+          rescheduledFromSessionId: original.id
+        }
+      });
+      const cancelledOriginal = await this.updateLockedSession(tx, organizationId, original.id, {
+        status: 'CANCELLED', cancellationReason: `Rescheduled to session ${replacement.id}`, updatedAt: new Date()
+      });
+      await this.writeHistory(tx, organizationId, original.id, 'RESCHEDULED', this.sessionSnapshot(original), {
+        ...this.sessionSnapshot(cancelledOriginal), replacementSessionId: replacement.id
+      });
+      await this.writeHistory(tx, organizationId, replacement.id, 'RESCHEDULED', null, {
+        ...this.sessionSnapshot(replacement), sourceSessionId: original.id
+      });
+      return {
+        data: {
+          original: await this.getSessionDetail(tx, organizationId, original.id),
+          replacement: await this.getSessionDetail(tx, organizationId, replacement.id)
+        }
+      };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
+  }
+
+  async generateFromSchedule(classGroupId: string, scheduleId: string, dto: GenerateClassSessionsDto) {
+    const organizationId = await this.demoOrganization.getId();
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        // Match recurring-schedule/timezone writes: organization -> group advisory -> group row -> instructor advisory.
+        await this.lockOrganization(tx, organizationId);
+        await this.lockClassGroupSchedule(tx, organizationId, classGroupId);
+        await this.lockClassGroupRow(tx, organizationId, classGroupId);
+
+        const group = await tx.classGroup.findFirst({
+          where: { id: classGroupId, organizationId },
+          select: { id: true, name: true, status: true, instructorId: true, organization: { select: { timezone: true } } }
+        });
+        if (!group) throw new NotFoundException('Class group not found');
+        if (group.status !== 'ACTIVE') {
+          throw new BadRequestException({
+            message: 'Sessions cannot be generated for an inactive class group',
+            fields: { classGroupId: 'Activate this class group before generating sessions.' }
+          });
+        }
+
+        const schedule = await tx.recurringSchedule.findFirst({
+          where: { id: scheduleId, classGroupId, organizationId },
+          select: { id: true, dayOfWeek: true, startTime: true, endTime: true, archivedAt: true }
+        });
+        if (!schedule) throw new NotFoundException('Recurring schedule not found');
+        if (schedule.archivedAt) {
+          throw new BadRequestException({
+            message: 'Archived recurring schedules cannot generate new sessions',
+            fields: { scheduleId: 'Restore or replace this schedule before generating new sessions.' }
+          });
+        }
+
+        await this.lockInstructor(tx, organizationId, group.instructorId);
+        const instructorRows = await tx.$queryRaw<Array<{ id: string; status: string }>>`
+          SELECT "id", "status" FROM "instructors"
+          WHERE "id" = ${group.instructorId}::uuid AND "organization_id" = ${organizationId}::uuid
+          FOR UPDATE
+        `;
+        const instructor = instructorRows[0];
+        if (!instructor) throw new NotFoundException('Instructor not found');
+        if (instructor.status !== 'ACTIVE') {
+          throw new BadRequestException({
+            message: 'Sessions cannot be generated for an inactive instructor',
+            fields: { instructorId: 'Assign an active instructor to this class group before generating sessions.' }
+          });
+        }
+
+        let dates: string[];
+        try {
+          dates = getGenerationDates(dto.fromDate, dto.toDate, group.organization.timezone);
+        } catch (error) {
+          if (error instanceof SessionDateRangeError) {
+            throw new BadRequestException({ message: error.message, fields: { [error.field]: error.message } });
+          }
+          throw error;
+        }
+
+        const occurrenceDates = dates.filter((date) => getIsoWeekday(date) === schedule.dayOfWeek);
+        const existingRows = occurrenceDates.length ? await tx.classSession.findMany({
+          where: {
+            organizationId,
+            recurringScheduleId: schedule.id,
+            sessionDate: { in: occurrenceDates.map((date) => this.calendarDate(date)) }
+          },
+          select: { sessionDate: true }
+        }) : [];
+        const existingDates = new Set(existingRows.map((row) => row.sessionDate.toISOString().slice(0, 10)));
+
+        const weeklySchedules = occurrenceDates.length ? await tx.recurringSchedule.findMany({
+          where: {
+            organizationId,
+            id: { not: schedule.id },
+            archivedAt: null,
+            dayOfWeek: schedule.dayOfWeek,
+            classGroup: { instructorId: group.instructorId }
+          },
+          select: {
+            id: true,
+            startTime: true,
+            endTime: true,
+            classGroup: { select: { id: true, name: true } }
+          }
+        }) : [];
+
+        const skippedOccurrences: SkippedOccurrence[] = [];
+        const conflicts: GenerationConflict[] = [];
+        const ambiguousResolutions: string[] = [];
+        const candidates: Prisma.ClassSessionCreateManyInput[] = [];
+        let alreadyExistingCount = existingDates.size;
+        let dstAmbiguityCount = 0;
+
+        for (const sessionDate of occurrenceDates) {
+          if (existingDates.has(sessionDate)) continue;
+
+          const start = this.resolveOccurrenceTime(sessionDate, schedule.startTime, group.organization.timezone, dto.ambiguousTimeResolution);
+          const end = this.resolveOccurrenceTime(sessionDate, schedule.endTime, group.organization.timezone, dto.ambiguousTimeResolution);
+          const nonexistentTimes = [
+            ...(start.kind === 'NONEXISTENT' ? [schedule.startTime] : []),
+            ...(end.kind === 'NONEXISTENT' ? [schedule.endTime] : [])
+          ];
+          if (nonexistentTimes.length) {
+            skippedOccurrences.push({
+              sessionDate, startTime: schedule.startTime, endTime: schedule.endTime,
+              timeZone: group.organization.timezone, reason: 'NONEXISTENT_LOCAL_TIME', affectedLocalTimes: nonexistentTimes
+            });
+            continue;
+          }
+
+          const ambiguousResults = [start, end].filter((result): result is Extract<LocalTimeResolution, { kind: 'AMBIGUOUS' }> => result.kind === 'AMBIGUOUS');
+          if (ambiguousResults.length) {
+            dstAmbiguityCount += 1;
+            if (!dto.ambiguousTimeResolution) {
+              skippedOccurrences.push({
+                sessionDate, startTime: schedule.startTime, endTime: schedule.endTime,
+                timeZone: group.organization.timezone, reason: 'AMBIGUOUS_LOCAL_TIME',
+                affectedLocalTimes: ambiguousResults.map((_result, index) => index === 0 && start.kind === 'AMBIGUOUS' ? schedule.startTime : schedule.endTime),
+                earlierUtc: ambiguousResults.map((result) => result.earlier.toISOString()),
+                laterUtc: ambiguousResults.map((result) => result.later.toISOString())
+              });
+              continue;
+            }
+            ambiguousResolutions.push(sessionDate);
+          }
+
+          if (start.kind !== 'RESOLVED' || end.kind !== 'RESOLVED') continue;
+          if (end.instant.getTime() <= start.instant.getTime()) {
+            skippedOccurrences.push({
+              sessionDate, startTime: schedule.startTime, endTime: schedule.endTime,
+              timeZone: group.organization.timezone, reason: 'UTC_END_NOT_AFTER_START'
+            });
+            continue;
+          }
+
+          const weeklyConflict = weeklySchedules.find((entry) =>
+            schedule.startTime < entry.endTime && entry.startTime < schedule.endTime
+          );
+          if (weeklyConflict) {
+            conflicts.push({
+              sessionDate, type: 'RECURRING_SCHEDULE',
+              conflictingClassGroupId: weeklyConflict.classGroup.id,
+              conflictingClassGroupName: weeklyConflict.classGroup.name,
+              conflictingScheduleId: weeklyConflict.id,
+              startTime: weeklyConflict.startTime,
+              endTime: weeklyConflict.endTime
+            });
+            continue;
+          }
+
+          const sessionConflict = await tx.classSession.findFirst({
+            where: {
+              organizationId,
+              instructorId: group.instructorId,
+              status: 'SCHEDULED',
+              startsAt: { lt: end.instant },
+              endsAt: { gt: start.instant }
+            },
+            select: {
+              id: true,
+              startTime: true,
+              endTime: true,
+              classGroup: { select: { id: true, name: true } }
+            }
+          });
+          if (sessionConflict) {
+            conflicts.push({
+              sessionDate, type: 'CLASS_SESSION',
+              conflictingClassGroupId: sessionConflict.classGroup.id,
+              conflictingClassGroupName: sessionConflict.classGroup.name,
+              conflictingSessionId: sessionConflict.id,
+              startTime: sessionConflict.startTime,
+              endTime: sessionConflict.endTime
+            });
+            continue;
+          }
+
+          const generatedConflict = candidates.find((candidate) =>
+            intervalsOverlap(
+              start.instant,
+              end.instant,
+              candidate.startsAt instanceof Date ? candidate.startsAt : new Date(candidate.startsAt),
+              candidate.endsAt instanceof Date ? candidate.endsAt : new Date(candidate.endsAt)
+            )
+          );
+          if (generatedConflict) {
+            conflicts.push({
+              sessionDate,
+              type: 'GENERATED_OCCURRENCE',
+              conflictingClassGroupId: classGroupId,
+              conflictingClassGroupName: group.name,
+              conflictingScheduleId: schedule.id,
+              startTime: generatedConflict.startTime,
+              endTime: generatedConflict.endTime
+            });
+            continue;
+          }
+
+          candidates.push({
+            organizationId,
+            classGroupId,
+            instructorId: group.instructorId,
+            recurringScheduleId: schedule.id,
+            sessionDate: this.calendarDate(sessionDate),
+            startTime: schedule.startTime,
+            endTime: schedule.endTime,
+            timeZone: group.organization.timezone,
+            startsAt: start.instant,
+            endsAt: end.instant,
+            status: 'SCHEDULED',
+            updatedAt: new Date()
+          });
+        }
+
+        const createdRows = candidates.length ? await tx.classSession.createManyAndReturn({
+          data: candidates,
+          skipDuplicates: true,
+          select: { id: true, sessionDate: true, startTime: true, endTime: true, timeZone: true, startsAt: true, endsAt: true }
+        }) : [];
+        alreadyExistingCount += candidates.length - createdRows.length;
+
+        if (createdRows.length) {
+          await tx.classSessionHistory.createMany({
+            data: createdRows.map((session) => ({
+              organizationId,
+              classSessionId: session.id,
+              changeType: 'CREATED',
+              newValues: {
+                source: 'RECURRING_SCHEDULE',
+                recurringScheduleId: schedule.id,
+                sessionDate: session.sessionDate.toISOString().slice(0, 10),
+                startTime: session.startTime,
+                endTime: session.endTime,
+                timeZone: session.timeZone,
+                startsAt: session.startsAt.toISOString(),
+                endsAt: session.endsAt.toISOString()
+              }
+            }))
+          });
+        }
+
+        return {
+          data: {
+            classGroupId,
+            scheduleId: schedule.id,
+            fromDate: dto.fromDate,
+            toDate: dto.toDate,
+            timeZone: group.organization.timezone,
+            createdCount: createdRows.length,
+            alreadyExistingCount,
+            skippedCount: skippedOccurrences.length + conflicts.length,
+            dstAmbiguityCount,
+            dstResolvedCount: ambiguousResolutions.length,
+            conflictCount: conflicts.length,
+            createdSessions: createdRows.map((session) => ({
+              id: session.id,
+              sessionDate: session.sessionDate.toISOString().slice(0, 10),
+              startTime: session.startTime,
+              endTime: session.endTime,
+              timeZone: session.timeZone,
+              startsAt: session.startsAt.toISOString(),
+              endsAt: session.endsAt.toISOString()
+            })),
+            skippedOccurrences,
+            conflicts
+          }
+        };
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new BadRequestException({ message: 'A session already exists for one of these schedule dates.', fields: { toDate: 'Retry generation; existing sessions will be returned as already generated.' } });
+      }
+      throw error;
+    }
+  }
+
+  private resolveOccurrenceTime(date: string, time: string, timeZone: string, resolution?: AmbiguousTimeResolutionDto): LocalTimeResolution {
+    try {
+      return resolveLocalDateTime(date, time, timeZone, resolution);
+    } catch {
+      throw new BadRequestException({ message: 'The organization timezone or recurring schedule time is invalid', fields: { timezone: 'Check the organization IANA timezone and schedule time.' } });
+    }
+  }
+
+  private calendarDate(value: string): Date {
+    return new Date(`${value}T00:00:00.000Z`);
+  }
+
+  private validateDateFilters(fromDate?: string, toDate?: string) {
+    try {
+      if (fromDate) getIsoWeekday(fromDate);
+      if (toDate) getIsoWeekday(toDate);
+    } catch {
+      throw new BadRequestException({ message: 'Date filters must be valid YYYY-MM-DD calendar dates', fields: { fromDate: 'Use a valid local calendar date in YYYY-MM-DD format.', toDate: 'Use a valid local calendar date in YYYY-MM-DD format.' } });
+    }
+    if (fromDate && toDate && toDate < fromDate) {
+      throw new BadRequestException({ message: 'toDate must be on or after fromDate', fields: { toDate: 'Choose a date on or after fromDate.' } });
+    }
+  }
+
+  private async getSessionDetail(client: Prisma.TransactionClient | PrismaService, organizationId: string, id: string) {
+    const session = await client.classSession.findFirst({ where: { id, organizationId }, include: sessionDetailInclude });
+    if (!session) throw new NotFoundException('Class session not found');
+    return this.serializeSession(session);
+  }
+
+  private serializeSession<T extends { sessionDate: Date }>(session: T) {
+    const related = session as T & {
+      rescheduledFrom?: { sessionDate: Date } | null;
+      rescheduledTo?: { sessionDate: Date } | null;
+    };
+    return {
+      ...session,
+      sessionDate: session.sessionDate.toISOString().slice(0, 10),
+      ...(related.rescheduledFrom !== undefined ? {
+        rescheduledFrom: related.rescheduledFrom ? {
+          ...related.rescheduledFrom,
+          sessionDate: related.rescheduledFrom.sessionDate.toISOString().slice(0, 10)
+        } : null
+      } : {}),
+      ...(related.rescheduledTo !== undefined ? {
+        rescheduledTo: related.rescheduledTo ? {
+          ...related.rescheduledTo,
+          sessionDate: related.rescheduledTo.sessionDate.toISOString().slice(0, 10)
+        } : null
+      } : {})
+    };
+  }
+
+  private sessionSnapshot(session: {
+    id: string;
+    classGroupId: string;
+    instructorId: string;
+    recurringScheduleId: string | null;
+    sessionDate: Date;
+    startTime: string;
+    endTime: string;
+    timeZone: string;
+    startsAt: Date;
+    endsAt: Date;
+    status: string;
+    cancellationReason: string | null;
+    rescheduledFromSessionId: string | null;
+  }) {
+    return {
+      id: session.id,
+      classGroupId: session.classGroupId,
+      instructorId: session.instructorId,
+      recurringScheduleId: session.recurringScheduleId,
+      sessionDate: session.sessionDate.toISOString().slice(0, 10),
+      startTime: session.startTime,
+      endTime: session.endTime,
+      timeZone: session.timeZone,
+      startsAt: session.startsAt.toISOString(),
+      endsAt: session.endsAt.toISOString(),
+      status: session.status,
+      cancellationReason: session.cancellationReason,
+      rescheduledFromSessionId: session.rescheduledFromSessionId
+    };
+  }
+
+  private async writeHistory(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    sessionId: string,
+    changeType: 'CREATED' | 'UPDATED' | 'CANCELLED' | 'RESCHEDULED',
+    previousValues: Record<string, unknown> | null,
+    newValues: Record<string, unknown>
+  ) {
+    await tx.classSessionHistory.create({
+      data: {
+        organizationId,
+        classSessionId: sessionId,
+        changeType,
+        previousValues: previousValues ? previousValues as Prisma.InputJsonValue : Prisma.DbNull,
+        newValues: newValues as Prisma.InputJsonValue,
+        actorId: null
+      }
+    });
+  }
+
+  private resolveSessionInterval(
+    date: string,
+    startTime: string,
+    endTime: string,
+    timeZone: string,
+    resolution?: AmbiguousTimeResolutionDto
+  ) {
+    try {
+      getIsoWeekday(date);
+    } catch {
+      throw new BadRequestException({ message: 'Session date must be a valid YYYY-MM-DD calendar date', fields: { sessionDate: 'Enter a valid calendar date.' } });
+    }
+    if (endTime <= startTime) {
+      throw new BadRequestException({ message: 'End time must be after start time', fields: { endTime: 'End time must be later than start time.' } });
+    }
+    let start: LocalTimeResolution;
+    let end: LocalTimeResolution;
+    try {
+      start = resolveLocalDateTime(date, startTime, timeZone, resolution);
+      end = resolveLocalDateTime(date, endTime, timeZone, resolution);
+    } catch {
+      throw new BadRequestException({ message: 'The timezone or local session time is invalid', fields: { timeZone: 'Use a valid IANA timezone and HH:mm local times.' } });
+    }
+    const nonexistent = [
+      ...(start.kind === 'NONEXISTENT' ? [startTime] : []),
+      ...(end.kind === 'NONEXISTENT' ? [endTime] : [])
+    ];
+    if (nonexistent.length) {
+      const fields: Record<string, string> = {};
+      if (start.kind === 'NONEXISTENT') fields.startTime = `${date} ${startTime} does not exist in ${timeZone}; choose a valid local time.`;
+      if (end.kind === 'NONEXISTENT') fields.endTime = `${date} ${endTime} does not exist in ${timeZone}; choose a valid local time.`;
+      throw new BadRequestException({
+        message: `The local time ${nonexistent.join(', ')} does not exist on ${date} in ${timeZone}.`,
+        fields
+      });
+    }
+    const ambiguous = [
+      ...(start.kind === 'AMBIGUOUS' ? [{ time: startTime, result: start }] : []),
+      ...(end.kind === 'AMBIGUOUS' ? [{ time: endTime, result: end }] : [])
+    ];
+    if (ambiguous.length) {
+      const detail = ambiguous.map(({ time, result }) => `${time} (${result.earlier.toISOString()} or ${result.later.toISOString()})`).join('; ');
+      throw new BadRequestException({
+        message: `An explicit earlier or later DST resolution is required for ${date} in ${timeZone}.`,
+        fields: { ambiguousTimeResolution: `Choose EARLIER or LATER for ${detail}.` }
+      });
+    }
+    if (start.kind !== 'RESOLVED' || end.kind !== 'RESOLVED') {
+      throw new BadRequestException({ message: 'The session local time could not be resolved', fields: { startTime: 'Check the session date and local times.' } });
+    }
+    if (end.instant.getTime() <= start.instant.getTime()) {
+      throw new BadRequestException({ message: 'Resolved end instant must be after the start instant', fields: { endTime: 'Choose an end time that occurs after the start time in the selected timezone.' } });
+    }
+    return { startsAt: start.instant, endsAt: end.instant };
+  }
+
+  private async getOrganizationTimezone(tx: Prisma.TransactionClient, organizationId: string) {
+    const organization = await tx.organization.findUnique({ where: { id: organizationId }, select: { timezone: true } });
+    if (!organization) throw new NotFoundException('Organization not found');
+    return organization.timezone;
+  }
+
+  private async getActiveGroup(tx: Prisma.TransactionClient, organizationId: string, classGroupId: string) {
+    const group = await tx.classGroup.findFirst({ where: { id: classGroupId, organizationId }, select: { id: true, name: true, status: true } });
+    if (!group) throw new NotFoundException('Class group not found');
+    if (group.status !== 'ACTIVE') this.throwInactiveGroup();
+    return group;
+  }
+
+  private throwInactiveGroup(): never {
+    throw new BadRequestException({ message: 'The class group is inactive', fields: { classGroupId: 'Activate the class group before scheduling sessions.' } });
+  }
+
+  private throwUnavailableInstructor(): never {
+    throw new BadRequestException({ message: 'Instructor is unavailable for session assignment', fields: { instructorId: 'Select an active instructor from this organization.' } });
+  }
+
+  private assertScheduled(status: string) {
+    if (status !== 'SCHEDULED') {
+      throw new BadRequestException({ message: 'Only scheduled sessions can be changed', fields: { status: 'This session is already cancelled or completed.' } });
+    }
+  }
+
+  private async lockSessionRow(tx: Prisma.TransactionClient, organizationId: string, id: string) {
+    const rows = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "class_sessions"
+      WHERE "id" = ${id}::uuid AND "organization_id" = ${organizationId}::uuid
+      FOR UPDATE
+    `;
+    if (!rows.length) throw new NotFoundException('Class session not found');
+    return tx.classSession.findFirstOrThrow({ where: { id, organizationId } });
+  }
+
+  private async updateLockedSession(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    id: string,
+    data: Prisma.ClassSessionUpdateManyMutationInput
+  ) {
+    const result = await tx.classSession.updateMany({ where: { id, organizationId, status: 'SCHEDULED' }, data });
+    if (result.count === 0) {
+      const current = await tx.classSession.findFirst({ where: { id, organizationId }, select: { status: true } });
+      if (!current) throw new NotFoundException('Class session not found');
+      this.assertScheduled(current.status);
+    }
+    return tx.classSession.findFirstOrThrow({ where: { id, organizationId } });
+  }
+
+  private async lockInstructorRows(tx: Prisma.TransactionClient, organizationId: string, instructorIds: string[]) {
+    const ids = [...new Set(instructorIds)].sort();
+    const statuses = new Map<string, string>();
+    for (const instructorId of ids) {
+      await this.lockInstructor(tx, organizationId, instructorId);
+      const rows = await tx.$queryRaw<Array<{ id: string; status: string }>>`
+        SELECT "id", "status" FROM "instructors"
+        WHERE "id" = ${instructorId}::uuid AND "organization_id" = ${organizationId}::uuid
+        FOR UPDATE
+      `;
+      if (rows[0]) statuses.set(instructorId, rows[0].status);
+    }
+    return statuses;
+  }
+
+  private async assertNoSessionConflict(tx: Prisma.TransactionClient, args: {
+    organizationId: string;
+    classGroupId: string;
+    classGroupName: string;
+    instructorId: string;
+    sessionDate: string;
+    startTime: string;
+    endTime: string;
+    startsAt: Date;
+    endsAt: Date;
+    excludeSessionId?: string;
+    excludeScheduleId?: string;
+  }) {
+    const dayOfWeek = getIsoWeekday(args.sessionDate);
+    const schedules = await tx.recurringSchedule.findMany({
+      where: {
+        organizationId: args.organizationId,
+        dayOfWeek,
+        archivedAt: null,
+        ...(args.excludeScheduleId ? { id: { not: args.excludeScheduleId } } : {}),
+        classGroup: { instructorId: args.instructorId }
+      },
+      select: { id: true, startTime: true, endTime: true, classGroup: { select: { id: true, name: true } } }
+    });
+    const scheduleConflict = schedules.find((schedule) =>
+      args.startTime < schedule.endTime && schedule.startTime < args.endTime
+    );
+    if (scheduleConflict) {
+      throw new BadRequestException({
+        message: `The instructor has a recurring schedule conflict with "${scheduleConflict.classGroup.name}" on ${args.sessionDate}.`,
+        fields: { instructorId: `Overlaps ${scheduleConflict.startTime}–${scheduleConflict.endTime} with class group "${scheduleConflict.classGroup.name}" (schedule ${scheduleConflict.id}).` }
+      });
+    }
+    const sessionConflict = await tx.classSession.findFirst({
+      where: {
+        organizationId: args.organizationId,
+        instructorId: args.instructorId,
+        status: 'SCHEDULED',
+        startsAt: { lt: args.endsAt },
+        endsAt: { gt: args.startsAt },
+        ...(args.excludeSessionId ? { id: { not: args.excludeSessionId } } : {})
+      },
+      select: { id: true, startTime: true, endTime: true, sessionDate: true, classGroup: { select: { id: true, name: true } } }
+    });
+    if (sessionConflict) {
+      throw new BadRequestException({
+        message: `The instructor already has a scheduled session that overlaps ${args.sessionDate}.`,
+        fields: { instructorId: `Overlaps ${sessionConflict.startTime}–${sessionConflict.endTime} on ${sessionConflict.sessionDate.toISOString().slice(0, 10)} with class group "${sessionConflict.classGroup.name}" (session ${sessionConflict.id}).` }
+      });
+    }
+  }
+
+  private async lockOrganization(tx: Prisma.TransactionClient, organizationId: string) {
+    const rows = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "organizations" WHERE "id" = ${organizationId}::uuid FOR UPDATE
+    `;
+    if (!rows.length) throw new NotFoundException('Organization not found');
+  }
+
+  private async lockClassGroupSchedule(tx: Prisma.TransactionClient, organizationId: string, classGroupId: string) {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${organizationId}), hashtext(${'class-group:' + classGroupId})) IS NULL`;
+  }
+
+  private async lockClassGroupRow(tx: Prisma.TransactionClient, organizationId: string, classGroupId: string) {
+    const rows = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "class_groups"
+      WHERE "id" = ${classGroupId}::uuid AND "organization_id" = ${organizationId}::uuid
+      FOR UPDATE
+    `;
+    if (!rows.length) throw new NotFoundException('Class group not found');
+  }
+
+  private async lockInstructor(tx: Prisma.TransactionClient, organizationId: string, instructorId: string) {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${organizationId}), hashtext(${'instructor:' + instructorId})) IS NULL`;
+  }
+}
