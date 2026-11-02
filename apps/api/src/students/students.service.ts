@@ -6,6 +6,7 @@ import { CreateStudentDto } from './dto/create-student.dto';
 import { ListStudentsQueryDto } from './dto/list-students-query.dto';
 import { UpdateStudentDto } from './dto/update-student.dto';
 import { normalizeStudentEmail, normalizeStudentPhone } from '@activityos/student-validation';
+import { lockOrganizationStudent } from '../common/student-row-lock';
 
 @Injectable()
 export class StudentsService {
@@ -39,8 +40,7 @@ export class StudentsService {
     const organizationId = await this.demoOrganization.getId();
     const student = await this.prisma.student.findFirst({
       where: { id, organizationId },
-      select: { id: true, firstName: true, lastName: true, email: true, phone: true, status: true, createdAt: true,
-        enrollments: { select: { id: true, status: true, enrolledAt: true, classGroup: { select: { id: true, name: true } } } } }
+      select: { id: true, firstName: true, lastName: true, email: true, phone: true, status: true, createdAt: true }
     });
     if (!student) throw new NotFoundException('Student not found');
     return { data: student };
@@ -63,12 +63,6 @@ export class StudentsService {
 
   async update(id: string, dto: UpdateStudentDto) {
     const organizationId = await this.demoOrganization.getId();
-    const existing = await this.prisma.student.findUnique({
-      where: { id_organizationId: { id, organizationId } },
-      select: { id: true }
-    });
-    if (!existing) throw new NotFoundException('Student not found');
-
     const data: Prisma.StudentUpdateInput = {};
     if (dto.firstName !== undefined) data.firstName = dto.firstName.trim();
     if (dto.lastName !== undefined) data.lastName = dto.lastName.trim();
@@ -77,10 +71,18 @@ export class StudentsService {
     if (dto.status !== undefined) data.status = dto.status;
     if (Object.keys(data).length === 0) throw new BadRequestException('Provide at least one field to update');
 
-    const student = await this.prisma.student.update({
-      where: { id_organizationId: { id, organizationId } },
-      data,
-      select: { id: true, firstName: true, lastName: true, email: true, phone: true, status: true, createdAt: true, updatedAt: true }
+    const student = await this.prisma.$transaction(async (tx) => {
+      await lockOrganizationStudent(tx, organizationId, id);
+      const existing = await tx.student.findUnique({
+        where: { id_organizationId: { id, organizationId } },
+        select: { id: true, status: true }
+      });
+      if (!existing) throw new NotFoundException('Student not found');
+      return tx.student.update({
+        where: { id_organizationId: { id, organizationId } },
+        data,
+        select: { id: true, firstName: true, lastName: true, email: true, phone: true, status: true, createdAt: true, updatedAt: true }
+      });
     });
     return { data: student };
   }

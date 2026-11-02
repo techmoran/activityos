@@ -9,12 +9,16 @@ describe('StudentsService', () => {
       findFirst: jest.fn(),
       findUnique: jest.fn(),
       update: jest.fn()
-    }
+    },
+    $queryRaw: jest.fn(),
+    $transaction: jest.fn()
   };
   let service: StudentsService;
 
   beforeEach(() => {
     jest.clearAllMocks();
+    prisma.$queryRaw.mockResolvedValue([{ id: 'student-1' }]);
+    prisma.$transaction.mockImplementation((callback: (tx: typeof prisma) => unknown) => callback(prisma));
     service = new StudentsService(prisma as never, organization as never);
   });
 
@@ -54,8 +58,10 @@ describe('StudentsService', () => {
     prisma.student.update.mockResolvedValue(record);
 
     await expect(service.update('student-1', { firstName: ' Maya ', email: null, status: 'INACTIVE' })).resolves.toEqual({ data: record });
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(prisma.$queryRaw).toHaveBeenCalled();
     expect(prisma.student.findUnique).toHaveBeenCalledWith({
-      where: { id_organizationId: { id: 'student-1', organizationId: 'org-1' } }, select: { id: true }
+      where: { id_organizationId: { id: 'student-1', organizationId: 'org-1' } }, select: { id: true, status: true }
     });
     expect(prisma.student.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id_organizationId: { id: 'student-1', organizationId: 'org-1' } },
@@ -64,7 +70,7 @@ describe('StudentsService', () => {
   });
 
   it('returns not found when the student is outside the selected organization', async () => {
-    prisma.student.findUnique.mockResolvedValue(null);
+    prisma.$queryRaw.mockResolvedValue([]);
     await expect(service.update('student-2', { firstName: 'New name' })).rejects.toMatchObject({ status: 404 });
     expect(prisma.student.update).not.toHaveBeenCalled();
   });

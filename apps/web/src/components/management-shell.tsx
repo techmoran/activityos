@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { Activity, CalendarDays, ChevronDown, Clock3, GraduationCap, LayoutDashboard, Menu, Settings2, Users, X } from 'lucide-react';
 
-export function ManagementShell({ active, title, children }: { active: 'instructors' | 'classes'; title: string; children: React.ReactNode }) {
+export function ManagementShell({ active, title, children }: { active: 'instructors' | 'classes' | 'students'; title: string; children: React.ReactNode }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   return <div className="app-shell">
     {mobileNavOpen && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)} />}
@@ -14,7 +14,7 @@ export function ManagementShell({ active, title, children }: { active: 'instruct
       <div className="nav-label">WORKSPACE</div>
       <nav className="main-nav" aria-label="Main navigation">
         <Link className="nav-link" href="/"><LayoutDashboard size={18} /><span>Overview</span></Link>
-        <Link className="nav-link" href="/#students"><Users size={18} /><span>Students</span></Link>
+        <Link className={`nav-link ${active === 'students' ? 'active' : ''}`} href="/#students"><Users size={18} /><span>Students</span></Link>
         <Link className={`nav-link ${active === 'classes' ? 'active' : ''}`} href="/class-groups"><CalendarDays size={18} /><span>Class groups</span></Link>
         <Link className={`nav-link ${active === 'instructors' ? 'active' : ''}`} href="/instructors"><GraduationCap size={18} /><span>Instructors</span></Link>
       </nav>

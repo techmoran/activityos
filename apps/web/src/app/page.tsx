@@ -208,7 +208,7 @@ export default function DashboardPage() {
                     {studentsLoading && <tr><td colSpan={4} className="table-message"><LoaderCircle className="spin" size={18} /> Loading students…</td></tr>}
                     {!studentsLoading && !studentError && students.map((student, index) => (
                       <tr key={student.id}>
-                        <td><div className="student-cell"><span className={`student-avatar avatar-${index % 5}`}>{getInitials(student.firstName, student.lastName)}</span><span><strong>{student.firstName} {student.lastName}</strong><small>{student.email ?? 'No email added'}</small></span></div></td>
+                        <td><Link className="student-cell student-detail-link" href={`/students/${student.id}`}><span className={`student-avatar avatar-${index % 5}`}>{getInitials(student.firstName, student.lastName)}</span><span><strong>{student.firstName} {student.lastName}</strong><small>{student.email ?? 'No email added'}</small></span></Link></td>
                         <td><span className="class-tag">{student.enrollments[0]?.classGroup.name ?? 'Not enrolled'}</span></td>
                         <td className="date-cell">{formatDate(student.createdAt)}</td>
                         <td className="row-actions"><button className="row-more" aria-label={`More options for ${student.firstName} ${student.lastName}`} aria-expanded={openMenuId === student.id} onClick={() => setOpenMenuId(openMenuId === student.id ? null : student.id)}><MoreHorizontal size={17} /></button>{openMenuId === student.id && <div className="row-menu"><button onClick={() => { setEditingStudent(student); setOpenMenuId(null); }}>Edit student</button></div>}</td>

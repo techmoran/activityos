@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation';
 import { CalendarDays, Check, Clock3, LoaderCircle, Plus, Search, X } from 'lucide-react';
 import { ApiError, apiRequest, ClassGroup, Instructor, jsonBody, Schedule } from '@/lib/management-api';
 import { ManagementShell } from './management-shell';
+import { EnrollmentManagement } from './enrollment-management';
 
 const WEEKDAYS = [
   { value: 1, label: 'Monday' }, { value: 2, label: 'Tuesday' }, { value: 3, label: 'Wednesday' },
@@ -120,6 +121,7 @@ export function ClassGroupDetails() {
       <section className="panel management-panel schedule-panel"><div className="panel-header"><div><h2>Weekly schedule</h2><p>Recurring times; individual class sessions are not generated.</p></div><button className="primary-button" onClick={() => setScheduleEdit(null)}><Plus size={16} /> Add schedule</button></div>
         <div className="management-list">{group.recurringSchedules.map((schedule) => <article className="management-row" key={schedule.id}><div className="class-color"><Clock3 size={18} /></div><div className="management-main"><strong>{weekday(schedule.dayOfWeek)}</strong><small>{formatLocalTime(schedule.startTime)}–{formatLocalTime(schedule.endTime)} · {group.organization.timezone}</small></div><div className="management-actions"><button className="secondary-button" onClick={() => setScheduleEdit(schedule)}>Edit</button><button className="secondary-button" disabled={busySchedule === schedule.id} onClick={() => void removeSchedule(schedule)}>{busySchedule === schedule.id ? 'Removing…' : 'Remove'}</button></div></article>)}{group.recurringSchedules.length === 0 && <div className="management-state">No weekly schedules yet. Add the first schedule for this group.</div>}</div>
       </section>
+      <EnrollmentManagement classGroupId={group.id} onChanged={() => void load()} />
     </>}
     {editing && group && <ClassGroupForm instructors={instructors} group={group} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); void load(); }} />}
     {scheduleEdit !== undefined && group && <ScheduleForm groupId={group.id} schedule={scheduleEdit} onClose={() => setScheduleEdit(undefined)} onSaved={() => { setScheduleEdit(undefined); void load(); }} />}

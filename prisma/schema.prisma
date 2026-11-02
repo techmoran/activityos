@@ -100,21 +100,30 @@ model RecurringSchedule {
 }
 
 model Enrollment {
-  id             String           @id @default(uuid()) @db.Uuid
-  organizationId String           @map("organization_id") @db.Uuid
-  studentId      String           @map("student_id") @db.Uuid
-  classGroupId   String           @map("class_group_id") @db.Uuid
-  status         EnrollmentStatus @default(ACTIVE)
-  enrolledAt     DateTime         @default(now()) @map("enrolled_at") @db.Timestamptz(6)
-  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
-  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  student        Student          @relation(fields: [studentId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  classGroup     ClassGroup       @relation(fields: [classGroupId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  id                     String               @id @default(uuid()) @db.Uuid
+  organizationId         String               @map("organization_id") @db.Uuid
+  studentId              String               @map("student_id") @db.Uuid
+  classGroupId           String               @map("class_group_id") @db.Uuid
+  status                 EnrollmentStatus     @default(ACTIVE)
+  enrolledAt             DateTime             @default(now()) @map("enrolled_at") @db.Timestamptz(6)
+  endedAt                DateTime?            @map("ended_at") @db.Timestamptz(6)
+  endReason              EnrollmentEndReason? @map("end_reason")
+  transferToEnrollmentId String?              @unique @map("transfer_to_enrollment_id") @db.Uuid
+  createdAt              DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization           Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  student                Student              @relation(fields: [studentId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  classGroup             ClassGroup           @relation(fields: [classGroupId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  transferTo             Enrollment?          @relation("EnrollmentTransfer", fields: [transferToEnrollmentId, organizationId, studentId], references: [id, organizationId, studentId], onDelete: Restrict)
+  transferFrom           Enrollment?          @relation("EnrollmentTransfer")
 
-  @@unique([studentId, classGroupId])
+  @@unique([id, organizationId, studentId], map: "enrollments_id_organization_student_key")
+  @@unique([transferToEnrollmentId, organizationId, studentId], map: "enrollments_transfer_to_org_student_key")
   @@index([organizationId, status])
   @@index([classGroupId, status])
+  @@index([organizationId, classGroupId, status])
+  @@index([organizationId, studentId, status])
+  @@index([studentId, classGroupId, status])
   @@map("enrollments")
 }
 
@@ -136,4 +145,9 @@ enum ClassGroupStatus {
 enum EnrollmentStatus {
   ACTIVE
   INACTIVE
+}
+
+enum EnrollmentEndReason {
+  DEACTIVATED
+  TRANSFERRED
 }
