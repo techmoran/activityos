@@ -1,0 +1,118 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id          String       @id @default(uuid()) @db.Uuid
+  name        String
+  slug        String       @unique
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  students    Student[]
+  instructors Instructor[]
+  classGroups ClassGroup[]
+  enrollments Enrollment[]
+
+  @@map("organizations")
+}
+
+model Student {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @map("organization_id") @db.Uuid
+  firstName      String        @map("first_name")
+  lastName       String        @map("last_name")
+  email          String?
+  phone          String?
+  status         StudentStatus @default(ACTIVE)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  enrollments    Enrollment[]
+
+  @@unique([id, organizationId])
+  @@index([organizationId, lastName, firstName])
+  @@index([organizationId, createdAt])
+  @@map("students")
+}
+
+model Instructor {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  firstName      String           @map("first_name")
+  lastName       String           @map("last_name")
+  email          String?
+  phone          String?
+  status         InstructorStatus @default(ACTIVE)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  classGroups    ClassGroup[]
+
+  @@unique([id, organizationId])
+  @@index([organizationId, lastName, firstName])
+  @@map("instructors")
+}
+
+model ClassGroup {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  instructorId   String           @map("instructor_id") @db.Uuid
+  name           String
+  description    String?
+  capacity       Int              @default(20)
+  status         ClassGroupStatus @default(ACTIVE)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  instructor     Instructor       @relation(fields: [instructorId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  enrollments    Enrollment[]
+
+  @@unique([id, organizationId])
+  @@index([organizationId, status, name])
+  @@index([instructorId, organizationId])
+  @@map("class_groups")
+}
+
+model Enrollment {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  studentId      String           @map("student_id") @db.Uuid
+  classGroupId   String           @map("class_group_id") @db.Uuid
+  status         EnrollmentStatus @default(ACTIVE)
+  enrolledAt     DateTime         @default(now()) @map("enrolled_at") @db.Timestamptz(6)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  student        Student          @relation(fields: [studentId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  classGroup     ClassGroup       @relation(fields: [classGroupId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@unique([studentId, classGroupId])
+  @@index([organizationId, status])
+  @@index([classGroupId, status])
+  @@map("enrollments")
+}
+
+enum StudentStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum InstructorStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ClassGroupStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  INACTIVE
+}

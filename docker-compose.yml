@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: activityos-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: activityos
+      POSTGRES_PASSWORD: activityos_local
+      POSTGRES_DB: activityos
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - activityos-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U activityos -d activityos"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  activityos-postgres-data:

@@ -1,0 +1,29 @@
+{
+  "name": "activityos",
+  "private": true,
+  "packageManager": "pnpm@12.16.1",
+  "scripts": {
+    "dev": "turbo dev",
+    "build": "turbo build",
+    "lint": "turbo lint",
+    "test": "turbo test",
+    "test:integration": "pnpm --filter @activityos/api test:integration",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:seed": "tsx prisma/seed.ts",
+    "db:studio": "prisma studio",
+    "db:reset": "prisma migrate reset --force && tsx prisma/seed.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "dotenv": "^16.4.7",
+    "prisma": "^6.19.0",
+    "turbo": "^2.5.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.9.0"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.3"
+  }
+}
