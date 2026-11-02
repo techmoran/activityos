@@ -16,6 +16,7 @@ describe('ClassGroupsService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     prisma.$transaction.mockImplementation((callback: (tx: typeof prisma) => unknown) => callback(prisma));
+    prisma.$queryRaw.mockResolvedValue([{ id: 'group-1' }]);
   });
 
   it('lists groups within the organization and calculates capacity from active enrollments', async () => {
@@ -26,10 +27,45 @@ describe('ClassGroupsService', () => {
   });
 
   it('rejects capacity below the current active enrollment count', async () => {
+    prisma.$queryRaw.mockResolvedValue([{ id: 'group-1' }]);
     prisma.classGroup.findFirst.mockResolvedValue({ id: 'group-1', instructorId: 'instructor-1' });
     prisma.enrollment.count.mockResolvedValue(4);
     await expect(service.update('group-1', { capacity: 3 })).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.classGroup.update).not.toHaveBeenCalled();
+    expect(prisma.enrollment.count).toHaveBeenCalledWith({ where: { organizationId: 'org-1', classGroupId: 'group-1', status: 'ACTIVE' } });
+  });
+
+  it('locks and re-reads the organization-scoped group before validating capacity', async () => {
+    prisma.$queryRaw.mockResolvedValue([{ id: 'group-1' }]);
+    prisma.classGroup.findFirst.mockResolvedValue({ id: 'group-1', instructorId: 'instructor-1' });
+    prisma.enrollment.count.mockResolvedValue(2);
+    prisma.classGroup.update.mockResolvedValue({ id: 'group-1', capacity: 3, _count: { enrollments: 2 } });
+
+    await service.update('group-1', { capacity: 3 });
+
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(prisma.$queryRaw).toHaveBeenCalled();
+    expect(prisma.classGroup.findFirst).toHaveBeenCalledWith({ where: { id: 'group-1', organizationId: 'org-1' }, select: { id: true, instructorId: true } });
+    expect(prisma.enrollment.count).toHaveBeenCalled();
+    expect(prisma.classGroup.update).toHaveBeenCalledWith(expect.objectContaining({ data: { capacity: 3 } }));
+  });
+
+  it('returns not found for missing or out-of-organization groups during the lock query', async () => {
+    prisma.$queryRaw.mockResolvedValue([]);
+    await expect(service.update('group-2', { name: 'Renamed group' })).rejects.toMatchObject({ status: 404 });
+    expect(prisma.classGroup.update).not.toHaveBeenCalled();
+  });
+
+  it('preserves omitted fields in a partial update and allows an existing inactive instructor assignment to remain', async () => {
+    prisma.$queryRaw.mockResolvedValue([{ id: 'group-1' }]);
+    prisma.classGroup.findFirst.mockResolvedValue({ id: 'group-1', instructorId: 'inactive-instructor' });
+    prisma.classGroup.update.mockResolvedValue({ id: 'group-1', name: 'New name', instructor: { status: 'INACTIVE' }, capacity: 8, _count: { enrollments: 2 } });
+
+    await service.update('group-1', { name: 'New name' });
+
+    expect(prisma.classGroup.update).toHaveBeenCalledWith(expect.objectContaining({ data: { name: 'New name' } }));
+    expect(prisma.instructor.findFirst).not.toHaveBeenCalled();
+    expect(prisma.enrollment.count).not.toHaveBeenCalled();
   });
 
   it('rejects an instructor who is not active in the organization', async () => {
@@ -44,7 +80,7 @@ describe('ClassGroupsService', () => {
     prisma.instructor.findFirst.mockResolvedValue({ id: 'instructor-new' });
     prisma.recurringSchedule.findMany
       .mockResolvedValueOnce([{ id: 'schedule-1', dayOfWeek: 6, startTime: '10:00', endTime: '11:00' }])
-      .mockResolvedValueOnce([{ startTime: '10:30', endTime: '11:30' }]);
+      .mockResolvedValueOnce([{ id: 'schedule-2', startTime: '10:30', endTime: '11:30', classGroup: { id: 'group-2', name: 'Other group' } }]);
     await expect(service.update('group-1', { instructorId: 'instructor-new' })).rejects.toMatchObject({ status: 400 });
     expect(prisma.classGroup.update).not.toHaveBeenCalled();
   });
@@ -58,9 +94,9 @@ describe('ClassGroupsService', () => {
 
   it('rejects overlapping weekly schedule entries for the assigned instructor', async () => {
     prisma.classGroup.findFirst.mockResolvedValue({ id: 'group-1', instructorId: 'instructor-1' });
-    prisma.recurringSchedule.findMany.mockResolvedValue([{ startTime: '10:00', endTime: '11:00' }]);
+    prisma.recurringSchedule.findMany.mockResolvedValue([{ id: 'schedule-1', startTime: '10:00', endTime: '11:00', classGroup: { id: 'group-1', name: 'Beginner Ballet' } }]);
     await expect(service.createSchedule('group-1', { dayOfWeek: 6, startTime: '10:30', endTime: '11:30' }))
-      .rejects.toMatchObject({ status: 400 });
+      .rejects.toMatchObject({ status: 400, response: expect.objectContaining({ fields: { startTime: expect.stringContaining('Beginner Ballet') } }) });
     expect(prisma.recurringSchedule.create).not.toHaveBeenCalled();
   });
 });

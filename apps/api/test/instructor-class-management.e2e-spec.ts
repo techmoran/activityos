@@ -18,6 +18,10 @@ describe('Instructor, class group and recurring schedule API (integration)', () 
   let foreignOrganizationId: string | undefined;
   let foreignInstructorId: string | undefined;
   let foreignClassGroupId: string | undefined;
+  let foreignScheduleId: string | undefined;
+  let timezoneTestOrganizationId: string | undefined;
+  let timezoneTestInstructorId: string | undefined;
+  let timezoneTestClassGroupId: string | undefined;
 
   beforeAll(async () => {
     process.env.DEMO_ORGANIZATION_SLUG = 'demo-dance-academy';
@@ -42,12 +46,19 @@ describe('Instructor, class group and recurring schedule API (integration)', () 
   });
 
   afterAll(async () => {
+    if (timezoneTestOrganizationId) {
+      await prisma.recurringSchedule.deleteMany({ where: { organizationId: timezoneTestOrganizationId } });
+      if (timezoneTestClassGroupId) await prisma.classGroup.delete({ where: { id: timezoneTestClassGroupId } });
+      if (timezoneTestInstructorId) await prisma.instructor.delete({ where: { id: timezoneTestInstructorId } });
+      await prisma.organization.delete({ where: { id: timezoneTestOrganizationId } });
+    }
     if (classGroupIds.length) {
       await prisma.recurringSchedule.deleteMany({ where: { organizationId, classGroupId: { in: classGroupIds } } });
       await prisma.enrollment.deleteMany({ where: { organizationId, classGroupId: { in: classGroupIds } } });
       await prisma.classGroup.deleteMany({ where: { organizationId, id: { in: classGroupIds } } });
     }
     if (studentIds.length) await prisma.student.deleteMany({ where: { organizationId, id: { in: studentIds } } });
+    if (foreignScheduleId) await prisma.recurringSchedule.delete({ where: { id: foreignScheduleId } });
     if (foreignClassGroupId) await prisma.classGroup.delete({ where: { id: foreignClassGroupId } });
     if (instructorIds.length) await prisma.instructor.deleteMany({ where: { organizationId, id: { in: instructorIds } } });
     if (foreignInstructorId) await prisma.instructor.delete({ where: { id: foreignInstructorId } });
@@ -59,6 +70,59 @@ describe('Instructor, class group and recurring schedule API (integration)', () 
     const response = await request(app.getHttpServer()).get('/api/v1/organization').expect(200);
     expect(response.body.data.timezone).toBe(timezone);
     await request(app.getHttpServer()).patch('/api/v1/organization/timezone').send({ timezone: 'Not/A_Timezone' }).expect(400);
+  });
+
+  it('changes timezone only when schedules are absent and serializes timezone changes with schedule creation', async () => {
+    const slug = `integration-timezone-${Date.now()}`;
+    const organization = await prisma.organization.create({ data: {
+      name: 'Temporary Schedule Timezone Organization', slug, timezone: 'America/Los_Angeles'
+    } });
+    timezoneTestOrganizationId = organization.id;
+    const instructor = await prisma.instructor.create({ data: {
+      organizationId: organization.id, firstName: 'Temp', lastName: 'Timezone Instructor'
+    } });
+    timezoneTestInstructorId = instructor.id;
+    const group = await prisma.classGroup.create({ data: {
+      organizationId: organization.id, instructorId: instructor.id, name: 'Temporary Timezone Group'
+    } });
+    timezoneTestClassGroupId = group.id;
+    process.env.DEMO_ORGANIZATION_SLUG = slug;
+
+    try {
+      const changed = await request(app.getHttpServer()).patch('/api/v1/organization/timezone').send({ timezone: 'America/New_York' }).expect(200);
+      expect(changed.body.data.timezone).toBe('America/New_York');
+      await request(app.getHttpServer()).patch('/api/v1/organization/timezone').send({ timezone: 'Not/A_Timezone' }).expect(400);
+
+      const schedule = await request(app.getHttpServer()).post(`/api/v1/class-groups/${group.id}/schedules`).send({
+        dayOfWeek: 1, startTime: '17:00', endTime: '18:00'
+      }).expect(201);
+      await request(app.getHttpServer()).patch('/api/v1/organization/timezone').send({ timezone: 'America/Chicago' }).expect(400).expect(({ body }) => {
+        expect(body.error.fields.timezone).toMatch(/Remove all existing recurring schedules/);
+      });
+      expect((await prisma.recurringSchedule.findUniqueOrThrow({ where: { id: schedule.body.data.id } })).startTime).toBe('17:00');
+      expect((await request(app.getHttpServer()).get('/api/v1/organization').expect(200)).body.data.timezone).toBe('America/New_York');
+
+      await request(app.getHttpServer()).delete(`/api/v1/class-groups/${group.id}/schedules/${schedule.body.data.id}`).expect(200);
+      await request(app.getHttpServer()).patch('/api/v1/organization/timezone').send({ timezone: 'America/Los_Angeles' }).expect(200);
+
+      const timezoneRequest = request(app.getHttpServer()).patch('/api/v1/organization/timezone').send({ timezone: 'America/Chicago' }).then((response) => response);
+      const scheduleRequest = request(app.getHttpServer()).post(`/api/v1/class-groups/${group.id}/schedules`).send({
+        dayOfWeek: 3, startTime: '18:00', endTime: '19:00'
+      }).then((response) => response);
+      const [timezoneResponse, scheduleResponse] = await Promise.all([timezoneRequest, scheduleRequest]);
+      expect([200, 400]).toContain(timezoneResponse.status);
+      expect(scheduleResponse.status).toBe(201);
+
+      const finalOrganization = await request(app.getHttpServer()).get('/api/v1/organization').expect(200);
+      expect(finalOrganization.body.data.timezone).toBe(timezoneResponse.status === 200 ? 'America/Chicago' : 'America/Los_Angeles');
+      const persistedSchedule = await prisma.recurringSchedule.findUniqueOrThrow({ where: { id: scheduleResponse.body.data.id } });
+      expect(persistedSchedule).toMatchObject({ dayOfWeek: 3, startTime: '18:00', endTime: '19:00' });
+      const listed = await request(app.getHttpServer()).get(`/api/v1/class-groups/${group.id}/schedules`).expect(200);
+      expect(listed.body.data.timezone).toBe(finalOrganization.body.data.timezone);
+      expect(listed.body.data.schedules.map((entry: { id: string }) => entry.id)).toContain(persistedSchedule.id);
+    } finally {
+      process.env.DEMO_ORGANIZATION_SLUG = 'demo-dance-academy';
+    }
   });
 
   it('creates, lists, retrieves, updates, deactivates and reactivates an instructor', async () => {
@@ -121,6 +185,48 @@ describe('Instructor, class group and recurring schedule API (integration)', () 
       organizationId: foreignOrganization.id, instructorId: foreignInstructor.id, name: 'Foreign Group'
     } })).id;
     await request(app.getHttpServer()).get(`/api/v1/class-groups/${foreignClassGroupId}`).expect(404);
+    foreignScheduleId = (await prisma.recurringSchedule.create({ data: {
+      organizationId: foreignOrganization.id, classGroupId: foreignClassGroupId,
+      dayOfWeek: 1, startTime: '08:00', endTime: '09:00'
+    } })).id;
+    await request(app.getHttpServer()).get(`/api/v1/class-groups/${foreignClassGroupId}/schedules`).expect(404);
+    await request(app.getHttpServer()).patch(`/api/v1/class-groups/${foreignClassGroupId}/schedules/${foreignScheduleId}`).send({ endTime: '09:30' }).expect(404);
+    await request(app.getHttpServer()).delete(`/api/v1/class-groups/${foreignClassGroupId}/schedules/${foreignScheduleId}`).expect(404);
+
+    const localInstructor = await request(app.getHttpServer()).post('/api/v1/instructors').send({ firstName: 'Local', lastName: 'Schedule Teacher' }).expect(201);
+    instructorIds.push(localInstructor.body.data.id);
+    const localGroup = await request(app.getHttpServer()).post('/api/v1/class-groups').send({
+      name: 'Local Group With Foreign-Time Match', instructorId: localInstructor.body.data.id
+    }).expect(201);
+    classGroupIds.push(localGroup.body.data.id);
+    await request(app.getHttpServer()).post(`/api/v1/class-groups/${localGroup.body.data.id}/schedules`).send({
+      dayOfWeek: 1, startTime: '08:00', endTime: '09:00'
+    }).expect(201);
+  });
+
+  it('preserves an existing inactive instructor assignment and only updates supplied class-group fields', async () => {
+    const instructor = await request(app.getHttpServer()).post('/api/v1/instructors').send({ firstName: 'Inactive', lastName: 'Assignment' }).expect(201);
+    instructorIds.push(instructor.body.data.id);
+    const group = await request(app.getHttpServer()).post('/api/v1/class-groups').send({
+      name: 'Integration Retained Instructor Group', instructorId: instructor.body.data.id, capacity: 9, description: 'Original description'
+    }).expect(201);
+    classGroupIds.push(group.body.data.id);
+
+    await request(app.getHttpServer()).patch(`/api/v1/instructors/${instructor.body.data.id}`).send({ status: 'INACTIVE' }).expect(200);
+    const updated = await request(app.getHttpServer()).patch(`/api/v1/class-groups/${group.body.data.id}`).send({ name: 'Renamed Retained Instructor Group' }).expect(200);
+    expect(updated.body.data.name).toBe('Renamed Retained Instructor Group');
+    expect(updated.body.data.instructor.id).toBe(instructor.body.data.id);
+    expect(updated.body.data.instructor.status).toBe('INACTIVE');
+    expect(updated.body.data.description).toBe('Original description');
+    expect(updated.body.data.capacity).toBe(9);
+
+    await request(app.getHttpServer()).post('/api/v1/class-groups').send({
+      name: 'Invalid New Inactive Assignment', instructorId: instructor.body.data.id
+    }).expect(400);
+    await request(app.getHttpServer()).get('/api/v1/class-groups').query({ status: 'ALL', instructorId: instructor.body.data.id }).expect(200).expect(({ body }) => {
+      expect(body.data.map((entry: { id: string }) => entry.id)).toContain(group.body.data.id);
+      expect(body.data[0].instructor.status).toBe('INACTIVE');
+    });
   });
 
   it('uses active enrollments for fullness and blocks capacity below that count', async () => {
@@ -144,6 +250,29 @@ describe('Instructor, class group and recurring schedule API (integration)', () 
     expect(detail.body.data.isFull).toBe(true);
     await request(app.getHttpServer()).patch(`/api/v1/class-groups/${groupId}`).send({ capacity: 1 }).expect(400);
     expect((await prisma.classGroup.findUniqueOrThrow({ where: { id: groupId } })).capacity).toBe(2);
+
+    const additionalStudent = await prisma.student.create({ data: { organizationId, firstName: 'Capacity3', lastName: 'Test' } });
+    studentIds.push(additionalStudent.id);
+    let notifyEnrollmentLocked!: () => void;
+    let releaseEnrollment!: () => void;
+    const enrollmentLocked = new Promise<void>((resolve) => { notifyEnrollmentLocked = resolve; });
+    const holdEnrollment = new Promise<void>((resolve) => { releaseEnrollment = resolve; });
+    const enrollmentWrite = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "class_groups" WHERE "id" = ${groupId}::uuid AND "organization_id" = ${organizationId}::uuid FOR UPDATE`;
+      await tx.enrollment.create({ data: { organizationId, studentId: additionalStudent.id, classGroupId: groupId, status: 'ACTIVE' } });
+      notifyEnrollmentLocked();
+      await holdEnrollment;
+    });
+    await enrollmentLocked;
+    const pendingCapacityUpdate = request(app.getHttpServer()).patch(`/api/v1/class-groups/${groupId}`).send({ capacity: 2 });
+    const capacityUpdate = pendingCapacityUpdate.then((response) => response);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    releaseEnrollment();
+    await enrollmentWrite;
+    const responseAfterEnrollmentCommit = await capacityUpdate;
+    expect(responseAfterEnrollmentCommit.status).toBe(400);
+    expect(responseAfterEnrollmentCommit.body.error.fields.capacity).toMatch(/3 active enrollments/);
+    expect((await prisma.classGroup.findUniqueOrThrow({ where: { id: groupId } })).capacity).toBe(2);
   });
 
   it('creates multiple local-time schedules, validates time ranges, prevents duplicates and instructor overlaps, and edits/removes schedules', async () => {
@@ -164,21 +293,74 @@ describe('Instructor, class group and recurring schedule API (integration)', () 
     });
 
     await request(app.getHttpServer()).post(`/api/v1/class-groups/${group.id}/schedules`).send({ dayOfWeek: 6, startTime: '10:00', endTime: '10:00' }).expect(400);
-    await request(app.getHttpServer()).post(`/api/v1/class-groups/${group.id}/schedules`).send({ dayOfWeek: 6, startTime: '09:00', endTime: '10:00' }).expect(400);
+    await request(app.getHttpServer()).post(`/api/v1/class-groups/${group.id}/schedules`).send({ dayOfWeek: 6, startTime: '9:00', endTime: '10:00' }).expect(400);
+    await request(app.getHttpServer()).post(`/api/v1/class-groups/${group.id}/schedules`).send({ dayOfWeek: 6, startTime: '24:00', endTime: '25:00' }).expect(400);
     await request(app.getHttpServer()).post(`/api/v1/class-groups/${group.id}/schedules`).send({ dayOfWeek: 8, startTime: '11:00', endTime: '12:00' }).expect(400);
+    const duplicate = await request(app.getHttpServer()).post(`/api/v1/class-groups/${group.id}/schedules`).send({ dayOfWeek: 6, startTime: '09:00', endTime: '10:00' }).expect(400);
+    expect(duplicate.body.error.fields.startTime).toContain('schedule');
+    const sameGroupOverlap = await request(app.getHttpServer()).post(`/api/v1/class-groups/${group.id}/schedules`).send({ dayOfWeek: 6, startTime: '09:30', endTime: '10:30' }).expect(400);
+    expect(sameGroupOverlap.body.error.fields.startTime).toContain('Integration Saturday Batch');
 
     const anotherGroup = await request(app.getHttpServer()).post('/api/v1/class-groups').send({
       name: 'Integration Instructor Conflict', instructorId: group.instructorId, capacity: 10
     }).expect(201);
     const anotherGroupId = anotherGroup.body.data.id as string;
     classGroupIds.push(anotherGroupId);
-    await request(app.getHttpServer()).post(`/api/v1/class-groups/${anotherGroupId}/schedules`).send({
+    const crossGroupConflict = await request(app.getHttpServer()).post(`/api/v1/class-groups/${anotherGroupId}/schedules`).send({
       dayOfWeek: 6, startTime: '09:30', endTime: '10:30'
     }).expect(400);
+    expect(crossGroupConflict.body.error.fields.startTime).toContain('Integration Saturday Batch');
+    expect(crossGroupConflict.body.error.fields.startTime).toContain(scheduleId);
+    const adjacent = await request(app.getHttpServer()).post(`/api/v1/class-groups/${group.id}/schedules`).send({ dayOfWeek: 6, startTime: '10:00', endTime: '11:00' }).expect(201);
+    expect(adjacent.body.data.startTime).toBe('10:00');
 
-    await request(app.getHttpServer()).patch(`/api/v1/class-groups/${group.id}/schedules/${scheduleId}`).send({ endTime: '10:15' }).expect(200);
-    expect((await prisma.recurringSchedule.findUniqueOrThrow({ where: { id: scheduleId } })).endTime).toBe('10:15');
+    await request(app.getHttpServer()).patch(`/api/v1/class-groups/${group.id}/schedules/${scheduleId}`).send({ endTime: '10:15' }).expect(400);
+    expect((await prisma.recurringSchedule.findUniqueOrThrow({ where: { id: scheduleId } })).endTime).toBe('10:00');
+    await request(app.getHttpServer()).patch(`/api/v1/class-groups/${group.id}/schedules/${secondSchedule.body.data.id}`).send({ endTime: '17:30' }).expect(200);
+    expect((await prisma.recurringSchedule.findUniqueOrThrow({ where: { id: secondSchedule.body.data.id } })).endTime).toBe('17:30');
     await request(app.getHttpServer()).delete(`/api/v1/class-groups/${group.id}/schedules/${scheduleId}`).expect(200);
     expect(await prisma.recurringSchedule.findUnique({ where: { id: scheduleId } })).toBeNull();
+
+    const reassignmentInstructor = await request(app.getHttpServer()).post('/api/v1/instructors').send({ firstName: 'Reassign', lastName: 'Conflict' }).expect(201);
+    instructorIds.push(reassignmentInstructor.body.data.id);
+    const conflictedGroup = await request(app.getHttpServer()).post('/api/v1/class-groups').send({
+      name: 'Integration Reassignment Conflict', instructorId: reassignmentInstructor.body.data.id
+    }).expect(201);
+    classGroupIds.push(conflictedGroup.body.data.id);
+    await request(app.getHttpServer()).post(`/api/v1/class-groups/${conflictedGroup.body.data.id}/schedules`).send({
+      dayOfWeek: 6, startTime: '09:30', endTime: '10:30'
+    }).expect(201);
+    const reassignmentConflict = await request(app.getHttpServer()).patch(`/api/v1/class-groups/${conflictedGroup.body.data.id}`).send({ instructorId: group.instructorId }).expect(400);
+    expect(reassignmentConflict.body.error.fields.startTime).toContain('Integration Saturday Batch');
+    expect(reassignmentConflict.body.error.fields.startTime).toContain(adjacent.body.data.id);
+
+    const compatibleGroup = await request(app.getHttpServer()).post('/api/v1/class-groups').send({
+      name: 'Integration Compatible Reassignment', instructorId: reassignmentInstructor.body.data.id
+    }).expect(201);
+    classGroupIds.push(compatibleGroup.body.data.id);
+    await request(app.getHttpServer()).post(`/api/v1/class-groups/${compatibleGroup.body.data.id}/schedules`).send({
+      dayOfWeek: 2, startTime: '09:00', endTime: '10:00'
+    }).expect(201);
+    await request(app.getHttpServer()).patch(`/api/v1/class-groups/${compatibleGroup.body.data.id}`).send({ instructorId: group.instructorId }).expect(200);
+
+    const concurrentGroupA = await request(app.getHttpServer()).post('/api/v1/class-groups').send({
+      name: 'Integration Concurrent Schedule A', instructorId: group.instructorId
+    }).expect(201);
+    const concurrentGroupB = await request(app.getHttpServer()).post('/api/v1/class-groups').send({
+      name: 'Integration Concurrent Schedule B', instructorId: group.instructorId
+    }).expect(201);
+    classGroupIds.push(concurrentGroupA.body.data.id, concurrentGroupB.body.data.id);
+    const simultaneousCreates = await Promise.all([
+      request(app.getHttpServer()).post(`/api/v1/class-groups/${concurrentGroupA.body.data.id}/schedules`).send({ dayOfWeek: 1, startTime: '13:00', endTime: '14:00' }).then((response) => response),
+      request(app.getHttpServer()).post(`/api/v1/class-groups/${concurrentGroupB.body.data.id}/schedules`).send({ dayOfWeek: 1, startTime: '13:30', endTime: '14:30' }).then((response) => response)
+    ]);
+    expect(simultaneousCreates.map((response) => response.status).sort()).toEqual([201, 400]);
+    const persistedMondaySchedules = await prisma.recurringSchedule.findMany({
+      where: { organizationId, dayOfWeek: 1, classGroup: { instructorId: group.instructorId } },
+      orderBy: { startTime: 'asc' }, select: { id: true, startTime: true, endTime: true }
+    });
+    for (let index = 1; index < persistedMondaySchedules.length; index++) {
+      expect(persistedMondaySchedules[index].startTime >= persistedMondaySchedules[index - 1].endTime).toBe(true);
+    }
   });
 });

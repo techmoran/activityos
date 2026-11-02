@@ -35,6 +35,10 @@ The API is the only application component that connects to PostgreSQL. For this 
 
 The instructor/class schedule migration adds an organization timezone (default `America/Los_Angeles`) and an empty `recurring_schedules` table. Apply additive migrations to an existing database with `pnpm db:deploy`; this does not reseed or reset existing records. Class and schedule times are weekly local wall-clock times in that organization's IANA timezone. Individual class sessions are not generated.
 
+Timezone changes are validated as IANA identifiers. An organization with any recurring schedules cannot change its timezone; delete its weekly rules first. Schedule strings remain local wall-clock values and are never converted when the timezone changes. Timezone updates and schedule mutations lock the organization row in the same PostgreSQL transaction. Schedule conflict operations then acquire locks in this order: organization row, class-group advisory lock, instructor advisory lock. Instructor reassignment also takes a class-group row lock between the class-group and instructor locks. This serializes supported API writes. Direct database writes that bypass these locks are outside the application-level conflict guarantee.
+
+Class-group capacity updates run in an organization-scoped PostgreSQL transaction. The API locks the matching `class_groups` row with `SELECT ... FOR UPDATE`, re-reads it, counts authoritative `ACTIVE` enrollments, validates the requested capacity, and updates before committing. **Locking invariant:** future enrollment creation, activation, deactivation, or any other operation that changes a group's active enrollment count must acquire the same organization-scoped class-group row lock in its transaction before changing enrollment state. The current application has no enrollment-management API. Application-level locking does not protect against direct database writes or other writers that bypass this protocol.
+
 ## Useful commands
 
 - `pnpm dev` — run web and API in development mode.
@@ -42,7 +46,7 @@ The instructor/class schedule migration adds an organization timezone (default `
 - `pnpm lint` — lint all workspace applications.
 - `pnpm test` — run unit tests.
 - `pnpm test:integration` — run API integration tests (requires Docker and a migrated, seeded database).
-- `pnpm test:e2e` — run the Playwright instructor/class-group browser flow (requires a migrated, seeded database and the Playwright Chromium runtime).
+- `pnpm test:e2e` — run the Playwright instructor/class-group/schedule browser flows (requires a migrated, seeded database and the Playwright Chromium runtime).
 - `pnpm --filter @activityos/web exec playwright install chromium` — install the Playwright browser runtime once.
 - `pnpm db:studio` — open Prisma Studio.
 - `pnpm db:reset` — reset the local database and re-seed it (destructive to local database contents).
