@@ -12,6 +12,9 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const message = typeof raw === 'string' ? raw : Array.isArray((raw as { message?: unknown }).message)
       ? ((raw as { message: string[] }).message).join(', ')
       : (raw as { message?: string }).message ?? 'Request failed';
+    const fields = typeof raw === 'object' && raw !== null && 'fields' in raw
+      ? (raw as { fields?: Record<string, string> }).fields
+      : undefined;
     const code = status === HttpStatus.SERVICE_UNAVAILABLE ? 'SERVICE_UNAVAILABLE'
       : status === HttpStatus.BAD_REQUEST ? 'VALIDATION_ERROR'
         : status === HttpStatus.NOT_FOUND ? 'NOT_FOUND'
@@ -20,6 +23,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       error: {
         code,
         message,
+        ...(fields ? { fields } : {}),
         path: request.url,
         timestamp: new Date().toISOString()
       }

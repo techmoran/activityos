@@ -12,6 +12,7 @@
     "test:integration": "jest --config ./test/jest-integration.json --runInBand"
   },
   "dependencies": {
+    "@activityos/student-validation": "workspace:*",
     "@nestjs/common": "^11.0.0",
     "@nestjs/core": "^11.0.0",
     "@nestjs/platform-express": "^11.0.0",

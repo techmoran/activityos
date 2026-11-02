@@ -1,30 +1,26 @@
-import { IsEmail, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsOptional, IsString, Validate } from 'class-validator';
 import { Transform } from 'class-transformer';
+import { normalizeStudentEmail, normalizeStudentName, normalizeStudentPhone } from '@activityos/student-validation';
+import { StudentEmailConstraint, StudentNameConstraint, StudentPhoneConstraint } from './student-field.constraints';
 
 export class CreateStudentDto {
   @IsString()
-  @MinLength(1)
-  @MaxLength(80)
-  @Matches(/\S/, { message: 'firstName must contain a non-whitespace character' })
-  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+  @Validate(StudentNameConstraint)
+  @Transform(({ value }) => normalizeStudentName(value))
   firstName!: string;
 
   @IsString()
-  @MinLength(1)
-  @MaxLength(80)
-  @Matches(/\S/, { message: 'lastName must contain a non-whitespace character' })
-  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+  @Validate(StudentNameConstraint)
+  @Transform(({ value }) => normalizeStudentName(value))
   lastName!: string;
 
   @IsOptional()
-  @IsEmail()
-  @MaxLength(254)
-  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
-  email?: string;
+  @Validate(StudentEmailConstraint)
+  @Transform(({ value }) => normalizeStudentEmail(value))
+  email?: string | null;
 
   @IsOptional()
-  @IsString()
-  @MaxLength(32)
-  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
-  phone?: string;
+  @Validate(StudentPhoneConstraint)
+  @Transform(({ value }) => normalizeStudentPhone(value))
+  phone?: string | null;
 }

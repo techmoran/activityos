@@ -2,16 +2,17 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Activity, ArrowRight, Bell, CalendarDays, Check, ChevronDown,
+  Activity, ArrowRight, Bell, CalendarDays, ChevronDown,
   CircleHelp, Clock3, GraduationCap, LayoutDashboard, LoaderCircle, Menu,
   MoreHorizontal, Plus, Search, Settings2, Sparkles, Users, X
 } from 'lucide-react';
 import { getInitials } from '@/lib/student-display';
+import { StudentModal } from '@/components/student-modal';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
 
 type Student = {
-  id: string; firstName: string; lastName: string; email: string | null;
+  id: string; firstName: string; lastName: string; email: string | null; phone: string | null; status: 'ACTIVE' | 'INACTIVE';
   createdAt: string; enrollments: { classGroup: { name: string } }[];
 };
 type Group = { id: string; name: string; capacity: number; instructorName: string; enrolledCount: number };
@@ -29,6 +30,16 @@ async function fetchDashboardData(): Promise<Dashboard> {
   return body.data as Dashboard;
 }
 
+async function fetchStudents(search: string, status: string): Promise<Student[]> {
+  const params = new URLSearchParams();
+  if (search.trim()) params.set('search', search.trim());
+  if (status) params.set('status', status);
+  const response = await fetch(`${API_URL}/students${params.size ? `?${params}` : ''}`, { cache: 'no-store' });
+  const body = await response.json();
+  if (!response.ok) throw new Error(body?.error?.message ?? 'Could not load students.');
+  return body.data as Student[];
+}
+
 function formatDate(value: string) {
   return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(value));
 }
@@ -40,9 +51,15 @@ function displayError(error: unknown) {
 
 export default function DashboardPage() {
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
+  const [students, setStudents] = useState<Student[]>([]);
   const [loading, setLoading] = useState(true);
+  const [studentsLoading, setStudentsLoading] = useState(true);
   const [error, setError] = useState('');
   const [formOpen, setFormOpen] = useState(false);
+  const [editingStudent, setEditingStudent] = useState<Student | null>(null);
+  const [studentError, setStudentError] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [search, setSearch] = useState('');
 
@@ -58,6 +75,22 @@ export default function DashboardPage() {
     }
   }, []);
 
+  const loadStudents = useCallback(async () => {
+    setStudentsLoading(true);
+    setStudentError('');
+    try {
+      setStudents(await fetchStudents(search, statusFilter));
+    } catch (err) {
+      setStudentError(displayError(err));
+    } finally {
+      setStudentsLoading(false);
+    }
+  }, [search, statusFilter]);
+
+  const refreshData = useCallback(async () => {
+    await Promise.all([loadDashboard(), loadStudents()]);
+  }, [loadDashboard, loadStudents]);
+
   useEffect(() => {
     let active = true;
     fetchDashboardData().then((data) => {
@@ -69,10 +102,17 @@ export default function DashboardPage() {
     });
     return () => { active = false; };
   }, []);
-
-  const students = dashboard?.recentStudents.filter((student) =>
-    `${student.firstName} ${student.lastName}`.toLowerCase().includes(search.toLowerCase())
-  ) ?? [];
+  useEffect(() => {
+    let active = true;
+    fetchStudents(search, statusFilter).then((result) => {
+      if (active) { setStudents(result); setStudentError(''); }
+    }).catch((err: unknown) => {
+      if (active) setStudentError(displayError(err));
+    }).finally(() => {
+      if (active) setStudentsLoading(false);
+    });
+    return () => { active = false; };
+  }, [search, statusFilter]);
 
   return (
     <div className="app-shell">
@@ -156,29 +196,29 @@ export default function DashboardPage() {
           <section className="overview-grid">
             <div className="panel students-panel" id="students">
               <div className="panel-header">
-                <div><h2>Recently added students</h2><p>Your latest registrations</p></div>
-                <a className="text-link" href="#students">View all <ArrowRight size={14} /></a>
+                <div><h2>Students</h2><p>Manage your school directory</p></div>
+                <button className="text-link" onClick={() => setFormOpen(true)}>Add student <Plus size={14} /></button>
               </div>
-              <div className="table-toolbar"><div className="search-box"><Search size={15} /><input aria-label="Search recent students" placeholder="Search students" value={search} onChange={(event) => setSearch(event.target.value)} /></div><button className="filter-button">Recent <ChevronDown size={14} /></button></div>
+              <div className="table-toolbar"><div className="search-box"><Search size={15} /><input aria-label="Search students by name or email" placeholder="Search name or email" value={search} onChange={(event) => { setStudentsLoading(true); setSearch(event.target.value); }} /></div><label className="status-filter"><span className="sr-only">Filter by status</span><select aria-label="Filter by status" value={statusFilter} onChange={(event) => { setStudentsLoading(true); setStatusFilter(event.target.value); }}><option value="">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label><button className="clear-filters" onClick={() => { setStudentsLoading(true); setSearch(''); setStatusFilter(''); }}>Clear filters</button></div>
               <div className="student-table-wrap">
                 <table className="student-table">
                   <thead><tr><th>STUDENT</th><th>CLASS GROUP</th><th>DATE ADDED</th><th><span className="sr-only">Actions</span></th></tr></thead>
                   <tbody>
-                    {loading && <tr><td colSpan={4} className="table-message"><LoaderCircle className="spin" size={18} /> Loading students…</td></tr>}
-                    {!loading && !error && students.map((student, index) => (
+                    {studentsLoading && <tr><td colSpan={4} className="table-message"><LoaderCircle className="spin" size={18} /> Loading students…</td></tr>}
+                    {!studentsLoading && !studentError && students.map((student, index) => (
                       <tr key={student.id}>
                         <td><div className="student-cell"><span className={`student-avatar avatar-${index % 5}`}>{getInitials(student.firstName, student.lastName)}</span><span><strong>{student.firstName} {student.lastName}</strong><small>{student.email ?? 'No email added'}</small></span></div></td>
                         <td><span className="class-tag">{student.enrollments[0]?.classGroup.name ?? 'Not enrolled'}</span></td>
                         <td className="date-cell">{formatDate(student.createdAt)}</td>
-                        <td><button className="row-more" aria-label={`More options for ${student.firstName}`}><MoreHorizontal size={17} /></button></td>
+                        <td className="row-actions"><button className="row-more" aria-label={`More options for ${student.firstName} ${student.lastName}`} aria-expanded={openMenuId === student.id} onClick={() => setOpenMenuId(openMenuId === student.id ? null : student.id)}><MoreHorizontal size={17} /></button>{openMenuId === student.id && <div className="row-menu"><button onClick={() => { setEditingStudent(student); setOpenMenuId(null); }}>Edit student</button></div>}</td>
                       </tr>
                     ))}
-                    {!loading && !error && students.length === 0 && <tr><td colSpan={4} className="table-empty">{search ? 'No recent students match your search.' : 'No students yet. Add your first student to get started.'}</td></tr>}
-                    {!loading && error && <tr><td colSpan={4} className="table-empty">Student data is unavailable.</td></tr>}
+                    {!studentsLoading && !studentError && students.length === 0 && <tr><td colSpan={4} className="table-empty">{search || statusFilter ? 'No students match these filters.' : 'No students yet. Add your first student to get started.'}</td></tr>}
+                    {!studentsLoading && studentError && <tr><td colSpan={4} className="table-empty">{studentError} <button className="text-link" onClick={() => void loadStudents()}>Try again</button></td></tr>}
                   </tbody>
                 </table>
               </div>
-              <div className="panel-footer"><span>Showing {loading ? '—' : students.length} of the latest 5 students</span><button className="pagination-button" disabled>Previous</button><button className="pagination-button" disabled>Next</button></div>
+              <div className="panel-footer"><span>Showing {studentsLoading ? '—' : students.length} student{students.length === 1 ? '' : 's'}</span><span>{students.length} result{students.length === 1 ? '' : 's'}</span></div>
             </div>
 
             <div className="panel classes-panel" id="classes">
@@ -213,55 +253,11 @@ export default function DashboardPage() {
         </div>
       </main>
 
-      {formOpen && <AddStudentModal onClose={() => setFormOpen(false)} onCreated={() => { setFormOpen(false); void loadDashboard(); }} />}
+      {(formOpen || editingStudent) && <StudentModal student={editingStudent} onClose={() => { setFormOpen(false); setEditingStudent(null); }} onSaved={() => { setFormOpen(false); setEditingStudent(null); void refreshData(); }} />}
     </div>
   );
 }
 
 function StatCard({ id, icon, label, value, loading, note, accent }: { id?: string; icon: React.ReactNode; label: string; value?: number; loading: boolean; note: string; accent: string }) {
   return <div id={id} className="stat-card"><div className="stat-top"><span className={`stat-icon ${accent}`}>{icon}</span></div><div className="stat-label">{label}</div><div className="stat-value">{loading ? <span className="skeleton skeleton-number" /> : value ?? '—'}</div><div className="stat-note">{note}</div></div>;
-}
-
-function AddStudentModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState(false);
-
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setSubmitting(true);
-    setError('');
-    try {
-      const response = await fetch(`${API_URL}/students`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ firstName, lastName, email: email || undefined, phone: phone || undefined })
-      });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body?.error?.message ?? 'Could not add student.');
-      setSuccess(true);
-      window.setTimeout(onCreated, 650);
-    } catch (err) {
-      setError(displayError(err));
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <section className="student-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-      <div className="modal-heading"><div className="modal-icon"><Users size={19} /></div><button className="icon-button" onClick={onClose} aria-label="Close"><X size={19} /></button></div>
-      <div className="modal-intro"><h2 id="modal-title">Add a student</h2><p>Add a student profile to your school directory. You can update their details later.</p></div>
-      {success ? <div className="success-message" role="status"><span><Check size={18} /></span><div><strong>Student added</strong><p>The dashboard is updating with the new student.</p></div></div> : <form onSubmit={handleSubmit}>
-        <div className="form-grid"><label>First name <span>*</span><input required maxLength={80} value={firstName} onChange={(event) => setFirstName(event.target.value)} placeholder="e.g. Maya" autoFocus /></label><label>Last name <span>*</span><input required maxLength={80} value={lastName} onChange={(event) => setLastName(event.target.value)} placeholder="e.g. Patel" /></label></div>
-        <label>Email address <small>OPTIONAL</small><input type="email" maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="family@example.com" /></label>
-        <label>Phone number <small>OPTIONAL</small><input type="tel" maxLength={32} value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="(555) 000-0000" /></label>
-        {error && <div className="form-error" role="alert">{error}</div>}
-        <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose}>Cancel</button><button type="submit" className="primary-button" disabled={submitting}>{submitting ? <><LoaderCircle className="spin" size={16} /> Saving…</> : <><Plus size={16} /> Add student</>}</button></div>
-      </form>}
-    </section>
-  </div>;
 }
