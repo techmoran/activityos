@@ -8,6 +8,7 @@
     "lint": "turbo lint",
     "test": "turbo test",
     "test:integration": "pnpm --filter @activityos/api test:integration",
+    "test:e2e": "pnpm --filter @activityos/web test:e2e",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",

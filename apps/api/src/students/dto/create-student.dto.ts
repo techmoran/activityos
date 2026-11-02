@@ -1,26 +1,26 @@
 import { IsOptional, IsString, Validate } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { normalizeStudentEmail, normalizeStudentName, normalizeStudentPhone } from '@activityos/student-validation';
-import { StudentEmailConstraint, StudentNameConstraint, StudentPhoneConstraint } from './student-field.constraints';
+import { EmailAddressConstraint, PersonNameConstraint, PhoneNumberConstraint } from '../../common/validation/person-field.constraints';
 
 export class CreateStudentDto {
   @IsString()
-  @Validate(StudentNameConstraint)
+  @Validate(PersonNameConstraint)
   @Transform(({ value }) => normalizeStudentName(value))
   firstName!: string;
 
   @IsString()
-  @Validate(StudentNameConstraint)
+  @Validate(PersonNameConstraint)
   @Transform(({ value }) => normalizeStudentName(value))
   lastName!: string;
 
   @IsOptional()
-  @Validate(StudentEmailConstraint)
+  @Validate(EmailAddressConstraint)
   @Transform(({ value }) => normalizeStudentEmail(value))
   email?: string | null;
 
   @IsOptional()
-  @Validate(StudentPhoneConstraint)
+  @Validate(PhoneNumberConstraint)
   @Transform(({ value }) => normalizeStudentPhone(value))
   phone?: string | null;
 }

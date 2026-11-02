@@ -8,10 +8,13 @@ import { StudentsService } from './students/students.service';
 import { InstructorsController } from './instructors/instructors.controller';
 import { ClassGroupsController } from './class-groups/class-groups.controller';
 import { DemoOrganizationService } from './common/demo-organization.service';
+import { InstructorsService } from './instructors/instructors.service';
+import { ClassGroupsService } from './class-groups/class-groups.service';
+import { OrganizationController } from './organization/organization.controller';
 
 @Module({
   imports: [PrismaModule],
-  controllers: [HealthController, DashboardController, StudentsController, InstructorsController, ClassGroupsController],
-  providers: [DemoOrganizationService, DashboardService, StudentsService]
+  controllers: [HealthController, DashboardController, StudentsController, InstructorsController, ClassGroupsController, OrganizationController],
+  providers: [DemoOrganizationService, DashboardService, StudentsService, InstructorsService, ClassGroupsService]
 })
 export class AppModule {}

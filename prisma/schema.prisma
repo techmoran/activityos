@@ -8,15 +8,17 @@ datasource db {
 }
 
 model Organization {
-  id          String       @id @default(uuid()) @db.Uuid
-  name        String
-  slug        String       @unique
-  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
-  students    Student[]
-  instructors Instructor[]
-  classGroups ClassGroup[]
-  enrollments Enrollment[]
+  id                 String              @id @default(uuid()) @db.Uuid
+  name               String
+  slug               String              @unique
+  timezone           String              @default("America/Los_Angeles") @db.VarChar(64)
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  students           Student[]
+  instructors        Instructor[]
+  classGroups        ClassGroup[]
+  enrollments        Enrollment[]
+  recurringSchedules RecurringSchedule[]
 
   @@map("organizations")
 }
@@ -59,23 +61,42 @@ model Instructor {
 }
 
 model ClassGroup {
-  id             String           @id @default(uuid()) @db.Uuid
-  organizationId String           @map("organization_id") @db.Uuid
-  instructorId   String           @map("instructor_id") @db.Uuid
-  name           String
-  description    String?
-  capacity       Int              @default(20)
-  status         ClassGroupStatus @default(ACTIVE)
-  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
-  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  instructor     Instructor       @relation(fields: [instructorId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  enrollments    Enrollment[]
+  id                 String              @id @default(uuid()) @db.Uuid
+  organizationId     String              @map("organization_id") @db.Uuid
+  instructorId       String              @map("instructor_id") @db.Uuid
+  name               String
+  description        String?
+  capacity           Int                 @default(20)
+  status             ClassGroupStatus    @default(ACTIVE)
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  instructor         Instructor          @relation(fields: [instructorId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  enrollments        Enrollment[]
+  recurringSchedules RecurringSchedule[]
 
   @@unique([id, organizationId])
   @@index([organizationId, status, name])
   @@index([instructorId, organizationId])
   @@map("class_groups")
+}
+
+model RecurringSchedule {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  classGroupId   String       @map("class_group_id") @db.Uuid
+  dayOfWeek      Int          @map("day_of_week")
+  startTime      String       @map("start_time") @db.VarChar(5)
+  endTime        String       @map("end_time") @db.VarChar(5)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  classGroup     ClassGroup   @relation(fields: [classGroupId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@unique([classGroupId, dayOfWeek, startTime, endTime])
+  @@index([organizationId, dayOfWeek])
+  @@index([classGroupId, dayOfWeek])
+  @@map("recurring_schedules")
 }
 
 model Enrollment {

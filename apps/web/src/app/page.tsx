@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { getInitials } from '@/lib/student-display';
 import { StudentModal } from '@/components/student-modal';
+import Link from 'next/link';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
 
@@ -132,10 +133,10 @@ export default function DashboardPage() {
 
         <div className="nav-label">WORKSPACE</div>
         <nav className="main-nav" aria-label="Main navigation">
-          <a className="nav-link active" href="#overview"><LayoutDashboard size={18} /><span>Overview</span></a>
+          <Link className="nav-link active" href="/"><LayoutDashboard size={18} /><span>Overview</span></Link>
           <a className="nav-link" href="#students"><Users size={18} /><span>Students</span><span className="nav-count">{dashboard?.counts.students ?? '—'}</span></a>
-          <a className="nav-link" href="#classes"><CalendarDays size={18} /><span>Class groups</span></a>
-          <a className="nav-link" href="#instructors"><GraduationCap size={18} /><span>Instructors</span></a>
+          <Link className="nav-link" href="/class-groups"><CalendarDays size={18} /><span>Class groups</span></Link>
+          <Link className="nav-link" href="/instructors"><GraduationCap size={18} /><span>Instructors</span></Link>
         </nav>
 
         <div className="nav-label nav-label-lower">MANAGE</div>
