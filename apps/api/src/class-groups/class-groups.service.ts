@@ -1,11 +1,13 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { ClassGroupStatus, Prisma } from '@prisma/client';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ClassGroupStatus, Prisma, RecurrenceFrequency } from '@prisma/client';
+import { getIsoWeekday, getTodayInTimezone } from '../class-sessions/session-time';
 import { DemoOrganizationService } from '../common/demo-organization.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateClassGroupDto } from './dto/create-class-group.dto';
 import { ListClassGroupsQueryDto } from './dto/list-class-groups-query.dto';
 import { CreateRecurringScheduleDto, UpdateRecurringScheduleDto } from './dto/recurring-schedule.dto';
 import { UpdateClassGroupDto } from './dto/update-class-group.dto';
+import { normalizeRecurrenceRule } from './recurrence-rule';
 
 const ISO_WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -142,6 +144,10 @@ export class ClassGroupsService {
   async createSchedule(classGroupId: string, dto: CreateRecurringScheduleDto) {
     const organizationId = await this.demoOrganization.getId();
     this.validateTimeRange(dto.startTime, dto.endTime);
+    const recurrence = normalizeRecurrenceRule(dto, dto.dayOfWeek);
+    if (dto.dayOfWeek !== undefined && recurrence.frequency === RecurrenceFrequency.WEEKLY && !recurrence.weekdays.includes(dto.dayOfWeek)) {
+      throw new BadRequestException({ message: 'Invalid recurring schedule', fields: { weekdays: 'Include the primary dayOfWeek in the selected weekdays.' } });
+    }
     let schedule;
     try {
       schedule = await this.prisma.$transaction(async (tx) => {
@@ -149,45 +155,84 @@ export class ClassGroupsService {
         await this.lockClassGroupSchedule(tx, organizationId, classGroupId);
         const group = await this.getGroupForSchedule(classGroupId, organizationId, tx);
         await this.lockInstructorSchedule(tx, organizationId, group.instructorId);
-        await this.assertNoScheduleConflict(organizationId, classGroupId, group.instructorId, dto.dayOfWeek, dto.startTime, dto.endTime, undefined, tx);
-        return tx.recurringSchedule.create({
-          data: { organizationId, classGroupId, dayOfWeek: dto.dayOfWeek, startTime: dto.startTime, endTime: dto.endTime },
+        const organization = await tx.organization.findUnique({ where: { id: organizationId }, select: { timezone: true } });
+        if (!organization) throw new NotFoundException('Organization not found');
+        const timezoneHistory = await tx.organizationTimezoneVersion.findMany({
+          where: { organizationId }, orderBy: { effectiveFrom: 'asc' }, select: { id: true, timezone: true, effectiveTo: true }
+        });
+        let timezoneVersion = timezoneHistory.filter((version) => version.effectiveTo === null);
+        if (timezoneHistory.length === 0) {
+          const instantRows = await tx.$queryRaw<Array<{ instant: Date }>>`SELECT clock_timestamp() AS "instant"`;
+          if (!instantRows[0]?.instant) throw new ConflictException('Unable to establish the organization timezone baseline');
+          const baseline = await tx.organizationTimezoneVersion.create({
+            data: { organizationId, timezone: organization.timezone, effectiveFrom: instantRows[0].instant, provenance: 'INITIAL_SNAPSHOT' },
+            select: { id: true, timezone: true, effectiveTo: true }
+          });
+          timezoneVersion = [baseline];
+        }
+        if (timezoneVersion.length !== 1 || timezoneVersion[0].timezone !== organization.timezone) {
+          throw new ConflictException({ message: 'Organization timezone history is inconsistent', fields: { timezone: 'Resolve the open timezone version before creating a schedule.' } });
+        }
+
+        const anchorDate = getTodayInTimezone(organization.timezone);
+        const legacyDayOfWeek = dto.dayOfWeek ?? recurrence.weekdays[0] ?? recurrence.weekday ?? getIsoWeekday(anchorDate);
+        // Monthly rules have no fixed weekday for day-of-month or last-day
+        // patterns. Conservatively check all weekdays against the legacy
+        // timetable until version-aware conflict detection is introduced.
+        const conflictDays = recurrence.frequency === RecurrenceFrequency.MONTHLY
+          ? (recurrence.weekday ? [recurrence.weekday] : [1, 2, 3, 4, 5, 6, 7])
+          : recurrence.weekdays;
+        for (const weekday of new Set([...conflictDays, legacyDayOfWeek])) {
+          await this.assertNoScheduleConflict(organizationId, classGroupId, group.instructorId, weekday, dto.startTime, dto.endTime, undefined, tx);
+        }
+
+        const schedule = await tx.recurringSchedule.create({
+          data: { organizationId, classGroupId, dayOfWeek: legacyDayOfWeek, startTime: dto.startTime, endTime: dto.endTime },
           select: { id: true, classGroupId: true, dayOfWeek: true, startTime: true, endTime: true, createdAt: true, updatedAt: true }
         });
+        // A provider creating a new series anchors it at its first local date.
+        // This is not a backfilled date for an existing legacy schedule.
+        const localDate = new Date(`${anchorDate}T00:00:00.000Z`);
+        await tx.recurringScheduleVersion.create({
+          data: {
+            scheduleId: schedule.id,
+            organizationId,
+            classGroupId,
+            timezoneVersionId: timezoneVersion[0].id,
+            effectiveFrom: localDate,
+            anchorLocalDate: localDate,
+            anchorProvenance: 'PROVIDER_CONFIRMED',
+            provenance: 'PROVIDER_CREATED',
+            frequency: recurrence.frequency,
+            interval: recurrence.interval,
+            pattern: recurrence.pattern,
+            weekdayMask: recurrence.weekdayMask,
+            dayOfMonth: recurrence.dayOfMonth,
+            ordinal: recurrence.ordinal,
+            weekday: recurrence.weekday,
+            startTime: dto.startTime,
+            endTime: dto.endTime,
+            ambiguousTimeResolution: dto.ambiguousTimeResolution ?? 'EARLIER'
+          }
+        });
+        return schedule;
       });
     } catch (error) { this.rethrowScheduleDuplicate(error); }
     return { data: schedule };
   }
 
   async updateSchedule(classGroupId: string, scheduleId: string, dto: UpdateRecurringScheduleDto) {
+    void dto;
     const organizationId = await this.demoOrganization.getId();
-    if (Object.keys(dto).length === 0) throw new BadRequestException('Provide at least one field to update');
-    let updated;
-    try {
-      updated = await this.prisma.$transaction(async (tx) => {
-        await this.lockOrganizationSchedules(tx, organizationId);
-        await this.lockClassGroupSchedule(tx, organizationId, classGroupId);
-        const group = await this.getGroupForSchedule(classGroupId, organizationId, tx);
-        const existing = await tx.recurringSchedule.findFirst({ where: { id: scheduleId, classGroupId, organizationId, archivedAt: null } });
-        if (!existing) throw new NotFoundException('Recurring schedule not found');
-        const next = {
-          dayOfWeek: dto.dayOfWeek ?? existing.dayOfWeek,
-          startTime: dto.startTime ?? existing.startTime,
-          endTime: dto.endTime ?? existing.endTime
-        };
-        this.validateTimeRange(next.startTime, next.endTime);
-        await this.lockInstructorSchedule(tx, organizationId, group.instructorId);
-        await this.assertNoScheduleConflict(organizationId, classGroupId, group.instructorId, next.dayOfWeek, next.startTime, next.endTime, scheduleId, tx);
-        const result = await tx.recurringSchedule.updateMany({ where: { id: scheduleId, classGroupId, organizationId }, data: next });
-        if (result.count === 0) throw new NotFoundException('Recurring schedule not found');
-        return tx.recurringSchedule.findFirstOrThrow({
-          where: { id: scheduleId, classGroupId, organizationId },
-          select: { id: true, classGroupId: true, dayOfWeek: true, startTime: true, endTime: true, createdAt: true, updatedAt: true }
-        });
-      });
-    }
-    catch (error) { this.rethrowScheduleDuplicate(error); }
-    return { data: updated };
+    const schedule = await this.prisma.recurringSchedule.findFirst({
+      where: { id: scheduleId, classGroupId, organizationId },
+      select: { id: true }
+    });
+    if (!schedule) throw new NotFoundException('Recurring schedule not found');
+    throw new ConflictException({
+      message: 'Recurring schedule configuration is versioned and cannot be overwritten',
+      fields: { version: 'Create a new version with POST /api/v1/class-groups/:id/schedules/:scheduleId/versions.' }
+    });
   }
 
   async deleteSchedule(classGroupId: string, scheduleId: string) {
@@ -203,7 +248,8 @@ export class ClassGroupsService {
       });
       if (!schedule) throw new NotFoundException('Recurring schedule not found');
       const sessionCount = await tx.classSession.count({ where: { organizationId, recurringScheduleId: scheduleId } });
-      if (sessionCount > 0) {
+      const versionCount = await tx.recurringScheduleVersion.count({ where: { organizationId, scheduleId, classGroupId } });
+      if (sessionCount > 0 || versionCount > 0) {
         if (!schedule.archivedAt) {
           await tx.recurringSchedule.updateMany({
             where: { id: scheduleId, classGroupId, organizationId, archivedAt: null },

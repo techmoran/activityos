@@ -134,6 +134,7 @@ enum RecurrencePattern {
   MONTHLY_DAY_OF_MONTH
   MONTHLY_NTH_WEEKDAY
   MONTHLY_LAST_DAY
+  MONTHLY_LAST_WEEKDAY
 }
 
 enum RecurrenceAnchorProvenance {

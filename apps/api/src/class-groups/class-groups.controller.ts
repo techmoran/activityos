@@ -6,10 +6,19 @@ import { UpdateClassGroupDto } from './dto/update-class-group.dto';
 import { ClassGroupsService } from './class-groups.service';
 import { GenerateClassSessionsDto } from '../class-sessions/dto/generate-class-sessions.dto';
 import { ClassSessionsService } from '../class-sessions/class-sessions.service';
+import { CalculateOccurrencesQueryDto, CreateRecurringScheduleVersionDto } from './dto/create-recurring-schedule-version.dto';
+import { RecurringScheduleVersionsService } from './recurring-schedule-versions.service';
+import { RecurringSchedulePausesService } from './recurring-schedule-pauses.service';
+import { CreateRecurringSchedulePauseDto, ResumeRecurringSchedulePauseDto } from './dto/recurring-schedule-pause.dto';
 
 @Controller('class-groups')
 export class ClassGroupsController {
-  constructor(private readonly classGroupsService: ClassGroupsService, private readonly classSessionsService: ClassSessionsService) {}
+  constructor(
+    private readonly classGroupsService: ClassGroupsService,
+    private readonly classSessionsService: ClassSessionsService,
+    private readonly scheduleVersions: RecurringScheduleVersionsService,
+    private readonly schedulePauses: RecurringSchedulePausesService
+  ) {}
 
   @Get()
   list(@Query() query: ListClassGroupsQueryDto) { return this.classGroupsService.list(query); }
@@ -39,6 +48,55 @@ export class ClassGroupsController {
     @Param('scheduleId', new ParseUUIDPipe()) scheduleId: string,
     @Body() dto: UpdateRecurringScheduleDto
   ) { return this.classGroupsService.updateSchedule(id, scheduleId, dto); }
+
+  @Get(':id/schedules/:scheduleId/versions')
+  listScheduleVersions(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('scheduleId', new ParseUUIDPipe()) scheduleId: string
+  ) { return this.scheduleVersions.list(id, scheduleId); }
+
+  @Get(':id/schedules/:scheduleId/versions/:versionId/occurrences')
+  calculateScheduleVersionOccurrences(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('scheduleId', new ParseUUIDPipe()) scheduleId: string,
+    @Param('versionId', new ParseUUIDPipe()) versionId: string,
+    @Query() query: CalculateOccurrencesQueryDto
+  ) { return this.scheduleVersions.calculate(id, scheduleId, versionId, query); }
+
+  @Post(':id/schedules/:scheduleId/versions')
+  createScheduleVersion(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('scheduleId', new ParseUUIDPipe()) scheduleId: string,
+    @Body() dto: CreateRecurringScheduleVersionDto
+  ) { return this.scheduleVersions.create(id, scheduleId, dto); }
+
+  @Get(':id/schedules/:scheduleId/pauses')
+  listSchedulePauses(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('scheduleId', new ParseUUIDPipe()) scheduleId: string
+  ) { return this.schedulePauses.list(id, scheduleId); }
+
+  @Post(':id/schedules/:scheduleId/pauses')
+  createSchedulePause(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('scheduleId', new ParseUUIDPipe()) scheduleId: string,
+    @Body() dto: CreateRecurringSchedulePauseDto
+  ) { return this.schedulePauses.create(id, scheduleId, dto); }
+
+  @Post(':id/schedules/:scheduleId/pauses/:pauseId/resume')
+  resumeSchedulePause(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('scheduleId', new ParseUUIDPipe()) scheduleId: string,
+    @Param('pauseId', new ParseUUIDPipe()) pauseId: string,
+    @Body() dto: ResumeRecurringSchedulePauseDto
+  ) { return this.schedulePauses.resume(id, scheduleId, pauseId, dto); }
+
+  @Post(':id/schedules/:scheduleId/pauses/:pauseId/cancel')
+  cancelSchedulePause(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('scheduleId', new ParseUUIDPipe()) scheduleId: string,
+    @Param('pauseId', new ParseUUIDPipe()) pauseId: string
+  ) { return this.schedulePauses.cancel(id, scheduleId, pauseId); }
 
   @Delete(':id/schedules/:scheduleId')
   deleteSchedule(

@@ -10,6 +10,8 @@ import { ClassGroupsController } from './class-groups/class-groups.controller';
 import { DemoOrganizationService } from './common/demo-organization.service';
 import { InstructorsService } from './instructors/instructors.service';
 import { ClassGroupsService } from './class-groups/class-groups.service';
+import { RecurringScheduleVersionsService } from './class-groups/recurring-schedule-versions.service';
+import { RecurringSchedulePausesService } from './class-groups/recurring-schedule-pauses.service';
 import { OrganizationController } from './organization/organization.controller';
 import { OrganizationTimezoneService } from './organization/organization-timezone.service';
 import { EnrollmentsController, ClassGroupEnrollmentsController, StudentEnrollmentsController } from './enrollments/enrollments.controller';
@@ -21,6 +23,6 @@ import { ClassSessionsController } from './class-sessions/class-sessions.control
   imports: [PrismaModule],
   controllers: [HealthController, DashboardController, StudentsController, InstructorsController, ClassGroupsController, OrganizationController,
     EnrollmentsController, ClassGroupEnrollmentsController, StudentEnrollmentsController, ClassSessionsController],
-  providers: [DemoOrganizationService, DashboardService, StudentsService, InstructorsService, ClassGroupsService, EnrollmentsService, ClassSessionsService, OrganizationTimezoneService]
+  providers: [DemoOrganizationService, DashboardService, StudentsService, InstructorsService, ClassGroupsService, RecurringScheduleVersionsService, RecurringSchedulePausesService, EnrollmentsService, ClassSessionsService, OrganizationTimezoneService]
 })
 export class AppModule {}

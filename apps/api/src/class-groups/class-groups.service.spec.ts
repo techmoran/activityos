@@ -5,6 +5,8 @@ describe('ClassGroupsService', () => {
   const prisma = {
     classGroup: { findMany: jest.fn(), findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
     instructor: { findFirst: jest.fn() },
+    organization: { findUnique: jest.fn().mockResolvedValue({ timezone: 'America/Los_Angeles' }) },
+    organizationTimezoneVersion: { findMany: jest.fn().mockResolvedValue([{ id: 'tz-version', timezone: 'America/Los_Angeles', effectiveTo: null }]) },
     enrollment: { count: jest.fn() },
     recurringSchedule: { findMany: jest.fn(), findFirst: jest.fn(), findFirstOrThrow: jest.fn(), create: jest.fn(), updateMany: jest.fn(), deleteMany: jest.fn() },
     $queryRaw: jest.fn().mockResolvedValue([]),

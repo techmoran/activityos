@@ -1,10 +1,11 @@
 'use client';
 
 import Link from 'next/link';
+import React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { CalendarDays, Check, Clock3, LoaderCircle, Plus, Search, X } from 'lucide-react';
-import { ApiError, apiRequest, ClassGroup, Instructor, jsonBody, Schedule } from '@/lib/management-api';
+import { ApiError, apiRequest, ClassGroup, Instructor, jsonBody, RecurringSchedulePause, RecurringScheduleVersion, Schedule } from '@/lib/management-api';
 import { ManagementShell } from './management-shell';
 import { EnrollmentManagement } from './enrollment-management';
 
@@ -22,6 +23,40 @@ function formatLocalTime(value: string) {
 }
 function scheduleSummary(schedule: Schedule) {
   return `${weekday(schedule.dayOfWeek)} ${formatLocalTime(schedule.startTime)}–${formatLocalTime(schedule.endTime)}`;
+}
+function localToday(timezone: string) {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+function addLocalDays(date: string, days: number) {
+  const value = new Date(`${date}T00:00:00.000Z`);
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
+}
+function nextEffectiveDate(versions: RecurringScheduleVersion[], timezone: string) {
+  const today = localToday(timezone);
+  const latest = versions.at(-1);
+  return latest && latest.effectiveFrom >= today ? addLocalDays(latest.effectiveFrom, 1) : today;
+}
+function currentVersion(versions: RecurringScheduleVersion[], timezone: string) {
+  const today = localToday(timezone);
+  return versions.find((version) => version.effectiveFrom <= today && (!version.effectiveTo || today < version.effectiveTo));
+}
+function effectiveRange(version: RecurringScheduleVersion) {
+  return version.effectiveTo ? `Effective ${version.effectiveFrom} to before ${version.effectiveTo}` : `Effective from ${version.effectiveFrom}`;
+}
+function versionScheduleSummary(version: RecurringScheduleVersion) {
+  if (version.frequency === 'MONTHLY') {
+    const cadence = version.interval === 1 ? 'Every month' : `Every ${version.interval} months`;
+    const pattern = version.pattern === 'MONTHLY_DAY_OF_MONTH' ? `day ${version.dayOfMonth}`
+      : version.pattern === 'MONTHLY_LAST_DAY' ? 'last day'
+        : version.pattern === 'MONTHLY_LAST_WEEKDAY' ? `last ${weekday(version.weekday ?? 0)}`
+          : `${['', 'first', 'second', 'third', 'fourth', 'fifth'][version.ordinal ?? 0]} ${weekday(version.weekday ?? 0)}`;
+    return `${cadence} · ${pattern} · ${formatLocalTime(version.startTime)}–${formatLocalTime(version.endTime)}`;
+  }
+  const cadence = version.interval === 1 ? 'Every week' : `Every ${version.interval} weeks`;
+  return `${cadence} · ${version.weekdays.map(weekday).join(', ')} ${formatLocalTime(version.startTime)}–${formatLocalTime(version.endTime)}`;
 }
 
 export function ClassGroupDirectory() {
@@ -81,23 +116,74 @@ export function ClassGroupDirectory() {
 export function ClassGroupDetails() {
   const params = useParams<{ id: string }>();
   const [group, setGroup] = useState<ClassGroup | null>(null);
+  const [scheduleVersions, setScheduleVersions] = useState<Record<string, RecurringScheduleVersion[]>>({});
+  const [schedulePauses, setSchedulePauses] = useState<Record<string, RecurringSchedulePause[]>>({});
+  const [pauseImpacts, setPauseImpacts] = useState<Record<string, string[]>>({});
+  const [scheduleVersionError, setScheduleVersionError] = useState('');
   const [instructors, setInstructors] = useState<Instructor[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
   const [scheduleEdit, setScheduleEdit] = useState<Schedule | null | undefined>(undefined);
+  const [pauseSchedule, setPauseSchedule] = useState<Schedule | null>(null);
   const [busySchedule, setBusySchedule] = useState('');
   const [scheduleNotice, setScheduleNotice] = useState('');
   const load = useCallback(async () => {
     setLoading(true); setError('');
-    try { setGroup(await apiRequest<ClassGroup>(`/class-groups/${params.id}`)); }
+    try {
+      const nextGroup = await apiRequest<ClassGroup>(`/class-groups/${params.id}`);
+      setGroup(nextGroup);
+      try {
+        const results = await Promise.all(nextGroup.recurringSchedules.map(async (schedule) => {
+          const result = await apiRequest<{ versions: RecurringScheduleVersion[] }>(`/class-groups/${params.id}/schedules/${schedule.id}/versions`);
+          const pauseResult = await apiRequest<{ pauses: RecurringSchedulePause[] }>(`/class-groups/${params.id}/schedules/${schedule.id}/pauses`);
+          const version = currentVersion(result.versions, nextGroup.organization.timezone);
+          let impacts: string[] = [];
+          if (version) {
+            const fromDate = localToday(nextGroup.organization.timezone);
+            const toDate = addLocalDays(fromDate, 55);
+            const projection = await apiRequest<{ skipped: Array<{ date: string; reason: string }> }>(`/class-groups/${params.id}/schedules/${schedule.id}/versions/${version.id}/occurrences?${new URLSearchParams({ fromDate, toDate })}`);
+            impacts = projection.skipped.filter((item) => item.reason === 'PAUSED').map((item) => item.date);
+          }
+          return { id: schedule.id, versions: result.versions, pauses: pauseResult.pauses, impacts };
+        }));
+        setScheduleVersions(Object.fromEntries(results.map((result) => [result.id, result.versions])));
+        setSchedulePauses(Object.fromEntries(results.map((result) => [result.id, result.pauses])));
+        setPauseImpacts(Object.fromEntries(results.map((result) => [result.id, result.impacts])));
+        setScheduleVersionError('');
+      } catch (err) { setScheduleVersions({}); setScheduleVersionError(errorText(err)); }
+    }
     catch (err) { setError(errorText(err)); }
     finally { setLoading(false); }
   }, [params.id]);
   useEffect(() => {
     let active = true;
-    apiRequest<ClassGroup>(`/class-groups/${params.id}`).then((data) => {
-      if (active) { setGroup(data); setError(''); }
+    apiRequest<ClassGroup>(`/class-groups/${params.id}`).then(async (data) => {
+      if (!active) return;
+      setGroup(data); setError('');
+      try {
+        const results = await Promise.all(data.recurringSchedules.map(async (schedule) => {
+          const result = await apiRequest<{ versions: RecurringScheduleVersion[] }>(`/class-groups/${params.id}/schedules/${schedule.id}/versions`);
+          const pauseResult = await apiRequest<{ pauses: RecurringSchedulePause[] }>(`/class-groups/${params.id}/schedules/${schedule.id}/pauses`);
+          const version = currentVersion(result.versions, data.organization.timezone);
+          let impacts: string[] = [];
+          if (version) {
+            const fromDate = localToday(data.organization.timezone);
+            const toDate = addLocalDays(fromDate, 55);
+            const projection = await apiRequest<{ skipped: Array<{ date: string; reason: string }> }>(`/class-groups/${params.id}/schedules/${schedule.id}/versions/${version.id}/occurrences?${new URLSearchParams({ fromDate, toDate })}`);
+            impacts = projection.skipped.filter((item) => item.reason === 'PAUSED').map((item) => item.date);
+          }
+          return { id: schedule.id, versions: result.versions, pauses: pauseResult.pauses, impacts };
+        }));
+        if (active) {
+          setScheduleVersions(Object.fromEntries(results.map((result) => [result.id, result.versions])));
+          setSchedulePauses(Object.fromEntries(results.map((result) => [result.id, result.pauses])));
+          setPauseImpacts(Object.fromEntries(results.map((result) => [result.id, result.impacts])));
+          setScheduleVersionError('');
+        }
+      } catch (err) {
+        if (active) { setScheduleVersions({}); setSchedulePauses({}); setPauseImpacts({}); setScheduleVersionError(errorText(err)); }
+      }
     }).catch((err: unknown) => { if (active) setError(errorText(err)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -122,16 +208,32 @@ export function ClassGroupDetails() {
     {error && <div className="error-banner" role="alert">{error}<button onClick={() => void load()}>Try again</button></div>}
     {!loading && group && <>
       <section className="welcome-row"><div><div className="eyebrow">ACTIVITY GROUP DETAILS</div><h1>{group.name}</h1><p>{group.description || 'No description added.'}</p></div><button className="primary-button" onClick={() => setEditing(true)}>Edit class group</button></section>
-      <div className="detail-stats"><div className="stat-card"><div className="stat-label">Primary instructor</div><div className="stat-value small-value">{group.instructor.firstName} {group.instructor.lastName}</div><div className="stat-note">{group.instructor.email ?? 'No email added'} · {group.instructor.status.toLowerCase()}</div>{group.instructor.status === 'INACTIVE' && <span className="status-pill status-inactive">Assigned instructor is inactive</span>}</div><div className="stat-card"><div className="stat-label">Capacity</div><div className="stat-value">{group.activeEnrollmentCount}<span className="capacity-divider"> / </span>{group.capacity}</div><div className="stat-note">{group.isFull ? 'Class is full' : `${group.remainingCapacity} spots remaining`}</div></div><div className="stat-card"><div className="stat-label">Organization timezone</div><div className="stat-value small-value">{group.organization.timezone}</div><div className="stat-note">Weekly times use this local timezone</div></div></div>
-      <section className="panel management-panel schedule-panel" id="recurring-schedules"><div className="panel-header"><div><h2>Weekly schedule</h2><p>Recurring times; individual class sessions are not generated.</p></div><button className="primary-button" onClick={() => setScheduleEdit(null)}><Plus size={16} /> Add schedule</button></div>
+      <div className="detail-stats"><div className="stat-card"><div className="stat-label">Primary instructor</div><div className="stat-value small-value">{group.instructor.firstName} {group.instructor.lastName}</div><div className="stat-note">{group.instructor.email ?? 'No email added'} · {group.instructor.status.toLowerCase()}</div>{group.instructor.status === 'INACTIVE' && <span className="status-pill status-inactive">Assigned instructor is inactive</span>}</div><div className="stat-card"><div className="stat-label">Capacity</div><div className="stat-value">{group.activeEnrollmentCount}<span className="capacity-divider"> / </span>{group.capacity}</div><div className="stat-note">{group.isFull ? 'Class is full' : `${group.remainingCapacity} spots remaining`}</div></div><div className="stat-card"><div className="stat-label">Organization timezone</div><div className="stat-value small-value">{group.organization.timezone}</div><div className="stat-note">Recurring schedule times use this local timezone</div></div></div>
+      <section className="panel management-panel schedule-panel" id="recurring-schedules"><div className="panel-header"><div><h2>Recurring schedules</h2><p>Weekly or monthly timetable rules. Pauses suppress projected occurrences; they do not archive schedules or change sessions.</p></div><button className="primary-button" onClick={() => setScheduleEdit(null)}><Plus size={16} /> Add schedule</button></div>
         {scheduleNotice && <div className="success-message" role="status">{scheduleNotice}</div>}
-        <div className="management-list">{group.recurringSchedules.map((schedule) => <article className="management-row" key={schedule.id}><div className="class-color"><Clock3 size={18} /></div><div className="management-main"><strong>{weekday(schedule.dayOfWeek)}</strong><small>{formatLocalTime(schedule.startTime)}–{formatLocalTime(schedule.endTime)} · {group.organization.timezone}</small></div><div className="management-actions"><button className="secondary-button" onClick={() => setScheduleEdit(schedule)}>Edit</button><button className="secondary-button" disabled={busySchedule === schedule.id} onClick={() => void removeSchedule(schedule)}>{busySchedule === schedule.id ? 'Removing…' : 'Remove'}</button></div></article>)}{group.recurringSchedules.length === 0 && <div className="management-state">No weekly schedules yet. Add the first schedule for this group.</div>}</div>
+        {scheduleVersionError && <div className="error-banner" role="alert"><span>Could not load schedule versions: {scheduleVersionError}</span><button onClick={() => void load()}>Try again</button></div>}
+        <div className="management-list">{group.recurringSchedules.map((schedule) => {
+          const versions = scheduleVersions[schedule.id] ?? [];
+          const version = currentVersion(versions, group.organization.timezone);
+          const today = localToday(group.organization.timezone);
+          const nextVersion = versions.find((candidate) => candidate.effectiveFrom > today);
+          const pauses = schedulePauses[schedule.id] ?? [];
+          const activePause = pauses.find((pause) => pause.status === 'ACTIVE');
+          const upcomingPauses = pauses.filter((pause) => pause.status === 'UPCOMING');
+          const impactedDates = pauseImpacts[schedule.id] ?? [];
+          return <article className="management-row schedule-pause-row" key={schedule.id}><div className="class-color"><Clock3 size={18} /></div><div className="management-main"><strong>{version ? versionScheduleSummary(version) : scheduleSummary(schedule)}</strong><small>{group.organization.timezone}</small>{version ? <span className="management-subline">{effectiveRange(version)}</span> : <span className="management-subline">No effective schedule version found</span>}{nextVersion && <span className="management-subline">Next: {versionScheduleSummary(nextVersion)} · {effectiveRange(nextVersion)}</span>}
+            {activePause && <span className="status-pill status-inactive">Paused {activePause.endsBefore ? `through ${addLocalDays(activePause.endsBefore, -1)}` : 'indefinitely'}</span>}
+            {upcomingPauses.map((pause) => <span className="management-subline" key={pause.id}>Planned pause: {pause.startsOn}–{pause.endsBefore ? addLocalDays(pause.endsBefore, -1) : 'indefinitely'}</span>)}
+            {impactedDates.length > 0 && <span className="management-subline">Upcoming occurrences skipped during pause: {impactedDates.join(', ')}</span>}
+          </div><div className="management-actions"><button className="secondary-button" disabled={!scheduleVersions[schedule.id]?.length} onClick={() => setScheduleEdit(schedule)}>Edit</button><button className="secondary-button" disabled={busySchedule === schedule.id} onClick={() => setPauseSchedule(schedule)}>{activePause ? 'Manage pause' : 'Pause'}</button><button className="secondary-button" disabled={busySchedule === schedule.id} onClick={() => void removeSchedule(schedule)}>{busySchedule === schedule.id ? 'Removing…' : 'Archive'}</button></div></article>;
+        })}{group.recurringSchedules.length === 0 && <div className="management-state">No recurring schedules yet. Add the first schedule for this group.</div>}</div>
         {group.archivedSchedules.length > 0 && <div className="management-list archived-schedule-list"><h3>Archived schedules</h3>{group.archivedSchedules.map((schedule) => <article className="management-row" key={schedule.id}><div className="class-color"><Clock3 size={18} /></div><div className="management-main"><strong>{weekday(schedule.dayOfWeek)} <span className="status-pill status-inactive">Archived</span></strong><small>{formatLocalTime(schedule.startTime)}–{formatLocalTime(schedule.endTime)} · {group.organization.timezone}</small></div></article>)}</div>}
       </section>
       <EnrollmentManagement classGroupId={group.id} onChanged={() => void load()} />
     </>}
     {editing && group && <ClassGroupForm instructors={instructors} group={group} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); void load(); }} />}
-    {scheduleEdit !== undefined && group && <ScheduleForm groupId={group.id} schedule={scheduleEdit} onClose={() => setScheduleEdit(undefined)} onSaved={() => { setScheduleEdit(undefined); void load(); }} />}
+    {scheduleEdit !== undefined && group && <ScheduleForm groupId={group.id} timezone={group.organization.timezone} schedule={scheduleEdit} initialVersions={scheduleEdit ? scheduleVersions[scheduleEdit.id] : undefined} scheduleVersionError={scheduleVersionError} onClose={() => setScheduleEdit(undefined)} onSaved={(notice) => { setScheduleEdit(undefined); if (notice) setScheduleNotice(notice); void load(); }} />}
+    {pauseSchedule && group && <SchedulePauseForm groupId={group.id} schedule={pauseSchedule} timezone={group.organization.timezone} pauses={schedulePauses[pauseSchedule.id] ?? []} onClose={() => setPauseSchedule(null)} onSaved={(notice) => { setPauseSchedule(null); setScheduleNotice(notice); void load(); }} />}
   </ManagementShell>;
 }
 
@@ -183,35 +285,200 @@ function ClassGroupForm({ instructors, group, onClose, onSaved }: { instructors:
   </section></div>;
 }
 
-function ScheduleForm({ groupId, schedule, onClose, onSaved }: { groupId: string; schedule: Schedule | null; onClose: () => void; onSaved: () => void }) {
+function ScheduleForm({ groupId, timezone, schedule, initialVersions, scheduleVersionError, onClose, onSaved }: { groupId: string; timezone: string; schedule: Schedule | null; initialVersions?: RecurringScheduleVersion[]; scheduleVersionError?: string; onClose: () => void; onSaved: (notice?: string) => void }) {
+  const versions = initialVersions ?? [];
+  const latestVersion = versions.at(-1);
+  const effectiveVersion = currentVersion(versions, timezone);
+  const baseVersion = effectiveVersion ?? latestVersion;
   const [dayOfWeek, setDayOfWeek] = useState(String(schedule?.dayOfWeek ?? 6));
-  const [startTime, setStartTime] = useState(schedule?.startTime ?? '09:00');
-  const [endTime, setEndTime] = useState(schedule?.endTime ?? '10:00');
+  const [weekdays, setWeekdays] = useState<number[]>(baseVersion?.weekdays ?? (schedule ? [schedule.dayOfWeek] : [6]));
+  const [frequency, setFrequency] = useState<'WEEKLY' | 'MONTHLY'>(baseVersion?.frequency ?? 'WEEKLY');
+  const [monthlyPattern, setMonthlyPattern] = useState<RecurringScheduleVersion['pattern']>(baseVersion?.frequency === 'MONTHLY' ? baseVersion.pattern : 'MONTHLY_DAY_OF_MONTH');
+  const [interval, setInterval] = useState(String(baseVersion?.interval ?? 1));
+  const [dayOfMonth, setDayOfMonth] = useState(String(baseVersion?.dayOfMonth ?? 15));
+  const [ordinal, setOrdinal] = useState(String(baseVersion?.ordinal ?? 1));
+  const [monthlyWeekday, setMonthlyWeekday] = useState(String(baseVersion?.weekday ?? 6));
+  const [ambiguousTimeResolution, setAmbiguousTimeResolution] = useState<'EARLIER' | 'LATER'>(baseVersion?.ambiguousTimeResolution ?? 'EARLIER');
+  const [startTime, setStartTime] = useState(baseVersion?.startTime ?? schedule?.startTime ?? '09:00');
+  const [endTime, setEndTime] = useState(baseVersion?.endTime ?? schedule?.endTime ?? '10:00');
+  const [effectiveFrom, setEffectiveFrom] = useState('');
+  const [anchorLocalDate, setAnchorLocalDate] = useState(baseVersion?.anchorLocalDate ?? (schedule ? localToday(timezone) : ''));
+  const [confirmLegacyAnchor, setConfirmLegacyAnchor] = useState(false);
+  const [resetAnchor, setResetAnchor] = useState(false);
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [success, setSuccess] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const lock = useRef(false);
+
+  const requiresAnchorConfirmation = Boolean(schedule && (!baseVersion || baseVersion.anchorProvenance === 'MIGRATION_INFERRED'));
+
+  function clearField(field: string) {
+    setFieldErrors((current) => { const next = { ...current }; delete next[field]; return next; });
+    setError('');
+  }
+
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (lock.current) return;
-    if (endTime <= startTime) { setError('End time must be after start time.'); setFieldErrors({ endTime: 'End time must be later than start time.' }); return; }
+    const nextErrors: Record<string, string> = {};
+    if (endTime <= startTime) nextErrors.endTime = 'End time must be later than start time.';
+    if (schedule && !effectiveFrom) nextErrors.effectiveFrom = 'Choose when this version becomes effective.';
+    if (schedule && effectiveFrom && effectiveFrom < nextEffectiveDate(versions, timezone)) {
+      nextErrors.effectiveFrom = 'Choose today or a later date after the latest version starts.';
+    }
+    if (frequency === 'WEEKLY' && weekdays.length === 0) nextErrors.weekdays = 'Select at least one weekday.';
+    const maximumInterval = frequency === 'WEEKLY' ? 52 : 12;
+    if (!Number.isInteger(Number(interval)) || Number(interval) < 1 || Number(interval) > maximumInterval) nextErrors.interval = `Choose a whole number from 1 to ${maximumInterval} ${frequency === 'WEEKLY' ? 'weeks' : 'months'}.`;
+    if (frequency === 'MONTHLY' && monthlyPattern === 'MONTHLY_DAY_OF_MONTH' && (!Number.isInteger(Number(dayOfMonth)) || Number(dayOfMonth) < 1 || Number(dayOfMonth) > 31)) nextErrors.dayOfMonth = 'Choose a day from 1 to 31.';
+    if (schedule && requiresAnchorConfirmation && !confirmLegacyAnchor) nextErrors.confirmAnchor = 'Confirm the recurrence anchor before creating a version.';
+    if (schedule && resetAnchor && anchorLocalDate > effectiveFrom) nextErrors.anchorLocalDate = 'The recurrence anchor must be on or before the effective date.';
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
     lock.current = true; setSubmitting(true); setError(''); setFieldErrors({});
     try {
-      await apiRequest(schedule ? `/class-groups/${groupId}/schedules/${schedule.id}` : `/class-groups/${groupId}/schedules`, {
-        method: schedule ? 'PATCH' : 'POST', ...jsonBody({ dayOfWeek: Number(dayOfWeek), startTime, endTime })
-      });
+      if (schedule) {
+        if (!baseVersion) throw new Error('The existing schedule version could not be loaded. Reload the class group and try again.');
+        await apiRequest<{ version: RecurringScheduleVersion }>(`/class-groups/${groupId}/schedules/${schedule.id}/versions`, {
+          method: 'POST', ...jsonBody({
+            effectiveFrom,
+            anchorLocalDate: resetAnchor ? anchorLocalDate : baseVersion.anchorLocalDate,
+            confirmAnchor: true,
+            ...(resetAnchor ? { resetAnchor: true } : {}),
+            ...recurrencePayload(),
+            ambiguousTimeResolution,
+            startTime,
+            endTime
+          })
+        });
+      } else {
+        // The API creates the stable schedule and its initial provider-confirmed
+        // version atomically, so a partial-success state cannot be shown here.
+        if (frequency === 'WEEKLY' && !weekdays.includes(Number(dayOfWeek))) {
+          setFieldErrors({ weekdays: 'Include the primary weekday in the selected weekdays.' });
+          return;
+        }
+        await apiRequest<Schedule>(`/class-groups/${groupId}/schedules`, {
+          method: 'POST', ...jsonBody({ ...(frequency === 'WEEKLY' ? { dayOfWeek: Number(dayOfWeek) } : {}), ...recurrencePayload(), ambiguousTimeResolution, startTime, endTime })
+        });
+      }
       setSuccess(true);
-      window.setTimeout(onSaved, 450);
+      const notice = schedule
+        ? `Schedule version saved for ${effectiveFrom}. Calendar projection and session generation still use the existing timetable; no sessions were regenerated.`
+        : 'Schedule and initial provider-confirmed version saved. Calendar projection and session generation still use the legacy weekly timetable until a later cutover.';
+      window.setTimeout(() => onSaved(notice), 450);
     } catch (err) {
       setError(errorText(err));
       if (err instanceof ApiError) setFieldErrors(err.fields ?? {});
     }
     finally { setSubmitting(false); lock.current = false; }
   }
+  function recurrencePayload() {
+    return frequency === 'WEEKLY'
+      ? { frequency, pattern: 'WEEKLY_DAYS', intervalWeeks: Number(interval), weekdays }
+      : {
+          frequency,
+          pattern: monthlyPattern,
+          intervalMonths: Number(interval),
+          ...(monthlyPattern === 'MONTHLY_DAY_OF_MONTH' ? { dayOfMonth: Number(dayOfMonth) } : {}),
+          ...(monthlyPattern === 'MONTHLY_NTH_WEEKDAY' ? { ordinal: Number(ordinal), weekday: Number(monthlyWeekday) } : {}),
+          ...(monthlyPattern === 'MONTHLY_LAST_WEEKDAY' ? { weekday: Number(monthlyWeekday) } : {})
+        };
+  }
   return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className="student-modal management-form" role="dialog" aria-modal="true" aria-labelledby="schedule-form-title">
     <div className="modal-heading"><div className="modal-icon"><Clock3 size={19} /></div><button className="icon-button" onClick={onClose} aria-label="Close"><X size={18} /></button></div>
-    <div className="modal-intro"><h2 id="schedule-form-title">{schedule ? 'Edit weekly schedule' : 'Add weekly schedule'}</h2><p>Times are local to the organization timezone.</p></div>
-    {success ? <div className="success-message" role="status"><span><Check size={18} /></span><div><strong>Schedule {schedule ? 'updated' : 'added'}</strong><p>The weekly timetable is refreshing.</p></div></div> : <form noValidate onSubmit={submit}><label>Day of week<select aria-label="Day of week" value={dayOfWeek} onChange={(event) => setDayOfWeek(event.target.value)}>{WEEKDAYS.map((day) => <option key={day.value} value={day.value}>{day.label}</option>)}</select></label><div className="form-grid"><label>Start time<input aria-label="Start time" aria-invalid={Boolean(fieldErrors.startTime)} type="time" required value={startTime} onChange={(event) => { setStartTime(event.target.value); setError(''); setFieldErrors({}); }} />{fieldErrors.startTime && <small className="field-error" role="alert">{fieldErrors.startTime}</small>}</label><label>End time<input aria-label="End time" aria-invalid={Boolean(fieldErrors.endTime)} type="time" required value={endTime} onChange={(event) => { setEndTime(event.target.value); setError(''); setFieldErrors({}); }} />{fieldErrors.endTime && <small className="field-error" role="alert">{fieldErrors.endTime}</small>}</label></div>{error && <div className="form-error" role="alert">{error}</div>}<div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose} disabled={submitting}>Cancel</button><button type="submit" className="primary-button" disabled={submitting}>{submitting ? 'Saving…' : schedule ? 'Save schedule' : 'Add schedule'}</button></div></form>}
+    <div className="modal-intro"><h2 id="schedule-form-title">{schedule ? 'Edit recurring schedule' : 'Add recurring schedule'}</h2><p>Times are local to {timezone}.</p></div>
+    {success ? <div className="success-message" role="status"><span><Check size={18} /></span><div><strong>{schedule ? 'Schedule version saved' : 'Schedule added'}</strong><p>{schedule ? `Effective ${effectiveFrom}. Existing calendar projections and generated sessions have not changed.` : 'The schedule and recurrence rule were saved together. Calendar projection and session generation still use the legacy weekly timetable until a later cutover.'}</p></div></div> : <form noValidate onSubmit={submit}>
+      {schedule ? <>
+        {baseVersion && <div className="management-state"><strong>{effectiveVersion ? 'Current effective version' : 'Latest schedule version'}</strong><span>{versionScheduleSummary(baseVersion)}</span><span>{effectiveRange(baseVersion)} · anchor {baseVersion.anchorLocalDate}</span></div>}
+        {!baseVersion && <div className="form-error" role="alert">No schedule version is available. Reload the class group before editing this schedule.</div>}
+        {scheduleVersionError && <div className="form-error" role="alert">{scheduleVersionError}</div>}
+        <div className="schedule-version-notice" role="note">This saves a new version without changing prior versions. Calendar projection and session generation do not use this version yet, and no sessions will be created or changed.</div>
+        <label>Effective from<input aria-label="Effective from" type="date" required min={nextEffectiveDate(versions, timezone)} value={effectiveFrom} aria-invalid={Boolean(fieldErrors.effectiveFrom)} onChange={(event) => { setEffectiveFrom(event.target.value); clearField('effectiveFrom'); }} /><small>Choose the local date when this version begins. The previous version ends at this boundary.</small>{fieldErrors.effectiveFrom && <small className="field-error" role="alert">{fieldErrors.effectiveFrom}</small>}</label>
+      </> : <small>The first provider-confirmed recurrence version will begin today in the organization timezone.</small>}
+      <label>Recurrence<select aria-label="Recurrence frequency" value={frequency} onChange={(event) => { setFrequency(event.target.value as 'WEEKLY' | 'MONTHLY'); clearField('frequency'); }}><option value="WEEKLY">Weekly</option><option value="MONTHLY">Monthly</option></select></label>
+      {frequency === 'WEEKLY' ? <>
+        {!schedule && <label>Primary weekday<select aria-label="Primary weekday" value={dayOfWeek} onChange={(event) => { setDayOfWeek(event.target.value); const value = Number(event.target.value); setWeekdays((current) => current.includes(value) ? current : [...current, value].sort((a, b) => a - b)); }}>{WEEKDAYS.map((day) => <option key={day.value} value={day.value}>{day.label}</option>)}</select></label>}
+        <fieldset className="weekday-checkboxes"><legend>Days of week</legend><div>{WEEKDAYS.map((day) => <label key={day.value}><input type="checkbox" aria-label={day.label} checked={weekdays.includes(day.value)} onChange={(event) => { setWeekdays((current) => event.target.checked ? [...current, day.value].sort((a, b) => a - b) : current.filter((value) => value !== day.value)); clearField('weekdays'); }} />{day.label}</label>)}</div>{fieldErrors.weekdays && <small className="field-error" role="alert">{fieldErrors.weekdays}</small>}</fieldset>
+        <label>Repeat every (weeks)<input aria-label="Repeat every weeks" type="number" min="1" max="52" step="1" value={interval} aria-invalid={Boolean(fieldErrors.interval)} onChange={(event) => { setInterval(event.target.value); clearField('interval'); }} /><small>1 means every week; 2 means every other week.</small>{fieldErrors.interval && <small className="field-error" role="alert">{fieldErrors.interval}</small>}</label>
+      </> : <>
+        <label>Monthly pattern<select aria-label="Monthly pattern" value={monthlyPattern} onChange={(event) => { setMonthlyPattern(event.target.value as RecurringScheduleVersion['pattern']); clearField('monthlyPattern'); }}><option value="MONTHLY_DAY_OF_MONTH">Day of month</option><option value="MONTHLY_LAST_DAY">Last day of month</option><option value="MONTHLY_NTH_WEEKDAY">Ordinal weekday</option><option value="MONTHLY_LAST_WEEKDAY">Last weekday</option></select></label>
+        {monthlyPattern === 'MONTHLY_DAY_OF_MONTH' && <label>Day of month<input aria-label="Day of month" type="number" min="1" max="31" step="1" value={dayOfMonth} aria-invalid={Boolean(fieldErrors.dayOfMonth)} onChange={(event) => { setDayOfMonth(event.target.value); clearField('dayOfMonth'); }} /><small>Months without this date are skipped.</small>{fieldErrors.dayOfMonth && <small className="field-error" role="alert">{fieldErrors.dayOfMonth}</small>}</label>}
+        {monthlyPattern === 'MONTHLY_NTH_WEEKDAY' && <div className="form-grid"><label>Ordinal<select aria-label="Weekday ordinal" value={ordinal} onChange={(event) => setOrdinal(event.target.value)}>{[['1', 'First'], ['2', 'Second'], ['3', 'Third'], ['4', 'Fourth'], ['5', 'Fifth']].map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select><small>Months without a fifth weekday are skipped.</small></label><label>Weekday<select aria-label="Monthly weekday" value={monthlyWeekday} onChange={(event) => setMonthlyWeekday(event.target.value)}>{WEEKDAYS.map((day) => <option value={day.value} key={day.value}>{day.label}</option>)}</select></label></div>}
+        {monthlyPattern === 'MONTHLY_LAST_WEEKDAY' && <label>Weekday<select aria-label="Monthly weekday" value={monthlyWeekday} onChange={(event) => setMonthlyWeekday(event.target.value)}>{WEEKDAYS.map((day) => <option value={day.value} key={day.value}>{day.label}</option>)}</select></label>}
+        <label>Repeat every (months)<input aria-label="Repeat every months" type="number" min="1" max="12" step="1" value={interval} aria-invalid={Boolean(fieldErrors.interval)} onChange={(event) => { setInterval(event.target.value); clearField('interval'); }} />{fieldErrors.interval && <small className="field-error" role="alert">{fieldErrors.interval}</small>}</label>
+      </>}
+      <div className="form-grid"><label>Start time<input aria-label="Start time" aria-invalid={Boolean(fieldErrors.startTime)} type="time" required value={startTime} onChange={(event) => { setStartTime(event.target.value); clearField('startTime'); }} />{fieldErrors.startTime && <small className="field-error" role="alert">{fieldErrors.startTime}</small>}</label><label>End time<input aria-label="End time" aria-invalid={Boolean(fieldErrors.endTime)} type="time" required value={endTime} onChange={(event) => { setEndTime(event.target.value); clearField('endTime'); }} />{fieldErrors.endTime && <small className="field-error" role="alert">{fieldErrors.endTime}</small>}</label></div>
+      <label>When a local time repeats<select aria-label="DST ambiguity resolution" value={ambiguousTimeResolution} onChange={(event) => setAmbiguousTimeResolution(event.target.value as 'EARLIER' | 'LATER')}><option value="EARLIER">Use earlier occurrence</option><option value="LATER">Use later occurrence</option></select><small>Spring-forward times that do not exist are skipped.</small></label>
+      {schedule && baseVersion && <>
+        {requiresAnchorConfirmation && <label className="inline-checkbox"><input type="checkbox" aria-label="Confirm recurrence anchor" checked={confirmLegacyAnchor} onChange={(event) => { setConfirmLegacyAnchor(event.target.checked); clearField('confirmAnchor'); }} />I confirm {anchorLocalDate || baseVersion.anchorLocalDate} as the recurrence anchor for this legacy schedule.</label>}
+        {fieldErrors.confirmAnchor && <small className="field-error" role="alert">{fieldErrors.confirmAnchor}</small>}
+        <label className="inline-checkbox"><input type="checkbox" aria-label="Reset recurrence anchor" checked={resetAnchor} onChange={(event) => { setResetAnchor(event.target.checked); if (event.target.checked) setAnchorLocalDate(effectiveFrom || localToday(timezone)); clearField('anchorLocalDate'); }} />Intentionally reset the recurrence anchor</label>
+        {resetAnchor && <label>New recurrence anchor<input aria-label="New recurrence anchor" type="date" max={effectiveFrom} value={anchorLocalDate} aria-invalid={Boolean(fieldErrors.anchorLocalDate)} onChange={(event) => { setAnchorLocalDate(event.target.value); clearField('anchorLocalDate'); }} />{fieldErrors.anchorLocalDate && <small className="field-error" role="alert">{fieldErrors.anchorLocalDate}</small>}</label>}
+      </>}
+      {error && <div className="form-error" role="alert">{error}</div>}
+      <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose} disabled={submitting}>Cancel</button><button type="submit" className="primary-button" disabled={submitting || Boolean(schedule && !baseVersion)}>{submitting ? 'Saving…' : schedule ? 'Save new version' : 'Add schedule'}</button></div>
+    </form>}
+  </section></div>;
+}
+
+function SchedulePauseForm({ groupId, schedule, timezone, pauses, onClose, onSaved }: { groupId: string; schedule: Schedule; timezone: string; pauses: RecurringSchedulePause[]; onClose: () => void; onSaved: (notice: string) => void }) {
+  const [startsOn, setStartsOn] = useState(localToday(timezone));
+  const [endsBefore, setEndsBefore] = useState('');
+  const [error, setError] = useState('');
+  const [fieldError, setFieldError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const lock = useRef(false);
+  const active = pauses.find((pause) => pause.status === 'ACTIVE');
+  const upcoming = pauses.filter((pause) => pause.status === 'UPCOMING');
+  const endpoint = `/class-groups/${groupId}/schedules/${schedule.id}/pauses`;
+
+  async function run(action: () => Promise<void>, notice: string) {
+    if (lock.current) return;
+    lock.current = true; setSubmitting(true); setError(''); setFieldError('');
+    try { await action(); onSaved(notice); }
+    catch (cause) {
+      setError(errorText(cause));
+      if (cause instanceof ApiError) setFieldError(cause.fields?.startsOn ?? cause.fields?.endsBefore ?? cause.fields?.resumedOn ?? '');
+    } finally { lock.current = false; setSubmitting(false); }
+  }
+
+  function createPause() {
+    if (!startsOn) { setFieldError('Choose the local date when the pause begins.'); return; }
+    if (endsBefore && endsBefore <= startsOn) { setFieldError('Resume date must be later than the pause start date.'); return; }
+    void run(async () => {
+      await apiRequest(`${endpoint}`, { method: 'POST', ...jsonBody({ startsOn, ...(endsBefore ? { endsBefore } : {}) }) });
+    }, endsBefore ? 'Pause planned. Matching recurrence dates will be skipped; no sessions were modified.' : 'Schedule paused indefinitely. Matching recurrence dates will be skipped; no sessions were modified.');
+  }
+
+  function resumePause(pause: RecurringSchedulePause) {
+    const resumedOn = localToday(timezone);
+    if (!window.confirm(`Resume this schedule on ${resumedOn} in ${timezone}?`)) return;
+    void run(async () => {
+      await apiRequest(`${endpoint}/${pause.id}/resume`, { method: 'POST', ...jsonBody({ resumedOn }) });
+    }, `Schedule recurrence resumes on ${resumedOn}; its original cadence and anchor are preserved.`);
+  }
+
+  function cancelPause(pause: RecurringSchedulePause) {
+    if (!window.confirm('Cancel this planned pause?')) return;
+    void run(async () => {
+      await apiRequest(`${endpoint}/${pause.id}/cancel`, { method: 'POST', ...jsonBody({}) });
+    }, 'Planned pause cancelled.');
+  }
+
+  return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !submitting) onClose(); }}><section className="student-modal management-form" role="dialog" aria-modal="true" aria-labelledby="schedule-pause-title">
+    <div className="modal-heading"><div className="modal-icon"><Clock3 size={19} /></div><button className="icon-button" onClick={onClose} aria-label="Close" disabled={submitting}><X size={18} /></button></div>
+    <div className="modal-intro"><h2 id="schedule-pause-title">Schedule pause</h2><p>Dates are local to {timezone}. Pausing suppresses recurrence projections and does not archive the schedule or alter existing class sessions.</p></div>
+    {active && <div className="management-state"><strong>Currently paused</strong><span>{active.startsOn} through {active.endsBefore ? addLocalDays(active.endsBefore, -1) : 'indefinitely'}</span><button className="secondary-button" onClick={() => resumePause(active)} disabled={submitting}>{submitting ? 'Saving…' : 'Resume today'}</button></div>}
+    {upcoming.map((pause) => <div className="management-state" key={pause.id}><strong>Upcoming pause</strong><span>{pause.startsOn} through {pause.endsBefore ? addLocalDays(pause.endsBefore, -1) : 'indefinitely'}</span><button className="secondary-button" onClick={() => cancelPause(pause)} disabled={submitting}>{submitting ? 'Saving…' : 'Cancel planned pause'}</button></div>)}
+    <form noValidate onSubmit={(event) => { event.preventDefault(); createPause(); }}>
+      <label>Pause starts on<input type="date" aria-label="Pause starts on" value={startsOn} min={localToday(timezone)} onChange={(event) => { setStartsOn(event.target.value); setFieldError(''); }} />{fieldError && <small className="field-error" role="alert">{fieldError}</small>}</label>
+      <label>Planned resume date <small>OPTIONAL</small><input type="date" aria-label="Planned resume date" value={endsBefore} min={startsOn ? addLocalDays(startsOn, 1) : undefined} onChange={(event) => { setEndsBefore(event.target.value); setFieldError(''); }} /><small>Leave blank to pause indefinitely. The resume date is the first active recurrence date.</small></label>
+      <div className="schedule-version-notice" role="note">The recurrence anchor remains unchanged. No catch-up sessions are created. Existing calendar projection and session generation are not changed by this pause.</div>
+      {error && <div className="form-error" role="alert">{error}</div>}
+      <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose} disabled={submitting}>Cancel</button><button type="submit" className="primary-button" disabled={submitting}>{submitting ? 'Saving…' : 'Pause schedule'}</button></div>
+    </form>
+    {(active || upcoming.length > 0) && error && <div className="form-error" role="alert">{error}</div>}
+    {(active || upcoming.length > 0) && <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose} disabled={submitting}>Close</button></div>}
   </section></div>;
 }

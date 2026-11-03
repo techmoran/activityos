@@ -27,6 +27,42 @@ export type Instructor = {
 
 export type Schedule = { id: string; dayOfWeek: number; startTime: string; endTime: string; archivedAt?: string | null };
 
+export type RecurringScheduleVersion = {
+  id: string;
+  scheduleId: string;
+  organizationId: string;
+  classGroupId: string;
+  timezoneVersionId: string;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  anchorLocalDate: string;
+  anchorProvenance: 'MIGRATION_INFERRED' | 'PROVIDER_CONFIRMED';
+  provenance: 'MIGRATION_BASELINE' | 'PROVIDER_CREATED';
+  frequency: 'WEEKLY' | 'MONTHLY';
+  interval: number;
+  pattern: 'WEEKLY_DAYS' | 'MONTHLY_DAY_OF_MONTH' | 'MONTHLY_NTH_WEEKDAY' | 'MONTHLY_LAST_WEEKDAY' | 'MONTHLY_LAST_DAY';
+  dayOfMonth: number | null;
+  ordinal: number | null;
+  weekday: number | null;
+  startTime: string;
+  endTime: string;
+  ambiguousTimeResolution: 'EARLIER' | 'LATER';
+  createdAt: string;
+  weekdays: number[];
+};
+
+export type RecurringSchedulePause = {
+  id: string;
+  organizationId: string;
+  scheduleId: string;
+  classGroupId: string;
+  startsOn: string;
+  endsBefore: string | null;
+  cancelledAt: string | null;
+  status: 'CANCELLED' | 'ENDED' | 'ACTIVE' | 'UPCOMING';
+  createdAt: string;
+};
+
 export type ClassGroup = {
   id: string; name: string; description: string | null; capacity: number; status: 'ACTIVE' | 'INACTIVE'; instructorId: string;
   instructor: Instructor; organization: { timezone: string }; recurringSchedules: Schedule[]; archivedSchedules: Schedule[];

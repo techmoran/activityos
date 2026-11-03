@@ -43,6 +43,9 @@ describe('Recurring class session generation API (PostgreSQL integration)', () =
     });
     organizationId = organization.id;
     process.env.DEMO_ORGANIZATION_SLUG = organization.slug;
+    await prisma.organizationTimezoneVersion.create({
+      data: { organizationId, timezone: timeZone, effectiveFrom: new Date(), provenance: 'INITIAL_SNAPSHOT' }
+    });
 
     const foreignOrganization = await prisma.organization.create({
       data: { name: 'Temporary Foreign Session Generation Org', slug: `integration-session-generation-foreign-${suffix}`, timezone: timeZone }
@@ -68,7 +71,9 @@ describe('Recurring class session generation API (PostgreSQL integration)', () =
         await tx.classSessionHistory.deleteMany({ where: { organizationId: { in: [organizationId, foreignOrganizationId] } } });
         await tx.classSession.deleteMany({ where: { organizationId: { in: [organizationId, foreignOrganizationId] }, rescheduledFromSessionId: { not: null } } });
         await tx.classSession.deleteMany({ where: { organizationId: { in: [organizationId, foreignOrganizationId] } } });
+        await tx.recurringScheduleVersion.deleteMany({ where: { organizationId: { in: [organizationId, foreignOrganizationId] } } });
         await tx.recurringSchedule.deleteMany({ where: { organizationId: { in: [organizationId, foreignOrganizationId] } } });
+        await tx.organizationTimezoneVersion.deleteMany({ where: { organizationId: { in: [organizationId, foreignOrganizationId] } } });
         await tx.classGroup.deleteMany({ where: { organizationId: { in: [organizationId, foreignOrganizationId] } } });
         await tx.instructor.deleteMany({ where: { organizationId: { in: [organizationId, foreignOrganizationId] } } });
         await tx.organization.deleteMany({ where: { id: { in: [organizationId, foreignOrganizationId] } } });
@@ -149,7 +154,14 @@ describe('Recurring class session generation API (PostgreSQL integration)', () =
     const before = await prisma.classSession.findFirstOrThrow({ where: { organizationId, recurringScheduleId: schedule.id } });
 
     await request(app.getHttpServer()).patch(`/api/v1/class-groups/${group.id}/schedules/${schedule.id}`)
-      .send({ startTime: '16:30', endTime: '17:30' }).expect(200);
+      .send({ startTime: '16:30', endTime: '17:30' }).expect(409);
+    const effectiveFrom = getTodayInTimezone(timeZone);
+    const nextDate = new Date(`${effectiveFrom}T00:00:00.000Z`);
+    nextDate.setUTCDate(nextDate.getUTCDate() + 14);
+    await request(app.getHttpServer()).post(`/api/v1/class-groups/${group.id}/schedules/${schedule.id}/versions`).send({
+      effectiveFrom: nextDate.toISOString().slice(0, 10), anchorLocalDate: effectiveFrom,
+      confirmAnchor: true, weekdays: [3], startTime: '16:30', endTime: '17:30'
+    }).expect(201);
     const afterEdit = await prisma.classSession.findUniqueOrThrow({ where: { id: before.id } });
     expect(afterEdit).toMatchObject({
       sessionDate: before.sessionDate, startTime: '17:00', endTime: '18:00', timeZone,
