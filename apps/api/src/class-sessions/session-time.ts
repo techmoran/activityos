@@ -108,6 +108,27 @@ export function getGenerationDates(fromDate: string, toDate: string, timeZone: s
   return dates;
 }
 
+/** Validates and expands a bounded local calendar range, including past weeks. */
+export function getCalendarDates(fromDate: string, toDate: string, timeZone: string, maxDays = 7): string[] {
+  if (!isValidIanaTimezone(timeZone)) {
+    throw new SessionDateRangeError('timezone', 'The organization timezone is not a valid IANA timezone identifier.');
+  }
+  const start = parsePlainDate(fromDate, 'fromDate');
+  const end = parsePlainDate(toDate, 'toDate');
+  const temporalApi = getTemporal();
+  if (temporalApi.PlainDate.compare(end, start) < 0) {
+    throw new SessionDateRangeError('toDate', 'toDate must be on or after fromDate.');
+  }
+  const dates: string[] = [];
+  for (let date = start; temporalApi.PlainDate.compare(date, end) <= 0; date = date.add({ days: 1 })) {
+    dates.push(date.toString());
+    if (dates.length > maxDays) {
+      throw new SessionDateRangeError('toDate', `Calendar queries cannot exceed ${maxDays} local calendar days.`);
+    }
+  }
+  return dates;
+}
+
 export function getIsoWeekday(date: string): number {
   const parsed = parsePlainDate(date, 'fromDate');
   return parsed.dayOfWeek;

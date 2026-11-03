@@ -21,6 +21,7 @@ model Organization {
   recurringSchedules RecurringSchedule[]
   classSessions      ClassSession[]
   classSessionHistory ClassSessionHistory[]
+  timezoneVersions   OrganizationTimezoneVersion[]
 
   @@map("organizations")
 }
@@ -57,6 +58,7 @@ model Instructor {
   organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   classGroups    ClassGroup[]
   classSessions  ClassSession[]
+  scheduleAssignments ClassGroupInstructorAssignment[]
 
   @@unique([id, organizationId])
   @@index([organizationId, lastName, firstName])
@@ -78,6 +80,7 @@ model ClassGroup {
   enrollments        Enrollment[]
   recurringSchedules RecurringSchedule[]
   classSessions      ClassSession[]
+  instructorAssignments ClassGroupInstructorAssignment[]
 
   @@unique([id, organizationId])
   @@index([organizationId, status, name])
@@ -98,6 +101,8 @@ model RecurringSchedule {
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   classGroup     ClassGroup   @relation(fields: [classGroupId, organizationId], references: [id, organizationId], onDelete: Restrict)
   classSessions  ClassSession[]
+  versions       RecurringScheduleVersion[]
+  pauses         RecurringSchedulePause[]
 
   @@unique([classGroupId, dayOfWeek, startTime, endTime])
   @@unique([id, organizationId, classGroupId], map: "recurring_schedules_id_organization_class_group_key")
@@ -119,12 +124,138 @@ enum ClassSessionChangeType {
   RESCHEDULED
 }
 
+enum RecurrenceFrequency {
+  WEEKLY
+  MONTHLY
+}
+
+enum RecurrencePattern {
+  WEEKLY_DAYS
+  MONTHLY_DAY_OF_MONTH
+  MONTHLY_NTH_WEEKDAY
+  MONTHLY_LAST_DAY
+}
+
+enum RecurrenceAnchorProvenance {
+  MIGRATION_INFERRED
+  PROVIDER_CONFIRMED
+}
+
+enum RecurrenceVersionProvenance {
+  MIGRATION_BASELINE
+  PROVIDER_CREATED
+}
+
+enum TimezoneVersionProvenance {
+  MIGRATION_BASELINE
+  INITIAL_SNAPSHOT
+  PROVIDER_CONFIRMED
+}
+
+enum SessionOrigin {
+  GENERATED
+  MANUAL_ONE_TIME
+  RESCHEDULE_REPLACEMENT
+  LEGACY_UNCLASSIFIED
+}
+
+enum AmbiguousTimeResolution {
+  EARLIER
+  LATER
+}
+
+model OrganizationTimezoneVersion {
+  id               String                    @id @default(uuid()) @db.Uuid
+  organizationId   String                    @map("organization_id") @db.Uuid
+  timezone         String                    @db.VarChar(64)
+  effectiveFrom    DateTime                  @map("effective_from") @db.Timestamptz(6)
+  effectiveTo      DateTime?                 @map("effective_to") @db.Timestamptz(6)
+  provenance       TimezoneVersionProvenance @default(MIGRATION_BASELINE)
+  createdAt        DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  organization     Organization              @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  scheduleVersions RecurringScheduleVersion[]
+
+  @@unique([id, organizationId], map: "organization_timezone_versions_id_organization_key")
+  @@index([organizationId, effectiveFrom], map: "org_timezone_versions_org_effective_from_idx")
+  @@map("organization_timezone_versions")
+}
+
+model RecurringScheduleVersion {
+  id                      String                      @id @default(uuid()) @db.Uuid
+  scheduleId              String                      @map("schedule_id") @db.Uuid
+  organizationId          String                      @map("organization_id") @db.Uuid
+  classGroupId            String                      @map("class_group_id") @db.Uuid
+  timezoneVersionId       String                      @map("timezone_version_id") @db.Uuid
+  effectiveFrom           DateTime                    @map("effective_from") @db.Date
+  effectiveTo             DateTime?                   @map("effective_to") @db.Date
+  anchorLocalDate         DateTime                    @map("anchor_local_date") @db.Date
+  anchorProvenance        RecurrenceAnchorProvenance  @default(MIGRATION_INFERRED) @map("anchor_provenance")
+  provenance              RecurrenceVersionProvenance @default(MIGRATION_BASELINE)
+  frequency               RecurrenceFrequency
+  interval                Int
+  pattern                 RecurrencePattern
+  weekdayMask             Int?                        @map("weekday_mask")
+  dayOfMonth              Int?                        @map("day_of_month")
+  ordinal                 Int?
+  weekday                 Int?
+  startTime               String                      @map("start_time") @db.VarChar(5)
+  endTime                 String                      @map("end_time") @db.VarChar(5)
+  ambiguousTimeResolution AmbiguousTimeResolution     @default(EARLIER) @map("ambiguous_time_resolution")
+  createdAt               DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
+  schedule                RecurringSchedule           @relation(fields: [scheduleId, organizationId, classGroupId], references: [id, organizationId, classGroupId], onDelete: Restrict)
+  timezoneVersion         OrganizationTimezoneVersion @relation(fields: [timezoneVersionId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  sessions                ClassSession[]
+
+  @@unique([id, scheduleId, organizationId, classGroupId], map: "recurring_schedule_versions_id_scope_key")
+  @@index([scheduleId, effectiveFrom])
+  @@index([organizationId, classGroupId, effectiveFrom], map: "recurring_schedule_versions_org_group_effective_from_idx")
+  @@map("recurring_schedule_versions")
+}
+
+model ClassGroupInstructorAssignment {
+  id             String                      @id @default(uuid()) @db.Uuid
+  organizationId String                      @map("organization_id") @db.Uuid
+  classGroupId   String                      @map("class_group_id") @db.Uuid
+  instructorId   String                      @map("instructor_id") @db.Uuid
+  effectiveFrom  DateTime                    @map("effective_from") @db.Date
+  effectiveTo    DateTime?                   @map("effective_to") @db.Date
+  provenance     RecurrenceVersionProvenance @default(MIGRATION_BASELINE)
+  createdAt      DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
+  classGroup     ClassGroup                  @relation(fields: [classGroupId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  instructor     Instructor                  @relation(fields: [instructorId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  sessions       ClassSession[]
+
+  @@unique([id, organizationId, classGroupId, instructorId], map: "class_group_instructor_assignments_scope_key")
+  @@index([organizationId, classGroupId, effectiveFrom], map: "instructor_assignments_org_group_effective_from_idx")
+  @@index([organizationId, instructorId, effectiveFrom], map: "instructor_assignments_org_instructor_effective_from_idx")
+  @@map("class_group_instructor_assignments")
+}
+
+model RecurringSchedulePause {
+  id             String            @id @default(uuid()) @db.Uuid
+  organizationId String            @map("organization_id") @db.Uuid
+  scheduleId     String            @map("schedule_id") @db.Uuid
+  classGroupId   String            @map("class_group_id") @db.Uuid
+  startsOn       DateTime          @map("starts_on") @db.Date
+  endsBefore     DateTime?         @map("ends_before") @db.Date
+  cancelledAt    DateTime?         @map("cancelled_at") @db.Timestamptz(6)
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  schedule       RecurringSchedule @relation(fields: [scheduleId, organizationId, classGroupId], references: [id, organizationId, classGroupId], onDelete: Restrict)
+
+  @@index([organizationId, scheduleId, classGroupId, startsOn], map: "schedule_pauses_org_schedule_group_start_idx")
+  @@map("recurring_schedule_pauses")
+}
+
 model ClassSession {
   id                       String             @id @default(uuid()) @db.Uuid
   organizationId           String             @map("organization_id") @db.Uuid
   classGroupId             String             @map("class_group_id") @db.Uuid
   instructorId             String             @map("instructor_id") @db.Uuid
   recurringScheduleId      String?            @map("recurring_schedule_id") @db.Uuid
+  recurringScheduleVersionId String?          @map("recurring_schedule_version_id") @db.Uuid
+  instructorAssignmentId   String?            @map("instructor_assignment_id") @db.Uuid
+  origin                   SessionOrigin      @default(LEGACY_UNCLASSIFIED)
+  manuallyModifiedAt       DateTime?           @map("manually_modified_at") @db.Timestamptz(6)
   sessionDate              DateTime           @map("session_date") @db.Date
   startTime                String             @map("start_time") @db.VarChar(5)
   endTime                  String             @map("end_time") @db.VarChar(5)
@@ -140,6 +271,8 @@ model ClassSession {
   classGroup               ClassGroup         @relation(fields: [classGroupId, organizationId], references: [id, organizationId], onDelete: Restrict)
   instructor               Instructor         @relation(fields: [instructorId, organizationId], references: [id, organizationId], onDelete: Restrict)
   recurringSchedule        RecurringSchedule? @relation(fields: [recurringScheduleId, organizationId, classGroupId], references: [id, organizationId, classGroupId], onDelete: Restrict, map: "class_sessions_recurring_schedule_id_organization_id_class_grou")
+  recurringScheduleVersion RecurringScheduleVersion? @relation(fields: [recurringScheduleVersionId, recurringScheduleId, organizationId, classGroupId], references: [id, scheduleId, organizationId, classGroupId], onDelete: Restrict, map: "class_sessions_schedule_version_scope_fkey")
+  instructorAssignment     ClassGroupInstructorAssignment? @relation(fields: [instructorAssignmentId, organizationId, classGroupId, instructorId], references: [id, organizationId, classGroupId, instructorId], onDelete: Restrict, map: "class_sessions_instructor_assignment_scope_fkey")
   rescheduledFrom          ClassSession?      @relation("ClassSessionReschedule", fields: [rescheduledFromSessionId, organizationId, classGroupId], references: [id, organizationId, classGroupId], onDelete: Restrict, map: "class_sessions_rescheduled_from_session_id_organization_id_clas")
   rescheduledTo            ClassSession?      @relation("ClassSessionReschedule")
   history                  ClassSessionHistory[]
@@ -152,6 +285,8 @@ model ClassSession {
   @@index([organizationId, classGroupId, startsAt])
   @@index([organizationId, instructorId, startsAt])
   @@index([recurringScheduleId, sessionDate])
+  @@index([recurringScheduleVersionId])
+  @@index([instructorAssignmentId])
   @@index([organizationId, status, startsAt])
   @@map("class_sessions")
 }

@@ -5,6 +5,7 @@ import { CreateClassSessionDto } from './dto/create-class-session.dto';
 import { UpdateClassSessionDto } from './dto/update-class-session.dto';
 import { CancelClassSessionDto } from './dto/cancel-class-session.dto';
 import { RescheduleClassSessionDto } from './dto/reschedule-class-session.dto';
+import { ClassSessionsCalendarDto } from './dto/class-sessions-calendar.dto';
 
 @Controller('class-sessions')
 export class ClassSessionsController {
@@ -13,6 +14,11 @@ export class ClassSessionsController {
   @Get()
   list(@Query() query: ListClassSessionsDto) {
     return this.classSessionsService.list(query);
+  }
+
+  @Get('calendar')
+  listCalendar(@Query() query: ClassSessionsCalendarDto) {
+    return this.classSessionsService.listCalendar(query);
   }
 
   @Get(':id')

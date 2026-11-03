@@ -1,5 +1,6 @@
 import {
   getGenerationDates,
+  getCalendarDates,
   getIsoWeekday,
   intervalsOverlap,
   resolveLocalDateTime
@@ -50,6 +51,13 @@ describe('session timezone and range utilities', () => {
     expect(dates).toHaveLength(56);
     expect(dates[0]).toBe('2026-03-01');
     expect(dates[55]).toBe('2026-04-25');
+  });
+
+  it('validates bounded calendar weeks while allowing previously elapsed local dates', () => {
+    expect(getCalendarDates('2026-03-02', '2026-03-08', 'America/Los_Angeles')).toHaveLength(7);
+    expect(() => getCalendarDates('2026-03-02', '2026-03-09', 'America/Los_Angeles')).toThrow(/cannot exceed 7/);
+    expect(() => getCalendarDates('2026-02-30', '2026-03-01', 'America/Los_Angeles')).toThrow(/valid calendar date/);
+    expect(() => getCalendarDates('2026-03-01', '2026-03-07', 'Not/A_Timezone')).toThrow(/IANA/);
   });
 
   it('treats adjacent session times as non-overlapping and true intersections as conflicts', () => {

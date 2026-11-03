@@ -8,8 +8,10 @@ import { CreateClassSessionDto } from './dto/create-class-session.dto';
 import { UpdateClassSessionDto } from './dto/update-class-session.dto';
 import { CancelClassSessionDto } from './dto/cancel-class-session.dto';
 import { RescheduleClassSessionDto } from './dto/reschedule-class-session.dto';
+import { ClassSessionsCalendarDto } from './dto/class-sessions-calendar.dto';
 import {
   getGenerationDates,
+  getCalendarDates,
   getIsoWeekday,
   intervalsOverlap,
   LocalTimeResolution,
@@ -99,6 +101,111 @@ export class ClassSessionsService {
       data: rows.map((row) => this.serializeSession(row)),
       meta: { page, pageSize, total, pageCount: Math.ceil(total / pageSize) }
     };
+  }
+
+  async listCalendar(query: ClassSessionsCalendarDto) {
+    const organizationId = await this.demoOrganization.getId();
+    const organization = await this.prisma.organization.findUnique({ where: { id: organizationId }, select: { timezone: true } });
+    if (!organization) throw new NotFoundException('Organization not found');
+    const dates = (() => {
+      try { return getCalendarDates(query.fromDate, query.toDate, organization.timezone); }
+      catch (error) {
+        if (error instanceof SessionDateRangeError) {
+          throw new BadRequestException({ message: error.message, fields: { [error.field]: error.message } });
+        }
+        throw error;
+      }
+    })();
+    const fromDate = this.calendarDate(dates[0]);
+    const toDate = this.calendarDate(dates[dates.length - 1]);
+    const [groups, persistedRows] = await Promise.all([
+      this.prisma.classGroup.findMany({
+        where: {
+          organizationId,
+          status: 'ACTIVE',
+          ...(query.classGroupId ? { id: query.classGroupId } : {}),
+          ...(query.instructorId ? { instructorId: query.instructorId } : {})
+        },
+        select: {
+          id: true, name: true, status: true, instructorId: true,
+          instructor: { select: { id: true, firstName: true, lastName: true, status: true } },
+          recurringSchedules: {
+            where: { archivedAt: null },
+            orderBy: [{ dayOfWeek: 'asc' }, { startTime: 'asc' }],
+            select: { id: true, dayOfWeek: true, startTime: true, endTime: true }
+          }
+        }
+      }),
+      // Keep all persisted statuses here so cancelled/edited occurrences suppress their projection.
+      // Instructor filtering is applied after suppressing projections, since an individual session
+      // may have a different instructor from its recurring class-group template.
+      this.prisma.classSession.findMany({
+        where: {
+          organizationId,
+          sessionDate: { gte: fromDate, lte: toDate },
+          ...(query.classGroupId ? { classGroupId: query.classGroupId } : {})
+        },
+        orderBy: [{ sessionDate: 'asc' }, { startTime: 'asc' }, { id: 'asc' }],
+        include: {
+          classGroup: { select: { id: true, name: true, status: true } },
+          instructor: { select: { id: true, firstName: true, lastName: true, status: true } },
+          recurringSchedule: { select: { id: true, dayOfWeek: true, startTime: true, endTime: true, archivedAt: true } }
+        }
+      })
+    ]);
+
+    const existingOccurrences = new Set(persistedRows
+      .filter((session) => session.recurringScheduleId !== null)
+      .map((session) => `${session.recurringScheduleId}:${session.sessionDate.toISOString().slice(0, 10)}`));
+    const persisted = persistedRows
+      .filter((session) => (!query.instructorId || session.instructorId === query.instructorId) && (!query.status || session.status === query.status))
+      .map((session) => ({ ...this.serializeSession(session), entryType: 'PERSISTED' as const }));
+
+    const projected: Array<{
+      id: string; entryType: 'PROJECTED'; scheduleId: string; classGroupId: string; instructorId: string;
+      sessionDate: string; startTime: string; endTime: string; timeZone: string; status: 'PROJECTED'; dstAmbiguous: boolean;
+      classGroup: { id: string; name: string; status: string };
+      instructor: { id: string; firstName: string; lastName: string; status: string };
+    }> = [];
+    const skippedOccurrences: Array<{ scheduleId: string; classGroupId: string; classGroupName: string; sessionDate: string; startTime: string; endTime: string; reason: string }> = [];
+
+    if (!query.status || query.status === 'SCHEDULED') {
+      for (const group of groups) {
+        for (const schedule of group.recurringSchedules) {
+          for (const sessionDate of dates) {
+            if (getIsoWeekday(sessionDate) !== schedule.dayOfWeek || existingOccurrences.has(`${schedule.id}:${sessionDate}`)) continue;
+            const start = this.resolveOccurrenceTime(sessionDate, schedule.startTime, organization.timezone, undefined);
+            const end = this.resolveOccurrenceTime(sessionDate, schedule.endTime, organization.timezone, undefined);
+            if (start.kind === 'NONEXISTENT' || end.kind === 'NONEXISTENT') {
+              skippedOccurrences.push({
+                scheduleId: schedule.id, classGroupId: group.id, classGroupName: group.name,
+                sessionDate, startTime: schedule.startTime, endTime: schedule.endTime, reason: 'NONEXISTENT_LOCAL_TIME'
+              });
+              continue;
+            }
+            if (start.kind === 'RESOLVED' && end.kind === 'RESOLVED' && end.instant.getTime() <= start.instant.getTime()) {
+              skippedOccurrences.push({
+                scheduleId: schedule.id, classGroupId: group.id, classGroupName: group.name,
+                sessionDate, startTime: schedule.startTime, endTime: schedule.endTime, reason: 'UTC_END_NOT_AFTER_START'
+              });
+              continue;
+            }
+            projected.push({
+              id: `projection:${schedule.id}:${sessionDate}`, entryType: 'PROJECTED', scheduleId: schedule.id,
+              classGroupId: group.id, instructorId: group.instructorId, sessionDate,
+              startTime: schedule.startTime, endTime: schedule.endTime, timeZone: organization.timezone,
+              status: 'PROJECTED', dstAmbiguous: start.kind === 'AMBIGUOUS' || end.kind === 'AMBIGUOUS',
+              classGroup: { id: group.id, name: group.name, status: group.status },
+              instructor: group.instructor
+            });
+          }
+        }
+      }
+    }
+    const entries = [...persisted, ...projected].sort((one, two) =>
+      one.sessionDate.localeCompare(two.sessionDate) || one.startTime.localeCompare(two.startTime) || one.classGroup.name.localeCompare(two.classGroup.name)
+    );
+    return { data: { timeZone: organization.timezone, entries, skippedOccurrences } };
   }
 
   async getById(id: string) {

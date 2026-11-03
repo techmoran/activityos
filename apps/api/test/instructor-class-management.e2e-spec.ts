@@ -50,6 +50,7 @@ describe('Instructor, class group and recurring schedule API (integration)', () 
       await prisma.recurringSchedule.deleteMany({ where: { organizationId: timezoneTestOrganizationId } });
       if (timezoneTestClassGroupId) await prisma.classGroup.delete({ where: { id: timezoneTestClassGroupId } });
       if (timezoneTestInstructorId) await prisma.instructor.delete({ where: { id: timezoneTestInstructorId } });
+      await prisma.organizationTimezoneVersion.deleteMany({ where: { organizationId: timezoneTestOrganizationId } });
       await prisma.organization.delete({ where: { id: timezoneTestOrganizationId } });
     }
     if (classGroupIds.length) {

@@ -1,13 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { CalendarDays, ChevronLeft, ChevronRight, List, LoaderCircle, Plus, RefreshCw, X } from 'lucide-react';
 import { ManagementShell } from './management-shell';
 import { ApiError, apiRequest, jsonBody, type ClassGroup, type Instructor } from '@/lib/management-api';
 
-type SessionStatus = 'SCHEDULED' | 'CANCELLED' | 'COMPLETED';
+type SessionStatus = 'SCHEDULED' | 'CANCELLED' | 'COMPLETED' | 'PROJECTED';
 type Session = {
-  id: string; classGroupId: string; instructorId: string; sessionDate: string;
+  id: string; entryType: 'PERSISTED'; classGroupId: string; instructorId: string; sessionDate: string;
   startTime: string; endTime: string; timeZone: string; startsAt: string; endsAt: string;
   status: SessionStatus; cancellationReason: string | null;
   classGroup: { id: string; name: string; status: string };
@@ -17,7 +18,18 @@ type Session = {
   rescheduledTo?: { id: string; sessionDate: string } | null;
   history?: { id: string; changeType: string; changedAt: string }[];
 };
-type SessionList = { data: Session[]; meta: { page: number; pageSize: number; total: number; pageCount: number } };
+type ProjectedOccurrence = {
+  id: string; entryType: 'PROJECTED'; scheduleId: string; classGroupId: string; instructorId: string;
+  sessionDate: string; startTime: string; endTime: string; timeZone: string; status: 'PROJECTED'; dstAmbiguous: boolean;
+  classGroup: { id: string; name: string; status: string };
+  instructor: { id: string; firstName: string; lastName: string; status: string };
+};
+type CalendarEntry = Session | ProjectedOccurrence;
+type CalendarResponse = {
+  timeZone: string;
+  entries: CalendarEntry[];
+  skippedOccurrences: { scheduleId: string; classGroupId: string; classGroupName: string; sessionDate: string; startTime: string; endTime: string; reason: string }[];
+};
 type GenerationResult = {
   classGroupId: string; scheduleId: string; fromDate: string; toDate: string; timeZone: string;
   createdCount: number; alreadyExistingCount: number; skippedCount: number; dstAmbiguityCount: number;
@@ -27,7 +39,7 @@ type GenerationResult = {
   conflicts: { sessionDate: string; type: string; conflictingClassGroupName: string; startTime: string; endTime: string }[];
 };
 type View = 'week' | 'list';
-type Dialog = 'create' | 'edit' | 'reschedule' | 'cancel' | 'generate' | 'details' | null;
+type Dialog = 'create' | 'edit' | 'reschedule' | 'cancel' | 'generate' | 'details' | 'projection-details' | null;
 
 const EMPTY_FORM = { sessionDate: '', startTime: '17:00', endTime: '18:00', classGroupId: '', instructorId: '', ambiguousTimeResolution: '' };
 
@@ -61,7 +73,7 @@ function humanReason(value: string) {
   return value.replaceAll('_', ' ').toLowerCase().replace(/^./, (character) => character.toUpperCase());
 }
 
-function layoutOverlaps(sessions: Session[]) {
+function layoutOverlaps(sessions: CalendarEntry[]) {
   const sorted = [...sessions].sort((a, b) => a.startTime.localeCompare(b.startTime) || a.endTime.localeCompare(b.endTime));
   const laneEnds: number[] = [];
   const placed = sorted.map((session) => {
@@ -81,7 +93,8 @@ export function ClassSessionsCalendar() {
   const [timeZone, setTimeZone] = useState('America/Los_Angeles');
   const [weekStart, setWeekStart] = useState('');
   const [view, setView] = useState<View>('week');
-  const [sessions, setSessions] = useState<Session[]>([]);
+  const [sessions, setSessions] = useState<CalendarEntry[]>([]);
+  const [skippedOccurrences, setSkippedOccurrences] = useState<CalendarResponse['skippedOccurrences']>([]);
   const [loading, setLoading] = useState(true);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [error, setError] = useState('');
@@ -91,6 +104,7 @@ export function ClassSessionsCalendar() {
   const [statusFilter, setStatusFilter] = useState('');
   const [dialog, setDialog] = useState<Dialog>(null);
   const [selected, setSelected] = useState<Session | null>(null);
+  const [selectedProjection, setSelectedProjection] = useState<ProjectedOccurrence | null>(null);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [cancelReason, setCancelReason] = useState('');
@@ -110,13 +124,14 @@ export function ClassSessionsCalendar() {
   const loadCatalog = useCallback(async () => {
     setCatalogLoading(true);
     try {
-      const [groupResult, instructorResult] = await Promise.all([
+      const [groupResult, instructorResult, organization] = await Promise.all([
         apiRequest<ClassGroup[]>('/class-groups?status=ALL'),
-        apiRequest<Instructor[]>('/instructors?status=ALL')
+        apiRequest<Instructor[]>('/instructors?status=ALL'),
+        apiRequest<{ id: string; name: string; timezone: string }>('/organization')
       ]);
       setGroups(groupResult);
       setInstructors(instructorResult);
-      const zone = groupResult[0]?.organization.timezone ?? 'America/Los_Angeles';
+      const zone = organization.timezone;
       setTimeZone(zone);
       setWeekStart((current) => current || mondayOf(localDateInZone(zone)));
       const today = localDateInZone(zone);
@@ -131,12 +146,14 @@ export function ClassSessionsCalendar() {
     setLoading(true);
     setError('');
     try {
-      const params = new URLSearchParams({ fromDate: weekStart, toDate: weekEnd, pageSize: '100' });
+      const params = new URLSearchParams({ fromDate: weekStart, toDate: weekEnd });
       if (classGroupFilter) params.set('classGroupId', classGroupFilter);
       if (instructorFilter) params.set('instructorId', instructorFilter);
       if (statusFilter) params.set('status', statusFilter);
-      const result = await apiRequest<SessionList>(`/class-sessions?${params.toString()}`);
-      setSessions(result.data);
+      const result = await apiRequest<CalendarResponse>(`/class-sessions/calendar?${params.toString()}`);
+      setSessions(result.entries);
+      setSkippedOccurrences(result.skippedOccurrences);
+      setTimeZone(result.timeZone);
     } catch (loadError) { setError(errorText(loadError)); }
     finally { setLoading(false); }
   }, [weekStart, weekEnd, classGroupFilter, instructorFilter, statusFilter]);
@@ -159,8 +176,16 @@ export function ClassSessionsCalendar() {
   }
   async function openDetails(session: Session) {
     setSelected(session); setError(''); setSuccess(''); setDialog('details');
-    try { setSelected(await apiRequest<Session>(`/class-sessions/${session.id}`)); }
+    try { setSelected({ ...await apiRequest<Omit<Session, 'entryType'>>(`/class-sessions/${session.id}`), entryType: 'PERSISTED' }); }
     catch (detailError) { setError(errorText(detailError)); }
+  }
+  async function openEntryDetails(entry: CalendarEntry) {
+    if (entry.entryType === 'PROJECTED') {
+      setSelected(null); setSelectedProjection(entry); setError(''); setSuccess(''); setDialog('projection-details');
+      return;
+    }
+    setSelectedProjection(null);
+    await openDetails(entry);
   }
   function openSessionForm(mode: 'edit' | 'reschedule') {
     if (!selected) return;
@@ -238,8 +263,9 @@ export function ClassSessionsCalendar() {
         </div>
       </section>
       <div className="session-zone-note"><span className="zone-dot" /> All dates and times shown in <strong>{timeZone}</strong></div>
-      {loading ? <div className="panel session-loading"><LoaderCircle className="spin" size={19} /> Loading sessions…</div> : view === 'week' ? <WeekCalendar dates={dates} sessions={sessions} onOpen={openDetails} /> : <SessionList sessions={sessions} onOpen={openDetails} onEdit={(session) => { setSelected(session); setDialog('edit'); setForm({ sessionDate: session.sessionDate, startTime: session.startTime, endTime: session.endTime, classGroupId: session.classGroupId, instructorId: session.instructorId, ambiguousTimeResolution: '' }); }} onCancel={(session) => { setSelected(session); setCancelReason(''); setError(''); setDialog('cancel'); }} />}
-      <footer className="sessions-footer">{sessions.length} session{sessions.length === 1 ? '' : 's'} in this week · Organization timezone: {timeZone}</footer>
+      {skippedOccurrences.length > 0 && <div className="calendar-dst-warning" role="status"><strong>{skippedOccurrences.length} recurring occurrence{skippedOccurrences.length === 1 ? '' : 's'} not shown because the local time does not exist during the DST change.</strong><ul>{skippedOccurrences.map((item) => <li key={`${item.scheduleId}:${item.sessionDate}`}>{dateLabel(item.sessionDate)} · {item.classGroupName} · {timeLabel(item.startTime)}–{timeLabel(item.endTime)}</li>)}</ul></div>}
+      {loading ? <div className="panel session-loading"><LoaderCircle className="spin" size={19} /> Loading calendar…</div> : view === 'week' ? <WeekCalendar dates={dates} sessions={sessions} onOpen={openEntryDetails} /> : <SessionList sessions={sessions} onOpen={openEntryDetails} onEdit={(session) => { setSelected(session); setSelectedProjection(null); setDialog('edit'); setForm({ sessionDate: session.sessionDate, startTime: session.startTime, endTime: session.endTime, classGroupId: session.classGroupId, instructorId: session.instructorId, ambiguousTimeResolution: '' }); }} onCancel={(session) => { setSelected(session); setSelectedProjection(null); setCancelReason(''); setError(''); setDialog('cancel'); }} />}
+      <footer className="sessions-footer">{sessions.length} timetable entr{sessions.length === 1 ? 'y' : 'ies'} in this week · Organization timezone: {timeZone}</footer>
     </section>
 
     {dialog && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) { setDialog(null); setError(''); } }}>
@@ -249,6 +275,12 @@ export function ClassSessionsCalendar() {
           <div className="modal-intro"><h2 id="session-dialog-title">{selected.classGroup.name}</h2><p>{dateLabel(selected.sessionDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })} · {timeLabel(selected.startTime)}–{timeLabel(selected.endTime)} · {timeZone}</p></div>
           <div className="session-detail-grid"><span>Instructor</span><strong>{selected.instructor.firstName} {selected.instructor.lastName}</strong><span>Status</span><strong><StatusPill status={selected.status} /></strong><span>Session type</span><strong>{selected.recurringSchedule ? 'Recurring schedule' : 'One-time session'}</strong>{selected.cancellationReason && <><span>Cancellation reason</span><strong>{selected.cancellationReason}</strong></>}{selected.rescheduledFrom && <><span>Rescheduled from</span><strong>{dateLabel(selected.rescheduledFrom.sessionDate)}</strong></>}{selected.rescheduledTo && <><span>Replacement session</span><strong>{dateLabel(selected.rescheduledTo.sessionDate)}</strong></>}</div>
           {selected.status === 'SCHEDULED' && <div className="modal-actions"><button className="secondary-button" onClick={() => openSessionForm('edit')}>Edit</button><button className="secondary-button" onClick={() => openSessionForm('reschedule')}>Reschedule</button><button className="secondary-button danger-button" onClick={() => { setCancelReason(''); setDialog('cancel'); }}>Cancel session</button></div>}
+        </>}
+        {dialog === 'projection-details' && selectedProjection && <>
+          <div className="modal-intro"><h2 id="session-dialog-title">Recurring timetable entry</h2><p>{selectedProjection.classGroup.name} · {dateLabel(selectedProjection.sessionDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })} · {timeLabel(selectedProjection.startTime)}–{timeLabel(selectedProjection.endTime)}</p></div>
+          <div className="session-detail-grid"><span>Entry</span><strong>Projected from the recurring weekly schedule</strong><span>Instructor</span><strong>{selectedProjection.instructor.firstName} {selectedProjection.instructor.lastName}</strong><span>Timezone</span><strong>{selectedProjection.timeZone}</strong>{selectedProjection.dstAmbiguous && <><span>Daylight saving</span><strong>This local time occurs twice. Choose EARLIER or LATER when generating dated sessions.</strong></>}</div>
+          <div className="projection-route-note">This is not a saved ClassSession and cannot be edited or cancelled as a dated session.</div>
+          <div className="modal-actions"><Link className="primary-button" href={`/class-groups/${selectedProjection.classGroupId}#recurring-schedules`}>Manage recurring schedule</Link><button className="secondary-button" onClick={() => setDialog(null)}>Close</button></div>
         </>}
         {(dialog === 'create' || dialog === 'edit' || dialog === 'reschedule') && <>
           <div className="modal-intro"><h2 id="session-dialog-title">{dialog === 'create' ? 'Create one-time session' : dialog === 'edit' ? 'Edit session' : 'Reschedule session'}</h2><p>Enter local date and time for {timeZone}. The API resolves timezone and daylight-saving rules.</p></div>
@@ -282,11 +314,11 @@ export function ClassSessionsCalendar() {
 }
 
 function StatusPill({ status }: { status: SessionStatus }) {
-  const label = status === 'SCHEDULED' ? 'Scheduled' : status === 'CANCELLED' ? 'Cancelled' : 'Completed';
+  const label = status === 'SCHEDULED' ? 'Scheduled' : status === 'CANCELLED' ? 'Cancelled' : status === 'COMPLETED' ? 'Completed' : 'Projected';
   return <span className={`session-status status-${status.toLowerCase()}`}>{label}</span>;
 }
 
-function WeekCalendar({ dates, sessions, onOpen }: { dates: string[]; sessions: Session[]; onOpen: (session: Session) => void }) {
+function WeekCalendar({ dates, sessions, onOpen }: { dates: string[]; sessions: CalendarEntry[]; onOpen: (session: CalendarEntry) => void }) {
   const firstHour = Math.max(0, Math.min(7, ...sessions.map((session) => Math.floor(minuteOfDay(session.startTime) / 60))));
   const lastHour = Math.min(24, Math.max(22, ...sessions.map((session) => Math.ceil(minuteOfDay(session.endTime) / 60))));
   const hours = Array.from({ length: Math.max(1, lastHour - firstHour) }, (_, index) => firstHour + index);
@@ -302,7 +334,7 @@ function WeekCalendar({ dates, sessions, onOpen }: { dates: string[]; sessions: 
           const top = ((start - firstHour * 60) / 60) * 64;
           const height = Math.max(48, ((end - start) / 60) * 64);
           return <button key={session.id} className={`calendar-session-card status-${session.status.toLowerCase()}`} style={{ top: `${top}px`, height: `${height}px`, left: `calc(${lane * 100 / laneCount}% + 2px)`, width: `calc(${100 / laneCount}% - 4px)` }} onClick={() => onOpen(session)} title={`${session.classGroup.name}, ${timeLabel(session.startTime)}–${timeLabel(session.endTime)}`}>
-            <strong>{session.classGroup.name}</strong><span>{timeLabel(session.startTime)}–{timeLabel(session.endTime)}</span><small>{session.instructor.firstName} {session.instructor.lastName}</small><i>{session.status === 'SCHEDULED' ? 'Scheduled' : session.status === 'CANCELLED' ? 'Cancelled' : 'Completed'}</i>
+            <strong>{session.classGroup.name}</strong><span>{timeLabel(session.startTime)}–{timeLabel(session.endTime)}</span><small>{session.instructor.firstName} {session.instructor.lastName}</small><i>{session.entryType === 'PROJECTED' ? session.dstAmbiguous ? 'Recurring projection · DST ambiguous' : 'Recurring projection' : session.status === 'SCHEDULED' ? 'Scheduled' : session.status === 'CANCELLED' ? 'Cancelled' : 'Completed'}</i>
           </button>;
         })}
         {!daySessions.length && <div className="calendar-empty-day">No sessions</div>}
@@ -311,11 +343,11 @@ function WeekCalendar({ dates, sessions, onOpen }: { dates: string[]; sessions: 
   </div></div>;
 }
 
-function SessionList({ sessions, onOpen, onEdit, onCancel }: { sessions: Session[]; onOpen: (session: Session) => void; onEdit: (session: Session) => void; onCancel: (session: Session) => void }) {
+function SessionList({ sessions, onOpen, onEdit, onCancel }: { sessions: CalendarEntry[]; onOpen: (session: CalendarEntry) => void; onEdit: (session: Session) => void; onCancel: (session: Session) => void }) {
   if (!sessions.length) return <div className="panel session-empty"><CalendarDays size={24} /><strong>No sessions this week</strong><span>Try another week or adjust your filters.</span></div>;
   return <div className="panel session-list-panel"><div className="session-list-header"><span>Date & time</span><span>Class group</span><span>Instructor</span><span>Status</span><span>Actions</span></div>{sessions.map((session) => <article className="session-list-row" key={session.id}>
     <button className="session-date-link" onClick={() => onOpen(session)}><strong>{dateLabel(session.sessionDate, { weekday: 'short', month: 'short', day: 'numeric' })}</strong><small>{timeLabel(session.startTime)}–{timeLabel(session.endTime)}</small></button>
     <button className="session-list-group" onClick={() => onOpen(session)}>{session.classGroup.name}</button><span>{session.instructor.firstName} {session.instructor.lastName}</span><StatusPill status={session.status} />
-    <div className="session-row-actions"><button onClick={() => onEdit(session)}>Edit</button>{session.status === 'SCHEDULED' && <button className="danger-text" onClick={() => onCancel(session)}>Cancel</button>}</div>
+    <div className="session-row-actions">{session.entryType === 'PROJECTED' ? <button onClick={() => onOpen(session)}>Schedule details</button> : <><button onClick={() => onEdit(session)}>Edit</button>{session.status === 'SCHEDULED' && <button className="danger-text" onClick={() => onCancel(session)}>Cancel</button>}</>}</div>
   </article>)}</div>;
 }
