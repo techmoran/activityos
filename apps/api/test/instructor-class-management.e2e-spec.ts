@@ -65,6 +65,7 @@ describe('Instructor, class group and recurring schedule API (integration)', () 
       await prisma.recurringScheduleVersion.deleteMany({ where: { organizationId, classGroupId: { in: classGroupIds } } });
       await prisma.recurringSchedule.deleteMany({ where: { organizationId, classGroupId: { in: classGroupIds } } });
       await prisma.enrollment.deleteMany({ where: { organizationId, classGroupId: { in: classGroupIds } } });
+      await prisma.classGroupInstructorAssignment.deleteMany({ where: { organizationId, classGroupId: { in: classGroupIds } } });
       await prisma.classGroup.deleteMany({ where: { organizationId, id: { in: classGroupIds } } });
     }
     if (studentIds.length) await prisma.student.deleteMany({ where: { organizationId, id: { in: studentIds } } });
@@ -188,12 +189,16 @@ describe('Instructor, class group and recurring schedule API (integration)', () 
 
     const alternateInstructor = await request(app.getHttpServer()).post('/api/v1/instructors').send({ firstName: 'Lina', lastName: 'Teacher' }).expect(201);
     instructorIds.push(alternateInstructor.body.data.id);
-    const updated = await request(app.getHttpServer()).patch(`/api/v1/class-groups/${groupId}`).send({
-      instructorId: alternateInstructor.body.data.id, capacity: 6, description: 'Updated integration group'
-    }).expect(200);
-    expect(updated.body.data.instructor.id).toBe(alternateInstructor.body.data.id);
+    const futureAssignmentDate = plusLocalDays(getTodayInTimezone(timezone), 1);
+    const assignment = await request(app.getHttpServer()).post(`/api/v1/class-groups/${groupId}/instructor-assignments`).send({
+      instructorId: alternateInstructor.body.data.id, effectiveFrom: futureAssignmentDate
+    }).expect(201);
+    expect(assignment.body.data.assignment).toMatchObject({ instructorId: alternateInstructor.body.data.id, effectiveFrom: futureAssignmentDate });
+    const updated = await request(app.getHttpServer()).patch(`/api/v1/class-groups/${groupId}`).send({ capacity: 6, description: 'Updated integration group' }).expect(200);
+    expect(updated.body.data.instructor.id).toBe(instructor.id);
     expect(updated.body.data.capacity).toBe(6);
-    expect((await prisma.classGroup.findUniqueOrThrow({ where: { id: groupId } })).instructorId).toBe(alternateInstructor.body.data.id);
+    expect((await prisma.classGroup.findUniqueOrThrow({ where: { id: groupId } })).instructorId).toBe(instructor.id);
+    expect((await prisma.classGroupInstructorAssignment.findFirstOrThrow({ where: { classGroupId: groupId, effectiveTo: { not: null } } })).effectiveTo?.toISOString().slice(0, 10)).toBe(futureAssignmentDate);
 
     const foreignOrganization = await prisma.organization.create({
       data: { name: 'Temporary Foreign Organization', slug: `integration-foreign-${Date.now()}` }
@@ -383,7 +388,10 @@ describe('Instructor, class group and recurring schedule API (integration)', () 
     await request(app.getHttpServer()).post(`/api/v1/class-groups/${compatibleGroup.body.data.id}/schedules`).send({
       dayOfWeek: 2, startTime: '09:00', endTime: '10:00'
     }).expect(201);
-    await request(app.getHttpServer()).patch(`/api/v1/class-groups/${compatibleGroup.body.data.id}`).send({ instructorId: group.instructorId }).expect(200);
+    const compatibleAssignment = await request(app.getHttpServer()).post(`/api/v1/class-groups/${compatibleGroup.body.data.id}/instructor-assignments`).send({
+      instructorId: group.instructorId, effectiveFrom: plusLocalDays(getTodayInTimezone(timezone), 1)
+    }).expect(201);
+    expect(compatibleAssignment.body.data.compatibilityMirrorUpdated).toBe(false);
 
     const concurrentGroupA = await request(app.getHttpServer()).post('/api/v1/class-groups').send({
       name: 'Integration Concurrent Schedule A', instructorId: group.instructorId

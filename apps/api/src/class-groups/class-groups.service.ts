@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { ClassGroupStatus, Prisma, RecurrenceFrequency } from '@prisma/client';
 import { getIsoWeekday, getTodayInTimezone } from '../class-sessions/session-time';
 import { DemoOrganizationService } from '../common/demo-organization.service';
@@ -8,6 +8,7 @@ import { ListClassGroupsQueryDto } from './dto/list-class-groups-query.dto';
 import { CreateRecurringScheduleDto, UpdateRecurringScheduleDto } from './dto/recurring-schedule.dto';
 import { UpdateClassGroupDto } from './dto/update-class-group.dto';
 import { normalizeRecurrenceRule } from './recurrence-rule';
+import { ClassGroupInstructorAssignmentsService } from './class-group-instructor-assignments.service';
 
 const ISO_WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -28,10 +29,15 @@ function toClassGroupView<T extends { _count: { enrollments: number }; capacity:
 
 @Injectable()
 export class ClassGroupsService {
-  constructor(private readonly prisma: PrismaService, private readonly demoOrganization: DemoOrganizationService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly demoOrganization: DemoOrganizationService,
+    @Optional() private readonly instructorAssignments?: ClassGroupInstructorAssignmentsService
+  ) {}
 
   async list(query: ListClassGroupsQueryDto = {}) {
     const organizationId = await this.demoOrganization.getId();
+    await this.instructorAssignments?.synchronizeCurrentMirrors(organizationId);
     const terms = query.search?.split(/\s+/).filter(Boolean) ?? [];
     const where: Prisma.ClassGroupWhereInput = {
       organizationId,
@@ -51,6 +57,7 @@ export class ClassGroupsService {
 
   async getById(id: string) {
     const organizationId = await this.demoOrganization.getId();
+    await this.instructorAssignments?.synchronizeCurrentMirrors(organizationId, id);
     const [group, archivedSchedules] = await Promise.all([
       this.prisma.classGroup.findFirst({ where: { id, organizationId }, select: classGroupSelect }),
       this.prisma.recurringSchedule.findMany({
@@ -66,12 +73,23 @@ export class ClassGroupsService {
   async create(dto: CreateClassGroupDto) {
     const organizationId = await this.demoOrganization.getId();
     await this.assertActiveInstructor(dto.instructorId, organizationId);
-    const group = await this.prisma.classGroup.create({
-      data: {
-        organizationId, instructorId: dto.instructorId, name: dto.name,
-        description: dto.description?.trim() || null, capacity: dto.capacity ?? 20, status: dto.status ?? 'ACTIVE'
-      }, select: classGroupSelect
-    });
+    const group = this.instructorAssignments
+      ? await this.prisma.$transaction(async (tx) => {
+          const created = await tx.classGroup.create({
+            data: {
+              organizationId, instructorId: dto.instructorId, name: dto.name,
+              description: dto.description?.trim() || null, capacity: dto.capacity ?? 20, status: dto.status ?? 'ACTIVE'
+            }, select: classGroupSelect
+          });
+          await this.instructorAssignments!.createInitialWithinTransaction(tx, organizationId, created.id, dto.instructorId, created.organization.timezone);
+          return created;
+        })
+      : await this.prisma.classGroup.create({
+          data: {
+            organizationId, instructorId: dto.instructorId, name: dto.name,
+            description: dto.description?.trim() || null, capacity: dto.capacity ?? 20, status: dto.status ?? 'ACTIVE'
+          }, select: classGroupSelect
+        });
     return { data: toClassGroupView(group) };
   }
 
@@ -82,8 +100,8 @@ export class ClassGroupsService {
     if (dto.description !== undefined) data.description = dto.description?.trim() || null;
     if (dto.capacity !== undefined) data.capacity = dto.capacity;
     if (dto.status !== undefined) data.status = dto.status;
-    if (dto.instructorId !== undefined) data.instructor = { connect: { id_organizationId: { id: dto.instructorId, organizationId } } };
-    if (Object.keys(data).length === 0) throw new BadRequestException('Provide at least one field to update');
+    if (dto.instructorId !== undefined && !this.instructorAssignments) data.instructor = { connect: { id_organizationId: { id: dto.instructorId, organizationId } } };
+    if (Object.keys(data).length === 0 && dto.instructorId === undefined) throw new BadRequestException('Provide at least one field to update');
 
     const group = await this.prisma.$transaction(async (tx) => {
       // Instructor reassignment shares schedule's lock order: advisory lock first, row lock second.
@@ -114,10 +132,26 @@ export class ClassGroupsService {
         for (const schedule of schedules) {
           await this.assertNoScheduleConflict(organizationId, id, dto.instructorId, schedule.dayOfWeek, schedule.startTime, schedule.endTime, schedule.id, tx);
         }
+        if (this.instructorAssignments) {
+          const organization = await tx.organization.findUnique({ where: { id: organizationId }, select: { timezone: true } });
+          if (!organization) throw new NotFoundException('Organization not found');
+          await this.instructorAssignments.transitionWithinTransaction(tx, organizationId, id, {
+            instructorId: dto.instructorId, effectiveFrom: getTodayInTimezone(organization.timezone)
+          }, organization.timezone);
+        }
       }
 
+      if (Object.keys(data).length === 0) {
+        return tx.classGroup.findFirstOrThrow({ where: { id, organizationId }, select: classGroupSelect });
+      }
       return tx.classGroup.update({ where: { id_organizationId: { id, organizationId } }, data, select: classGroupSelect });
     });
+    if (this.instructorAssignments) {
+      await this.instructorAssignments.synchronizeCurrentMirrors(organizationId, id);
+      const synchronized = await this.prisma.classGroup.findFirst({ where: { id, organizationId }, select: classGroupSelect });
+      if (!synchronized) throw new NotFoundException('Class group not found');
+      return { data: toClassGroupView(synchronized) };
+    }
     return { data: toClassGroupView(group) };
   }
 
@@ -143,6 +177,7 @@ export class ClassGroupsService {
 
   async createSchedule(classGroupId: string, dto: CreateRecurringScheduleDto) {
     const organizationId = await this.demoOrganization.getId();
+    await this.instructorAssignments?.synchronizeCurrentMirrors(organizationId, classGroupId);
     this.validateTimeRange(dto.startTime, dto.endTime);
     const recurrence = normalizeRecurrenceRule(dto, dto.dayOfWeek);
     if (dto.dayOfWeek !== undefined && recurrence.frequency === RecurrenceFrequency.WEEKLY && !recurrence.weekdays.includes(dto.dayOfWeek)) {

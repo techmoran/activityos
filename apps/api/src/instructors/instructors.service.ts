@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { normalizeStudentEmail, normalizeStudentName, normalizeStudentPhone } from '@activityos/student-validation';
 import { DemoOrganizationService } from '../common/demo-organization.service';
@@ -6,13 +6,19 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateInstructorDto } from './dto/create-instructor.dto';
 import { ListInstructorsQueryDto } from './dto/list-instructors-query.dto';
 import { UpdateInstructorDto } from './dto/update-instructor.dto';
+import { ClassGroupInstructorAssignmentsService } from '../class-groups/class-group-instructor-assignments.service';
 
 @Injectable()
 export class InstructorsService {
-  constructor(private readonly prisma: PrismaService, private readonly demoOrganization: DemoOrganizationService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly demoOrganization: DemoOrganizationService,
+    @Optional() private readonly instructorAssignments?: ClassGroupInstructorAssignmentsService
+  ) {}
 
   async list(query: ListInstructorsQueryDto = {}) {
     const organizationId = await this.demoOrganization.getId();
+    await this.instructorAssignments?.synchronizeCurrentMirrors(organizationId);
     const terms = query.search?.split(/\s+/).filter(Boolean) ?? [];
     const where: Prisma.InstructorWhereInput = {
       organizationId,
@@ -37,6 +43,7 @@ export class InstructorsService {
 
   async getById(id: string) {
     const organizationId = await this.demoOrganization.getId();
+    await this.instructorAssignments?.synchronizeCurrentMirrors(organizationId);
     const instructor = await this.prisma.instructor.findFirst({
       where: { id, organizationId },
       select: {

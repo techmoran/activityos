@@ -10,6 +10,8 @@ import { CalculateOccurrencesQueryDto, CreateRecurringScheduleVersionDto } from 
 import { RecurringScheduleVersionsService } from './recurring-schedule-versions.service';
 import { RecurringSchedulePausesService } from './recurring-schedule-pauses.service';
 import { CreateRecurringSchedulePauseDto, ResumeRecurringSchedulePauseDto } from './dto/recurring-schedule-pause.dto';
+import { CreateInstructorAssignmentDto } from './dto/create-instructor-assignment.dto';
+import { ClassGroupInstructorAssignmentsService } from './class-group-instructor-assignments.service';
 
 @Controller('class-groups')
 export class ClassGroupsController {
@@ -17,7 +19,8 @@ export class ClassGroupsController {
     private readonly classGroupsService: ClassGroupsService,
     private readonly classSessionsService: ClassSessionsService,
     private readonly scheduleVersions: RecurringScheduleVersionsService,
-    private readonly schedulePauses: RecurringSchedulePausesService
+    private readonly schedulePauses: RecurringSchedulePausesService,
+    private readonly instructorAssignments: ClassGroupInstructorAssignmentsService
   ) {}
 
   @Get()
@@ -97,6 +100,14 @@ export class ClassGroupsController {
     @Param('scheduleId', new ParseUUIDPipe()) scheduleId: string,
     @Param('pauseId', new ParseUUIDPipe()) pauseId: string
   ) { return this.schedulePauses.cancel(id, scheduleId, pauseId); }
+
+  @Get(':id/instructor-assignments')
+  listInstructorAssignments(@Param('id', new ParseUUIDPipe()) id: string) { return this.instructorAssignments.list(id); }
+
+  @Post(':id/instructor-assignments')
+  createInstructorAssignment(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: CreateInstructorAssignmentDto) {
+    return this.instructorAssignments.create(id, dto);
+  }
 
   @Delete(':id/schedules/:scheduleId')
   deleteSchedule(

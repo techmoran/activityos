@@ -63,6 +63,19 @@ export type RecurringSchedulePause = {
   createdAt: string;
 };
 
+export type ClassGroupInstructorAssignment = {
+  id: string;
+  organizationId: string;
+  classGroupId: string;
+  instructorId: string;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  provenance: 'MIGRATION_BASELINE' | 'PROVIDER_CREATED';
+  createdAt: string;
+  status: 'CURRENT' | 'UPCOMING' | 'ENDED';
+  instructor: Pick<Instructor, 'id' | 'firstName' | 'lastName' | 'email' | 'status'>;
+};
+
 export type ClassGroup = {
   id: string; name: string; description: string | null; capacity: number; status: 'ACTIVE' | 'INACTIVE'; instructorId: string;
   instructor: Instructor; organization: { timezone: string }; recurringSchedules: Schedule[]; archivedSchedules: Schedule[];

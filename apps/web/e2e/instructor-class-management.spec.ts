@@ -5,10 +5,21 @@ const prisma = new PrismaClient();
 const instructorIds: string[] = [];
 const classGroupIds: string[] = [];
 
+function localDateInZone(timeZone: string) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+
+function addLocalDays(value: string, amount: number) {
+  const date = new Date(`${value}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + amount);
+  return date.toISOString().slice(0, 10);
+}
+
 test.afterEach(async () => {
   if (classGroupIds.length) {
     const ids = [...classGroupIds];
     await prisma.recurringSchedule.deleteMany({ where: { classGroupId: { in: ids } } });
+    await prisma.classGroupInstructorAssignment.deleteMany({ where: { classGroupId: { in: ids } } });
     await prisma.classGroup.deleteMany({ where: { id: { in: ids } } });
     expect(await prisma.classGroup.count({ where: { id: { in: ids } } })).toBe(0);
     expect(await prisma.recurringSchedule.count({ where: { classGroupId: { in: ids } } })).toBe(0);
@@ -23,6 +34,48 @@ test.afterEach(async () => {
 });
 
 test.afterAll(async () => { await prisma.$disconnect(); });
+
+test('provider can schedule a future effective-dated instructor change without changing today\'s instructor', async ({ page }) => {
+  const suffix = `${Date.now()}`;
+  const organization = await prisma.organization.findUniqueOrThrow({ where: { slug: 'demo-dance-academy' } });
+  const availableInstructors = await prisma.instructor.findMany({ where: { organizationId: organization.id, status: 'ACTIVE' }, orderBy: { id: 'asc' }, take: 2 });
+  expect(availableInstructors).toHaveLength(2);
+  const [currentInstructor, futureInstructor] = availableInstructors;
+  const groupName = `Effective Assignment ${suffix}`;
+  const group = await prisma.classGroup.create({ data: { organizationId: organization.id, instructorId: currentInstructor.id, name: groupName } });
+  const groupId = group.id;
+  classGroupIds.push(groupId);
+  const effectiveToday = localDateInZone('America/Los_Angeles');
+  await prisma.classGroupInstructorAssignment.create({ data: {
+    organizationId: organization.id, classGroupId: groupId, instructorId: currentInstructor.id,
+    effectiveFrom: new Date(`${effectiveToday}T00:00:00.000Z`), provenance: 'PROVIDER_CREATED'
+  } });
+
+  await page.goto('/class-groups');
+  await page.getByRole('link', { name: new RegExp(groupName) }).click();
+  const currentName = `${currentInstructor.firstName} ${currentInstructor.lastName}`;
+  const nextName = `${futureInstructor.firstName} ${futureInstructor.lastName}`;
+  await expect(page.getByRole('heading', { name: 'Permanent instructor assignment' })).toBeVisible();
+  await expect(page.locator('.detail-stats').getByText(currentName)).toBeVisible();
+  await expect(page.getByRole('article').filter({ hasText: currentName }).getByText('Current', { exact: true })).toBeVisible();
+
+  const effectiveFrom = addLocalDays(localDateInZone('America/Los_Angeles'), 7);
+  await page.getByLabel('New primary instructor').selectOption(futureInstructor.id);
+  await page.getByLabel('Assignment effective from').fill(effectiveFrom);
+  const assignmentCreate = page.waitForResponse((response) => response.url().endsWith(`/api/v1/class-groups/${groupId}/instructor-assignments`) && response.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Schedule instructor change' }).click();
+  expect((await assignmentCreate).status()).toBe(201);
+  await expect(page.getByText(`Instructor change scheduled for ${effectiveFrom} (America/Los_Angeles). The prior assignment ends at that boundary; session instructor snapshots are unchanged.`)).toBeVisible();
+  await expect(page.locator('.detail-stats').getByText(currentName)).toBeVisible();
+  await expect(page.getByRole('article').filter({ hasText: nextName }).getByText('Upcoming')).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole('article').filter({ hasText: nextName }).getByText('Upcoming')).toBeVisible();
+  const assignments = await prisma.classGroupInstructorAssignment.findMany({ where: { classGroupId: groupId }, orderBy: { effectiveFrom: 'asc' } });
+  expect(assignments).toHaveLength(2);
+  expect(assignments[1].instructorId).toBe(futureInstructor.id);
+  expect((await prisma.classGroup.findUniqueOrThrow({ where: { id: groupId } })).instructorId).toBe(currentInstructor.id);
+});
 
 test('provider can create and edit an instructor and class group, add a recurring schedule, and verify persistence after reload', async ({ page }) => {
   const suffix = `${Date.now()}`;
@@ -142,9 +195,7 @@ test('Stage B class-group flow supports description, filtering, capacity edits, 
   await expect(page.getByText('Assigned instructor is inactive')).toBeVisible();
 
   await page.getByRole('button', { name: 'Edit class group' }).click();
-  const instructorSelect = page.getByLabel('Primary instructor');
-  await expect(instructorSelect).toHaveValue(instructorId);
-  await expect(instructorSelect.locator('option:checked')).toContainText('inactive (current assignment)');
+  await expect(page.getByRole('dialog').getByText(/Permanent instructor changes are managed through effective-dated assignments/)).toBeVisible();
   await page.getByLabel('Description').fill(`${description} retained`);
   const retainedUpdate = page.waitForResponse((response) => response.url().endsWith(`/api/v1/class-groups/${groupId}`) && response.request().method() === 'PATCH');
   await page.getByRole('button', { name: 'Save changes' }).click();
@@ -152,6 +203,7 @@ test('Stage B class-group flow supports description, filtering, capacity edits, 
   expect(retainedUpdateResponse.status()).toBe(200);
   expect((await retainedUpdateResponse.json()).data.description).toBe(`${description} retained`);
   await expect(page.getByText(`${description} retained`)).toBeVisible();
+  await expect(page.locator('.detail-stats').getByText('Assigned instructor is inactive')).toBeVisible();
   await page.reload();
   await expect(page.getByText(`${description} retained`)).toBeVisible();
 

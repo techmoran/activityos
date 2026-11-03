@@ -1,7 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { DemoOrganizationService } from '../common/demo-organization.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { ClassGroupInstructorAssignmentsService } from '../class-groups/class-group-instructor-assignments.service';
+import { OccurrenceResolverService } from '../class-groups/occurrence-resolver.service';
 import { AmbiguousTimeResolutionDto, GenerateClassSessionsDto } from './dto/generate-class-sessions.dto';
 import { ListClassSessionsDto } from './dto/list-class-sessions.dto';
 import { CreateClassSessionDto } from './dto/create-class-session.dto';
@@ -68,7 +70,12 @@ const sessionDetailInclude = {
 
 @Injectable()
 export class ClassSessionsService {
-  constructor(private readonly prisma: PrismaService, private readonly demoOrganization: DemoOrganizationService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly demoOrganization: DemoOrganizationService,
+    private readonly occurrenceResolver: OccurrenceResolverService,
+    @Optional() private readonly instructorAssignments?: ClassGroupInstructorAssignmentsService
+  ) {}
 
   async list(query: ListClassSessionsDto) {
     const organizationId = await this.demoOrganization.getId();
@@ -123,18 +130,9 @@ export class ClassSessionsService {
         where: {
           organizationId,
           status: 'ACTIVE',
-          ...(query.classGroupId ? { id: query.classGroupId } : {}),
-          ...(query.instructorId ? { instructorId: query.instructorId } : {})
+          ...(query.classGroupId ? { id: query.classGroupId } : {})
         },
-        select: {
-          id: true, name: true, status: true, instructorId: true,
-          instructor: { select: { id: true, firstName: true, lastName: true, status: true } },
-          recurringSchedules: {
-            where: { archivedAt: null },
-            orderBy: [{ dayOfWeek: 'asc' }, { startTime: 'asc' }],
-            select: { id: true, dayOfWeek: true, startTime: true, endTime: true }
-          }
-        }
+        select: { id: true }
       }),
       // Keep all persisted statuses here so cancelled/edited occurrences suppress their projection.
       // Instructor filtering is applied after suppressing projections, since an individual session
@@ -154,6 +152,10 @@ export class ClassSessionsService {
       })
     ]);
 
+    const resolutions = await this.occurrenceResolver.resolveOccurrencesBatch(
+      groups.map((group) => group.id), dates[0], dates[dates.length - 1]
+    );
+
     const existingOccurrences = new Set(persistedRows
       .filter((session) => session.recurringScheduleId !== null)
       .map((session) => `${session.recurringScheduleId}:${session.sessionDate.toISOString().slice(0, 10)}`));
@@ -161,51 +163,58 @@ export class ClassSessionsService {
       .filter((session) => (!query.instructorId || session.instructorId === query.instructorId) && (!query.status || session.status === query.status))
       .map((session) => ({ ...this.serializeSession(session), entryType: 'PERSISTED' as const }));
 
-    const projected: Array<{
-      id: string; entryType: 'PROJECTED'; scheduleId: string; classGroupId: string; instructorId: string;
-      sessionDate: string; startTime: string; endTime: string; timeZone: string; status: 'PROJECTED'; dstAmbiguous: boolean;
-      classGroup: { id: string; name: string; status: string };
-      instructor: { id: string; firstName: string; lastName: string; status: string };
-    }> = [];
-    const skippedOccurrences: Array<{ scheduleId: string; classGroupId: string; classGroupName: string; sessionDate: string; startTime: string; endTime: string; reason: string }> = [];
-
-    if (!query.status || query.status === 'SCHEDULED') {
-      for (const group of groups) {
-        for (const schedule of group.recurringSchedules) {
-          for (const sessionDate of dates) {
-            if (getIsoWeekday(sessionDate) !== schedule.dayOfWeek || existingOccurrences.has(`${schedule.id}:${sessionDate}`)) continue;
-            const start = this.resolveOccurrenceTime(sessionDate, schedule.startTime, organization.timezone, undefined);
-            const end = this.resolveOccurrenceTime(sessionDate, schedule.endTime, organization.timezone, undefined);
-            if (start.kind === 'NONEXISTENT' || end.kind === 'NONEXISTENT') {
-              skippedOccurrences.push({
-                scheduleId: schedule.id, classGroupId: group.id, classGroupName: group.name,
-                sessionDate, startTime: schedule.startTime, endTime: schedule.endTime, reason: 'NONEXISTENT_LOCAL_TIME'
-              });
-              continue;
-            }
-            if (start.kind === 'RESOLVED' && end.kind === 'RESOLVED' && end.instant.getTime() <= start.instant.getTime()) {
-              skippedOccurrences.push({
-                scheduleId: schedule.id, classGroupId: group.id, classGroupName: group.name,
-                sessionDate, startTime: schedule.startTime, endTime: schedule.endTime, reason: 'UTC_END_NOT_AFTER_START'
-              });
-              continue;
-            }
-            projected.push({
-              id: `projection:${schedule.id}:${sessionDate}`, entryType: 'PROJECTED', scheduleId: schedule.id,
-              classGroupId: group.id, instructorId: group.instructorId, sessionDate,
-              startTime: schedule.startTime, endTime: schedule.endTime, timeZone: organization.timezone,
-              status: 'PROJECTED', dstAmbiguous: start.kind === 'AMBIGUOUS' || end.kind === 'AMBIGUOUS',
-              classGroup: { id: group.id, name: group.name, status: group.status },
-              instructor: group.instructor
-            });
-          }
+    const projected = (!query.status || query.status === 'SCHEDULED') ? resolutions
+      .flatMap((resolution) => resolution.resolvedOccurrences)
+      .filter((occurrence) => !existingOccurrences.has(`${occurrence.scheduleId}:${occurrence.localDate}`))
+      .filter((occurrence) => !query.instructorId || occurrence.instructorId === query.instructorId)
+      .map((occurrence) => ({
+        id: `projection:${occurrence.scheduleId}:${occurrence.localDate}`,
+        entryType: 'PROJECTED' as const,
+        scheduleId: occurrence.scheduleId,
+        scheduleVersionId: occurrence.scheduleVersionId,
+        timezoneVersionId: occurrence.timezoneVersionId,
+        timezoneProvenance: occurrence.timezoneProvenance,
+        recurrenceProvenance: occurrence.recurrenceProvenance,
+        instructorAssignmentId: occurrence.instructorAssignmentId,
+        instructorAssignmentProvenance: occurrence.instructorAssignmentProvenance,
+        classGroupId: occurrence.classGroupId,
+        instructorId: occurrence.instructorId,
+        sessionDate: occurrence.localDate,
+        startTime: occurrence.localStartTime,
+        endTime: occurrence.localEndTime,
+        timeZone: occurrence.timezone,
+        startsAt: occurrence.startsAt,
+        endsAt: occurrence.endsAt,
+        status: 'PROJECTED' as const,
+        dstAmbiguous: occurrence.ambiguous,
+        ambiguousTimeResolution: occurrence.ambiguousTimeResolution,
+        classGroup: { id: occurrence.classGroupId, name: occurrence.classGroupName, status: 'ACTIVE' },
+        instructor: {
+          id: occurrence.instructorId,
+          firstName: occurrence.instructorFirstName,
+          lastName: occurrence.instructorLastName,
+          status: 'ACTIVE'
         }
-      }
-    }
+      })) : [];
+    const unresolvedOccurrences = resolutions.flatMap((resolution) => resolution.unresolvedOccurrences);
+    const pauseSuppressedOccurrences = resolutions.flatMap((resolution) => resolution.pauseSuppressedOccurrences);
+    const projectionDiagnostics = resolutions.flatMap((resolution) => resolution.diagnostics);
+    const skippedOccurrences = unresolvedOccurrences.filter((occurrence) => occurrence.reasonCodes.includes('DST_GAP')).map((occurrence) => ({
+      scheduleId: occurrence.scheduleId,
+      classGroupId: occurrence.classGroupId,
+      classGroupName: occurrence.classGroupName,
+      sessionDate: occurrence.localDate,
+      startTime: occurrence.localStartTime,
+      endTime: occurrence.localEndTime,
+      reason: 'NONEXISTENT_LOCAL_TIME'
+    }));
     const entries = [...persisted, ...projected].sort((one, two) =>
       one.sessionDate.localeCompare(two.sessionDate) || one.startTime.localeCompare(two.startTime) || one.classGroup.name.localeCompare(two.classGroup.name)
     );
-    return { data: { timeZone: organization.timezone, entries, skippedOccurrences } };
+    return { data: {
+      timeZone: organization.timezone, entries, skippedOccurrences,
+      pauseSuppressedOccurrences, unresolvedOccurrences, diagnostics: projectionDiagnostics
+    } };
   }
 
   async getById(id: string) {
@@ -373,6 +382,7 @@ export class ClassSessionsService {
 
   async generateFromSchedule(classGroupId: string, scheduleId: string, dto: GenerateClassSessionsDto) {
     const organizationId = await this.demoOrganization.getId();
+    await this.instructorAssignments?.synchronizeCurrentMirrors(organizationId, classGroupId);
     try {
       return await this.prisma.$transaction(async (tx) => {
         // Match recurring-schedule/timezone writes: organization -> group advisory -> group row -> instructor advisory.

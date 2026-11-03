@@ -39,6 +39,7 @@ function response(data: unknown, ok = true, error?: unknown) {
 }
 
 const pauseFixture = (overrides: Record<string, unknown> = {}) => ({ id: 'pause-1', organizationId: 'org-1', scheduleId: schedule.id, classGroupId: group.id, startsOn: '2026-01-01', endsBefore: null, cancelledAt: null, status: 'ACTIVE', createdAt: '2026-01-01T00:00:00.000Z', ...overrides });
+const assignmentFixture = (overrides: Record<string, unknown> = {}) => ({ id: 'assignment-1', organizationId: 'org-1', classGroupId: group.id, instructorId: group.instructorId, effectiveFrom: '2020-01-01', effectiveTo: null, provenance: 'MIGRATION_BASELINE', createdAt: '2020-01-01T00:00:00.000Z', status: 'CURRENT', instructor: group.instructor, ...overrides });
 
 function mockApi(options: { versions?: ReturnType<typeof version>[]; pauses?: ReturnType<typeof pauseFixture>[]; postError?: Record<string, unknown>; scheduleError?: boolean } = {}) {
   const calls: { url: string; init?: RequestInit }[] = [];
@@ -48,6 +49,9 @@ function mockApi(options: { versions?: ReturnType<typeof version>[]; pauses?: Re
     const url = String(input);
     calls.push({ url, init });
     if (url.endsWith('/class-groups/group-1')) return response(group);
+    if (url.endsWith('/organization')) return response({ id: 'org-1', name: 'Demo Dance Academy', timezone: group.organization.timezone });
+    if (url.endsWith('/class-groups/group-1/instructor-assignments') && init?.method !== 'POST') return response({ timezone: group.organization.timezone, compatibilityInstructor: group.instructor, assignments: [assignmentFixture()] });
+    if (url.endsWith('/class-groups/group-1/instructor-assignments') && init?.method === 'POST') return response({ assignment: assignmentFixture({ id: 'assignment-2', effectiveFrom: JSON.parse(String(init.body)).effectiveFrom, status: 'UPCOMING' }), created: true, compatibilityMirrorUpdated: false });
     if (url.endsWith('/schedules/schedule-1/versions') && init?.method !== 'POST') return response({ versions: versionRows });
     if (url.endsWith('/schedules/schedule-1/pauses') && init?.method !== 'POST') return response({ pauses: pauseRows });
     if (url.includes('/schedules/schedule-1/pauses/') && init?.method === 'POST') return response({ pause: pauseRows[0], resumed: true, cancelled: true });
@@ -65,7 +69,7 @@ function mockApi(options: { versions?: ReturnType<typeof version>[]; pauses?: Re
       if (options.scheduleError) return response(null, false, { message: 'Initial schedule version could not be saved.' });
       return response(schedule);
     }
-    if (url.endsWith('/instructors?status=ALL')) return response([]);
+    if (url.endsWith('/instructors?status=ALL')) return response([{ id: 'instructor-2', firstName: 'Meera', lastName: 'Shah', email: null, phone: null, status: 'ACTIVE', classGroups: [] }]);
     return response({});
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -81,13 +85,36 @@ function localDate(timezone: string, offsetDays: number) {
 }
 
 describe('Class Group schedule version UI', () => {
+  it('organizes the detail page into an overview and collapsible management sections', async () => {
+    mockApi();
+    const user = userEvent.setup();
+    render(<ClassGroupDetails />);
+
+    expect(await screen.findByRole('heading', { name: group.name })).toBeTruthy();
+    expect(screen.getByText('Demo Dance Academy')).toBeTruthy();
+    expect(screen.getByText('Active students')).toBeTruthy();
+    expect(screen.getByText('Weekly sessions')).toBeTruthy();
+    expect((document.querySelector('.workspace-students') as HTMLDetailsElement).open).toBe(true);
+    expect((document.querySelector('.workspace-schedules') as HTMLDetailsElement).open).toBe(true);
+    expect((document.querySelector('.workspace-instructor') as HTMLDetailsElement).open).toBe(false);
+    expect((document.querySelector('.workspace-sessions') as HTMLDetailsElement).open).toBe(false);
+
+    await user.click(screen.getByText('Students'));
+    expect((document.querySelector('.workspace-students') as HTMLDetailsElement).open).toBe(false);
+    await user.click(screen.getByText('Instructor assignments'));
+    expect((document.querySelector('.workspace-instructor') as HTMLDetailsElement).open).toBe(true);
+    expect(screen.getByRole('button', { name: 'Schedule instructor change' })).toBeTruthy();
+    await user.click(screen.getByText('Sessions and history'));
+    expect(screen.getByRole('link', { name: 'Open Provider Calendar' }).getAttribute('href')).toBe('/class-sessions');
+  });
+
   it('loads and displays the current effective version and prepopulates edit values', async () => {
     mockApi({ versions: [version({ anchorProvenance: 'MIGRATION_INFERRED', provenance: 'MIGRATION_BASELINE' })] });
     const user = userEvent.setup();
     render(<ClassGroupDetails />);
 
     expect(await screen.findByText('Every week · Tuesday, Thursday 5:30 PM–6:30 PM')).toBeTruthy();
-    expect(screen.getByText('Effective from 2020-01-01', { exact: false })).toBeTruthy();
+    expect(screen.getAllByText('Effective from 2020-01-01', { exact: false }).length).toBeGreaterThanOrEqual(2);
     await user.click(screen.getByRole('button', { name: 'Edit' }));
     expect(await screen.findByText('Current effective version')).toBeTruthy();
     expect(screen.getByRole('checkbox', { name: 'Tuesday' })).toHaveProperty('checked', true);
@@ -120,7 +147,7 @@ describe('Class Group schedule version UI', () => {
     expect(calls.some((call) => call.init?.method === 'PATCH' && call.url.includes('/schedules/'))).toBe(false);
     await waitFor(() => expect(calls.filter((call) => call.url.endsWith('/class-groups/group-1')).length).toBeGreaterThan(1), { timeout: 1800 });
     await waitFor(() => expect(calls.filter((call) => call.url.endsWith('/schedules/schedule-1/versions') && !call.init?.method).length).toBeGreaterThan(1), { timeout: 1800 });
-    await waitFor(() => expect(screen.getByRole('article').textContent).toContain(`Next: Every 2 weeks · Thursday, Saturday 5:30 PM–6:30 PM · Effective from ${effectiveDate}`));
+    await waitFor(() => expect(within(document.getElementById('recurring-schedules')!).getByRole('article').textContent).toContain(`Next: Every 2 weeks · Thursday, Saturday 5:30 PM–6:30 PM · Effective from ${effectiveDate}`));
     expect(await screen.findByText(/still use the existing timetable/)).toBeTruthy();
   });
 
@@ -215,7 +242,7 @@ describe('Class Group schedule version UI', () => {
     const { calls } = mockApi();
     const user = userEvent.setup();
     render(<ClassGroupDetails />);
-    await user.click(await screen.findByRole('button', { name: 'Edit class group' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit group' }));
     await user.clear(screen.getByRole('textbox', { name: 'Class group name' }));
     await user.type(screen.getByRole('textbox', { name: 'Class group name' }), 'Renamed Beginners');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
@@ -266,5 +293,24 @@ describe('Class Group schedule version UI', () => {
     expect(await screen.findByText('Upcoming pause')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Cancel planned pause' }));
     await waitFor(() => expect(calls.some((call) => call.url.endsWith('/pauses/pause-1/cancel') && call.init?.method === 'POST')).toBe(true));
+  });
+
+  it('displays assignment history and schedules a future primary instructor change', async () => {
+    const { calls } = mockApi();
+    const user = userEvent.setup();
+    render(<ClassGroupDetails />);
+    await user.click(await screen.findByText('Instructor assignments'));
+    expect(await screen.findByRole('heading', { name: 'Permanent instructor assignment' })).toBeTruthy();
+    expect(screen.getByText('Asha Rao · Current')).toBeTruthy();
+    await screen.findByRole('option', { name: 'Meera Shah' });
+    const date = localDate(group.organization.timezone, 7);
+    fireEvent.change(screen.getByLabelText('New primary instructor'), { target: { value: 'instructor-2' } });
+    fireEvent.change(screen.getByLabelText('Assignment effective from'), { target: { value: date } });
+    await user.click(screen.getByRole('button', { name: 'Schedule instructor change' }));
+    await waitFor(() => expect(calls.some((call) => call.url.endsWith('/instructor-assignments') && call.init?.method === 'POST')).toBe(true));
+    const post = calls.find((call) => call.url.endsWith('/instructor-assignments') && call.init?.method === 'POST');
+    expect(JSON.parse(String(post?.init?.body))).toEqual({ instructorId: 'instructor-2', effectiveFrom: date });
+    expect(await screen.findByRole('status')).toBeTruthy();
+    expect(screen.getByText(/The compatibility instructor changes only when this local date becomes effective/)).toBeTruthy();
   });
 });

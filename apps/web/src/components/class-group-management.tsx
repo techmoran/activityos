@@ -5,7 +5,7 @@ import React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { CalendarDays, Check, Clock3, LoaderCircle, Plus, Search, X } from 'lucide-react';
-import { ApiError, apiRequest, ClassGroup, Instructor, jsonBody, RecurringSchedulePause, RecurringScheduleVersion, Schedule } from '@/lib/management-api';
+import { ApiError, apiRequest, ClassGroup, ClassGroupInstructorAssignment, Instructor, jsonBody, RecurringSchedulePause, RecurringScheduleVersion, Schedule } from '@/lib/management-api';
 import { ManagementShell } from './management-shell';
 import { EnrollmentManagement } from './enrollment-management';
 
@@ -119,8 +119,10 @@ export function ClassGroupDetails() {
   const [scheduleVersions, setScheduleVersions] = useState<Record<string, RecurringScheduleVersion[]>>({});
   const [schedulePauses, setSchedulePauses] = useState<Record<string, RecurringSchedulePause[]>>({});
   const [pauseImpacts, setPauseImpacts] = useState<Record<string, string[]>>({});
+  const [instructorAssignments, setInstructorAssignments] = useState<ClassGroupInstructorAssignment[]>([]);
   const [scheduleVersionError, setScheduleVersionError] = useState('');
   const [instructors, setInstructors] = useState<Instructor[]>([]);
+  const [organizationName, setOrganizationName] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
@@ -132,7 +134,11 @@ export function ClassGroupDetails() {
     setLoading(true); setError('');
     try {
       const nextGroup = await apiRequest<ClassGroup>(`/class-groups/${params.id}`);
-      setGroup(nextGroup);
+      const organization = await apiRequest<{ name: string }>('/organization');
+      setOrganizationName(organization.name);
+      const assignments = await apiRequest<{ timezone: string; compatibilityInstructor: Instructor; assignments: ClassGroupInstructorAssignment[] }>(`/class-groups/${params.id}/instructor-assignments`);
+      setGroup({ ...nextGroup, instructor: assignments.compatibilityInstructor, instructorId: assignments.compatibilityInstructor.id });
+      setInstructorAssignments(assignments.assignments);
       try {
         const results = await Promise.all(nextGroup.recurringSchedules.map(async (schedule) => {
           const result = await apiRequest<{ versions: RecurringScheduleVersion[] }>(`/class-groups/${params.id}/schedules/${schedule.id}/versions`);
@@ -160,7 +166,16 @@ export function ClassGroupDetails() {
     let active = true;
     apiRequest<ClassGroup>(`/class-groups/${params.id}`).then(async (data) => {
       if (!active) return;
-      setGroup(data); setError('');
+      const [assignmentData, organization] = await Promise.all([
+        apiRequest<{ timezone: string; compatibilityInstructor: Instructor; assignments: ClassGroupInstructorAssignment[] }>(`/class-groups/${params.id}/instructor-assignments`),
+        apiRequest<{ name: string }>('/organization')
+      ]);
+      if (active) {
+        setGroup({ ...data, instructor: assignmentData.compatibilityInstructor, instructorId: assignmentData.compatibilityInstructor.id });
+        setInstructorAssignments(assignmentData.assignments);
+        setOrganizationName(organization.name);
+      }
+      setError('');
       try {
         const results = await Promise.all(data.recurringSchedules.map(async (schedule) => {
           const result = await apiRequest<{ versions: RecurringScheduleVersion[] }>(`/class-groups/${params.id}/schedules/${schedule.id}/versions`);
@@ -190,6 +205,14 @@ export function ClassGroupDetails() {
   }, [params.id]);
   useEffect(() => { apiRequest<Instructor[]>('/instructors?status=ALL').then(setInstructors).catch((err) => setError(errorText(err))); }, []);
 
+  const weeklySessionCount = group?.recurringSchedules.reduce((total, schedule) => {
+    const version = currentVersion(scheduleVersions[schedule.id] ?? [], group.organization.timezone);
+    if (version) return total + (version.frequency === 'WEEKLY' ? version.weekdays.length : 0);
+    return total + (scheduleVersions[schedule.id] ? 0 : 1);
+  }, 0) ?? 0;
+  const upcomingAssignmentCount = instructorAssignments.filter((assignment) => assignment.status === 'UPCOMING').length;
+  const historicalAssignmentCount = instructorAssignments.filter((assignment) => assignment.status === 'ENDED').length;
+
   async function removeSchedule(schedule: Schedule) {
     if (!window.confirm(`Remove the recurring schedule ${scheduleSummary(schedule)}? Existing generated sessions will be preserved.`)) return;
     setBusySchedule(schedule.id); setError(''); setScheduleNotice('');
@@ -207,9 +230,24 @@ export function ClassGroupDetails() {
     {loading && <div className="management-state"><LoaderCircle className="spin" size={18} /> Loading class group…</div>}
     {error && <div className="error-banner" role="alert">{error}<button onClick={() => void load()}>Try again</button></div>}
     {!loading && group && <>
-      <section className="welcome-row"><div><div className="eyebrow">ACTIVITY GROUP DETAILS</div><h1>{group.name}</h1><p>{group.description || 'No description added.'}</p></div><button className="primary-button" onClick={() => setEditing(true)}>Edit class group</button></section>
-      <div className="detail-stats"><div className="stat-card"><div className="stat-label">Primary instructor</div><div className="stat-value small-value">{group.instructor.firstName} {group.instructor.lastName}</div><div className="stat-note">{group.instructor.email ?? 'No email added'} · {group.instructor.status.toLowerCase()}</div>{group.instructor.status === 'INACTIVE' && <span className="status-pill status-inactive">Assigned instructor is inactive</span>}</div><div className="stat-card"><div className="stat-label">Capacity</div><div className="stat-value">{group.activeEnrollmentCount}<span className="capacity-divider"> / </span>{group.capacity}</div><div className="stat-note">{group.isFull ? 'Class is full' : `${group.remainingCapacity} spots remaining`}</div></div><div className="stat-card"><div className="stat-label">Organization timezone</div><div className="stat-value small-value">{group.organization.timezone}</div><div className="stat-note">Recurring schedule times use this local timezone</div></div></div>
-      <section className="panel management-panel schedule-panel" id="recurring-schedules"><div className="panel-header"><div><h2>Recurring schedules</h2><p>Weekly or monthly timetable rules. Pauses suppress projected occurrences; they do not archive schedules or change sessions.</p></div><button className="primary-button" onClick={() => setScheduleEdit(null)}><Plus size={16} /> Add schedule</button></div>
+      <section className="panel class-group-overview" aria-labelledby="class-group-title">
+        <div className="class-group-overview-heading"><div><div className="eyebrow">CLASS GROUP WORKSPACE · {organizationName || 'ORGANIZATION'}</div><div className="class-group-title-line"><h1 id="class-group-title">{group.name}</h1><span className={`status-pill ${group.status === 'ACTIVE' ? 'status-active' : 'status-inactive'}`}>{group.status}</span></div><p>{group.description || 'No description added.'}</p></div><button className="primary-button" onClick={() => setEditing(true)}>Edit group</button></div>
+        <div className="class-group-overview-facts">
+          <div><span>Active students</span><strong>{group.activeEnrollmentCount} <small>/ {group.capacity}</small></strong><small>{group.isFull ? 'Class is full' : `${group.remainingCapacity} spots remaining`}</small></div>
+          <div><span>Current instructor</span><strong>{group.instructor.firstName} {group.instructor.lastName}</strong><small>{group.instructor.status === 'INACTIVE' ? 'Assigned instructor is inactive' : group.instructor.email ?? 'No email added'}</small></div>
+          <div><span>Weekly sessions</span><strong>{weeklySessionCount}</strong><small>From current weekly recurrence rules</small></div>
+          <div><span>Organization timezone</span><strong>{group.organization.timezone}</strong><small>{organizationName || 'Local schedule time'}</small></div>
+        </div>
+      </section>
+      <details className="panel workspace-section workspace-students" open>
+        <summary><span className="workspace-section-title">Students</span><span className="workspace-section-meta">{group.activeEnrollmentCount} active · {group.remainingCapacity} spots available</span></summary>
+        <div className="workspace-section-content"><EnrollmentManagement classGroupId={group.id} onChanged={() => void load()} /></div>
+      </details>
+      <InstructorAssignmentPanel groupId={group.id} timezone={group.organization.timezone} assignments={instructorAssignments} currentInstructorId={group.instructorId} upcomingCount={upcomingAssignmentCount} historicalCount={historicalAssignmentCount} onSaved={(notice) => { setScheduleNotice(notice); void load(); }} />
+      <details className="panel workspace-section workspace-schedules" id="recurring-schedules" open>
+        <summary><span className="workspace-section-title">Recurring schedule</span><span className="workspace-section-meta">{group.recurringSchedules.length} schedule{group.recurringSchedules.length === 1 ? '' : 's'} · {group.organization.timezone}</span></summary>
+        <div className="workspace-section-content">
+        <section className="management-panel schedule-panel workspace-inner-panel"><div className="panel-header"><div><h2>Weekly and monthly timetable</h2><p>Pauses suppress projected occurrences; they do not archive schedules or change sessions.</p></div><button className="primary-button" onClick={() => setScheduleEdit(null)}><Plus size={16} /> Add schedule</button></div>
         {scheduleNotice && <div className="success-message" role="status">{scheduleNotice}</div>}
         {scheduleVersionError && <div className="error-banner" role="alert"><span>Could not load schedule versions: {scheduleVersionError}</span><button onClick={() => void load()}>Try again</button></div>}
         <div className="management-list">{group.recurringSchedules.map((schedule) => {
@@ -228,13 +266,77 @@ export function ClassGroupDetails() {
           </div><div className="management-actions"><button className="secondary-button" disabled={!scheduleVersions[schedule.id]?.length} onClick={() => setScheduleEdit(schedule)}>Edit</button><button className="secondary-button" disabled={busySchedule === schedule.id} onClick={() => setPauseSchedule(schedule)}>{activePause ? 'Manage pause' : 'Pause'}</button><button className="secondary-button" disabled={busySchedule === schedule.id} onClick={() => void removeSchedule(schedule)}>{busySchedule === schedule.id ? 'Removing…' : 'Archive'}</button></div></article>;
         })}{group.recurringSchedules.length === 0 && <div className="management-state">No recurring schedules yet. Add the first schedule for this group.</div>}</div>
         {group.archivedSchedules.length > 0 && <div className="management-list archived-schedule-list"><h3>Archived schedules</h3>{group.archivedSchedules.map((schedule) => <article className="management-row" key={schedule.id}><div className="class-color"><Clock3 size={18} /></div><div className="management-main"><strong>{weekday(schedule.dayOfWeek)} <span className="status-pill status-inactive">Archived</span></strong><small>{formatLocalTime(schedule.startTime)}–{formatLocalTime(schedule.endTime)} · {group.organization.timezone}</small></div></article>)}</div>}
-      </section>
-      <EnrollmentManagement classGroupId={group.id} onChanged={() => void load()} />
+        </section>
+        </div>
+      </details>
+      <details className="panel workspace-section workspace-sessions">
+        <summary><span className="workspace-section-title">Sessions and history</span><span className="workspace-section-meta">Dated occurrences and saved session actions</span></summary>
+        <div className="workspace-section-content workspace-session-link"><p>View this group’s dated sessions, cancellations, reschedules, and saved session details in the Provider Calendar.</p><Link className="secondary-button" href="/class-sessions">Open Provider Calendar</Link></div>
+      </details>
     </>}
     {editing && group && <ClassGroupForm instructors={instructors} group={group} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); void load(); }} />}
     {scheduleEdit !== undefined && group && <ScheduleForm groupId={group.id} timezone={group.organization.timezone} schedule={scheduleEdit} initialVersions={scheduleEdit ? scheduleVersions[scheduleEdit.id] : undefined} scheduleVersionError={scheduleVersionError} onClose={() => setScheduleEdit(undefined)} onSaved={(notice) => { setScheduleEdit(undefined); if (notice) setScheduleNotice(notice); void load(); }} />}
     {pauseSchedule && group && <SchedulePauseForm groupId={group.id} schedule={pauseSchedule} timezone={group.organization.timezone} pauses={schedulePauses[pauseSchedule.id] ?? []} onClose={() => setPauseSchedule(null)} onSaved={(notice) => { setPauseSchedule(null); setScheduleNotice(notice); void load(); }} />}
   </ManagementShell>;
+}
+
+function InstructorAssignmentPanel({ groupId, timezone, assignments, currentInstructorId, upcomingCount, historicalCount, onSaved }: { groupId: string; timezone: string; assignments: ClassGroupInstructorAssignment[]; currentInstructorId: string; upcomingCount: number; historicalCount: number; onSaved: (notice: string) => void }) {
+  const [instructors, setInstructors] = useState<Instructor[]>([]);
+  const [instructorId, setInstructorId] = useState('');
+  const [effectiveFrom, setEffectiveFrom] = useState('');
+  const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
+  const lock = useRef(false);
+  const today = localToday(timezone);
+  const latest = assignments.at(-1);
+  const minimumDate = latest && latest.effectiveFrom >= today ? addLocalDays(latest.effectiveFrom, 1) : today;
+
+  useEffect(() => { apiRequest<Instructor[]>('/instructors?status=ALL').then(setInstructors).catch((cause) => setError(errorText(cause))); }, []);
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (lock.current) return;
+    const nextErrors: Record<string, string> = {};
+    if (!instructorId || instructorId === assignments.at(-1)?.instructorId) nextErrors.instructorId = 'Choose a different active instructor.';
+    if (!effectiveFrom) nextErrors.effectiveFrom = 'Choose an effective local date.';
+    else if (effectiveFrom < minimumDate) nextErrors.effectiveFrom = `Choose ${minimumDate} or a later date. Existing assignment history is preserved.`;
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
+    lock.current = true; setSubmitting(true); setError('');
+    try {
+      await apiRequest(`/class-groups/${groupId}/instructor-assignments`, { method: 'POST', ...jsonBody({ instructorId, effectiveFrom }) });
+      onSaved(`Instructor change scheduled for ${effectiveFrom} (${timezone}). The prior assignment ends at that boundary; session instructor snapshots are unchanged.`);
+      setInstructorId(''); setEffectiveFrom('');
+    } catch (cause) {
+      setError(errorText(cause));
+      if (cause instanceof ApiError) setFieldErrors(cause.fields ?? {});
+    } finally { lock.current = false; setSubmitting(false); }
+  }
+
+  const currentAssignment = assignments.find((assignment) => assignment.status === 'CURRENT');
+  return <details className="panel workspace-section workspace-instructor">
+    <summary><span className="workspace-section-title">Instructor assignments</span><span className="workspace-section-meta">Current: {currentAssignment ? `${currentAssignment.instructor.firstName} ${currentAssignment.instructor.lastName}` : 'not available'} · {upcomingCount} upcoming · {historicalCount} historical</span></summary>
+    <div className="workspace-section-content">
+    <section className="management-panel schedule-panel workspace-inner-panel" aria-labelledby="instructor-assignment-heading">
+    <div className="panel-header"><div><h2 id="instructor-assignment-heading">Permanent instructor assignment</h2><p>Controls the class group’s primary instructor. Individual class-session instructor snapshots remain unchanged.</p></div></div>
+    <div className="management-list">
+      {assignments.map((assignment) => <article className="management-row" key={assignment.id}>
+        <div className="class-color"><CalendarDays size={18} /></div>
+        <div className="management-main"><strong>{assignment.instructor.firstName} {assignment.instructor.lastName}{assignment.instructor.id === currentInstructorId && assignment.status === 'CURRENT' ? ' · Current' : ''}</strong><small>{assignment.effectiveTo ? `Effective ${assignment.effectiveFrom} to before ${assignment.effectiveTo}` : `Effective from ${assignment.effectiveFrom}`}</small>{assignment.instructor.status === 'INACTIVE' && <span className="status-pill status-inactive">Instructor is inactive</span>}</div>
+        <span className={`status-pill ${assignment.status === 'CURRENT' ? 'status-active' : assignment.status === 'UPCOMING' ? 'status-warning' : 'status-inactive'}`}>{assignment.status === 'UPCOMING' ? 'Upcoming' : assignment.status === 'ENDED' ? 'Historical' : 'Current'}</span>
+      </article>)}
+      {assignments.length === 0 && <div className="management-state">No instructor assignment history is available.</div>}
+    </div>
+    <form className="instructor-assignment-form" noValidate onSubmit={submit}>
+      <div className="form-grid"><label>New primary instructor<select aria-label="New primary instructor" value={instructorId} onChange={(event) => { setInstructorId(event.target.value); setFieldErrors((errors) => ({ ...errors, instructorId: '' })); }}><option value="">Choose an active instructor</option>{instructors.filter((instructor) => instructor.status === 'ACTIVE' && instructor.id !== assignments.at(-1)?.instructorId).map((instructor) => <option value={instructor.id} key={instructor.id}>{instructor.firstName} {instructor.lastName}</option>)}</select>{fieldErrors.instructorId && <small className="field-error" role="alert">{fieldErrors.instructorId}</small>}</label><label>Assignment effective date<input aria-label="Assignment effective from" type="date" min={minimumDate} value={effectiveFrom} onChange={(event) => { setEffectiveFrom(event.target.value); setFieldErrors((errors) => ({ ...errors, effectiveFrom: '' })); }} />{fieldErrors.effectiveFrom && <small className="field-error" role="alert">{fieldErrors.effectiveFrom}</small>}</label></div>
+      <small>Times and effective dates use {timezone}. The compatibility instructor changes only when this local date becomes effective. Adding a new assignment closes the previous assignment at the same boundary.</small>
+      {error && <div className="form-error" role="alert">{error}</div>}
+      <div className="modal-actions"><button className="primary-button" type="submit" disabled={submitting}>{submitting ? 'Scheduling…' : 'Schedule instructor change'}</button></div>
+    </form>
+    </section>
+    </div>
+  </details>;
 }
 
 function ClassGroupForm({ instructors, group, onClose, onSaved }: { instructors: Instructor[]; group: ClassGroup | null; onClose: () => void; onSaved: () => void }) {
@@ -264,7 +366,7 @@ function ClassGroupForm({ instructors, group, onClose, onSaved }: { instructors:
     if (Object.keys(nextErrors).length) return;
     lock.current = true; setSubmitting(true); setError('');
     try {
-      const body = { name: name.trim(), description: description.trim() || null, instructorId, capacity: Number(capacity), ...(group ? { status } : {}) };
+      const body = { name: name.trim(), description: description.trim() || null, ...(!group ? { instructorId } : {}), capacity: Number(capacity), ...(group ? { status } : {}) };
       await apiRequest(group ? `/class-groups/${group.id}` : '/class-groups', { method: group ? 'PATCH' : 'POST', ...jsonBody(body) });
       setSuccess(true); window.setTimeout(onSaved, 450);
     } catch (err) { if (err instanceof ApiError && err.fields) setErrors(err.fields); setError(errorText(err)); }
@@ -275,7 +377,8 @@ function ClassGroupForm({ instructors, group, onClose, onSaved }: { instructors:
     <div className="modal-intro"><h2 id="class-form-title">{group ? 'Edit class group' : 'Add class group'}</h2><p>Set the primary instructor and the maximum active enrollment.</p></div>
     {success ? <div className="success-message" role="status"><span><Check size={18} /></span><div><strong>Class group {group ? 'updated' : 'added'}</strong><p>Your class list is refreshing.</p></div></div> : <form noValidate onSubmit={submit}>
       <label>Class group name<input aria-label="Class group name" aria-invalid={Boolean(errors.name)} value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Bharatanatyam Beginners — Saturday batch" />{errors.name && <small className="field-error" role="alert">{errors.name}</small>}</label>
-      <label>Primary instructor<select aria-label="Primary instructor" aria-invalid={Boolean(errors.instructorId)} value={instructorId} onChange={(event) => setInstructorId(event.target.value)}><option value="">Choose instructor</option>{activeInstructors.map((instructor) => <option key={instructor.id} value={instructor.id}>{instructor.firstName} {instructor.lastName}</option>)}{retainedInactiveInstructor && <option value={retainedInactiveInstructor.id} disabled>{retainedInactiveInstructor.firstName} {retainedInactiveInstructor.lastName} — inactive (current assignment)</option>}</select>{errors.instructorId && <small className="field-error" role="alert">{errors.instructorId}</small>}{retainedInactiveInstructor && <small>Current inactive assignment is retained unless you select an active instructor.</small>}</label>
+      {!group && <label>Primary instructor<select aria-label="Primary instructor" aria-invalid={Boolean(errors.instructorId)} value={instructorId} onChange={(event) => setInstructorId(event.target.value)}><option value="">Choose instructor</option>{activeInstructors.map((instructor) => <option key={instructor.id} value={instructor.id}>{instructor.firstName} {instructor.lastName}</option>)}{retainedInactiveInstructor && <option value={retainedInactiveInstructor.id} disabled>{retainedInactiveInstructor.firstName} {retainedInactiveInstructor.lastName} — inactive (current assignment)</option>}</select>{errors.instructorId && <small className="field-error" role="alert">{errors.instructorId}</small>}{retainedInactiveInstructor && <small>Current inactive assignment is retained unless you select an active instructor.</small>}</label>}
+      {group && <div className="schedule-version-notice" role="note">Permanent instructor changes are managed through effective-dated assignments. Individual class-session instructor snapshots are not changed.</div>}
       <label>Maximum capacity<input aria-label="Maximum capacity" aria-invalid={Boolean(errors.capacity)} type="number" min="1" step="1" value={capacity} onChange={(event) => setCapacity(event.target.value)} />{errors.capacity && <small className="field-error" role="alert">{errors.capacity}</small>}{group && <small>Current active enrollment: {group.activeEnrollmentCount}</small>}</label>
       <label>Description <small>OPTIONAL</small><textarea aria-label="Description" value={description} onChange={(event) => setDescription(event.target.value)} rows={3} /></label>
       {group && <label>Status<select aria-label="Class group status" value={status} onChange={(event) => setStatus(event.target.value as 'ACTIVE' | 'INACTIVE')}><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>}

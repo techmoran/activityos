@@ -7,6 +7,7 @@ import { AppModule } from '../src/app.module';
 import { HttpExceptionFilter } from '../src/common/http-exception.filter';
 import { getIsoWeekday, resolveLocalDateTime } from '../src/class-sessions/session-time';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { OccurrenceResolverService } from '../src/class-groups/occurrence-resolver.service';
 
 describe('Class session management API (PostgreSQL integration)', () => {
   let app: INestApplication;
@@ -19,6 +20,7 @@ describe('Class session management API (PostgreSQL integration)', () => {
   let groupAId: string;
   let groupBId: string;
   let foreignGroupId: string;
+  let timezoneVersionId: string;
   let originalSlug: string | undefined;
   const organizationIds: string[] = [];
   const timezone = 'America/Los_Angeles';
@@ -48,6 +50,9 @@ describe('Class session management API (PostgreSQL integration)', () => {
     organizationId = organization.id;
     organizationIds.push(organization.id);
     process.env.DEMO_ORGANIZATION_SLUG = organization.slug;
+    timezoneVersionId = (await prisma.organizationTimezoneVersion.create({ data: {
+      organizationId, timezone, effectiveFrom: new Date('2020-01-01T00:00:00.000Z'), provenance: 'INITIAL_SNAPSHOT'
+    } })).id;
     const foreignOrganization = await prisma.organization.create({
       data: { name: 'Temporary Foreign Session API Org', slug: `integration-session-api-foreign-${suffix}`, timezone }
     });
@@ -70,6 +75,10 @@ describe('Class session management API (PostgreSQL integration)', () => {
     groupAId = groupA.id;
     groupBId = groupB.id;
     foreignGroupId = foreignGroup.id;
+    await prisma.classGroupInstructorAssignment.createMany({ data: [
+      { organizationId, classGroupId: groupAId, instructorId: instructorAId, effectiveFrom: new Date('2020-01-01T00:00:00.000Z'), provenance: 'PROVIDER_CREATED' },
+      { organizationId, classGroupId: groupBId, instructorId: instructorAId, effectiveFrom: new Date('2020-01-01T00:00:00.000Z'), provenance: 'PROVIDER_CREATED' }
+    ] });
   });
 
   afterAll(async () => {
@@ -78,9 +87,13 @@ describe('Class session management API (PostgreSQL integration)', () => {
         await tx.classSessionHistory.deleteMany({ where: { organizationId: { in: organizationIds } } });
         await tx.classSession.deleteMany({ where: { organizationId: { in: organizationIds }, rescheduledFromSessionId: { not: null } } });
         await tx.classSession.deleteMany({ where: { organizationId: { in: organizationIds } } });
+        await tx.classGroupInstructorAssignment.deleteMany({ where: { organizationId: { in: organizationIds } } });
+        await tx.recurringSchedulePause.deleteMany({ where: { organizationId: { in: organizationIds } } });
+        await tx.recurringScheduleVersion.deleteMany({ where: { organizationId: { in: organizationIds } } });
         await tx.recurringSchedule.deleteMany({ where: { organizationId: { in: organizationIds } } });
         await tx.classGroup.deleteMany({ where: { organizationId: { in: organizationIds } } });
         await tx.instructor.deleteMany({ where: { organizationId: { in: organizationIds } } });
+        await tx.organizationTimezoneVersion.deleteMany({ where: { organizationId: { in: organizationIds } } });
         await tx.organization.deleteMany({ where: { id: { in: organizationIds } } });
       });
     }
@@ -100,6 +113,16 @@ describe('Class session management API (PostgreSQL integration)', () => {
       endTime: '18:00',
       ...data
     });
+  }
+
+  async function createScheduleVersion(schedule: { id: string; classGroupId: string; dayOfWeek: number; startTime: string; endTime: string }, anchorDate: string) {
+    return prisma.recurringScheduleVersion.create({ data: {
+      scheduleId: schedule.id, organizationId, classGroupId: schedule.classGroupId, timezoneVersionId,
+      effectiveFrom: new Date(`${anchorDate}T00:00:00.000Z`), anchorLocalDate: new Date(`${anchorDate}T00:00:00.000Z`),
+      anchorProvenance: 'PROVIDER_CONFIRMED', provenance: 'PROVIDER_CREATED', frequency: 'WEEKLY', interval: 1,
+      pattern: 'WEEKLY_DAYS', weekdayMask: 1 << (schedule.dayOfWeek - 1),
+      startTime: schedule.startTime, endTime: schedule.endTime, ambiguousTimeResolution: 'EARLIER'
+    } });
   }
 
   it('creates one-time sessions with timezone snapshots, computed instants, and CREATED history', async () => {
@@ -294,9 +317,17 @@ describe('Class session management API (PostgreSQL integration)', () => {
     const groupC = await prisma.classGroup.create({
       data: { organizationId, instructorId: instructorBId, name: 'Session API Group Gamma' }
     });
+    await prisma.classGroupInstructorAssignment.create({ data: {
+      organizationId, classGroupId: groupC.id, instructorId: instructorBId,
+      effectiveFrom: new Date('2020-01-01T00:00:00.000Z'), provenance: 'PROVIDER_CREATED'
+    } });
     const inactiveGroup = await prisma.classGroup.create({
       data: { organizationId, instructorId: instructorAId, name: 'Inactive Projection Group', status: 'INACTIVE' }
     });
+    await prisma.classGroupInstructorAssignment.create({ data: {
+      organizationId, classGroupId: inactiveGroup.id, instructorId: instructorAId,
+      effectiveFrom: new Date('2020-01-01T00:00:00.000Z'), provenance: 'PROVIDER_CREATED'
+    } });
     const mondaySchedule = await prisma.recurringSchedule.create({
       data: { organizationId, classGroupId: groupAId, dayOfWeek: getIsoWeekday(monday), startTime: '15:00', endTime: '16:00' }
     });
@@ -315,6 +346,32 @@ describe('Class session management API (PostgreSQL integration)', () => {
     const archivedSchedule = await prisma.recurringSchedule.create({
       data: { organizationId, classGroupId: groupAId, dayOfWeek: getIsoWeekday('2040-01-06'), startTime: '10:00', endTime: '11:00', archivedAt: new Date() }
     });
+    await Promise.all([
+      createScheduleVersion(mondaySchedule, '2040-01-02'), createScheduleVersion(tuesdaySchedule, '2040-01-03'),
+      createScheduleVersion(thursdaySchedule, '2040-01-02'), createScheduleVersion(fridaySchedule, '2040-01-02')
+    ]);
+    await prisma.recurringSchedule.update({ where: { id: fridaySchedule.id }, data: { dayOfWeek: 3, startTime: '08:00', endTime: '09:00' } });
+    const sundaySchedule = await prisma.recurringSchedule.create({
+      data: { organizationId, classGroupId: groupBId, dayOfWeek: getIsoWeekday('2040-01-08'), startTime: '09:00', endTime: '10:00' }
+    });
+    const sundayOverlap = await prisma.recurringSchedule.create({
+      data: { organizationId, classGroupId: groupBId, dayOfWeek: getIsoWeekday('2040-01-08'), startTime: '09:30', endTime: '10:30' }
+    });
+    const saturdayPauseSchedule = await prisma.recurringSchedule.create({
+      data: { organizationId, classGroupId: groupBId, dayOfWeek: getIsoWeekday('2040-01-07'), startTime: '11:00', endTime: '12:00' }
+    });
+    await Promise.all([
+      createScheduleVersion(sundaySchedule, '2040-01-02'), createScheduleVersion(sundayOverlap, '2040-01-02'),
+      createScheduleVersion(saturdayPauseSchedule, '2040-01-02')
+    ]);
+    await prisma.recurringSchedulePause.create({ data: {
+      organizationId, classGroupId: groupBId, scheduleId: saturdayPauseSchedule.id,
+      startsOn: new Date('2040-01-07T00:00:00.000Z'), endsBefore: new Date('2040-01-08T00:00:00.000Z')
+    } });
+    await prisma.organizationTimezoneVersion.update({ where: { id: timezoneVersionId }, data: { effectiveTo: new Date('2039-12-01T00:00:00.000Z') } });
+    await prisma.organizationTimezoneVersion.create({ data: {
+      organizationId, timezone: 'America/New_York', effectiveFrom: new Date('2039-12-01T00:00:00.000Z'), provenance: 'PROVIDER_CONFIRMED'
+    } });
 
     const mondayStart = resolveLocalDateTime(monday, '18:00', timezone);
     const mondayEnd = resolveLocalDateTime(monday, '19:00', timezone);
@@ -340,6 +397,25 @@ describe('Class session management API (PostgreSQL integration)', () => {
         startsAt: cancelledStart.instant, endsAt: cancelledEnd.instant, status: 'CANCELLED', cancellationReason: 'Fixture cancellation'
       }
     });
+    const rescheduledSource = await prisma.classSession.create({ data: {
+      organizationId, classGroupId: groupBId, instructorId: instructorAId, recurringScheduleId: sundaySchedule.id,
+      sessionDate: new Date(`${'2040-01-08'}T00:00:00Z`), startTime: '09:00', endTime: '10:00', timeZone: timezone,
+      startsAt: new Date('2040-01-08T17:00:00.000Z'), endsAt: new Date('2040-01-08T18:00:00.000Z'),
+      status: 'CANCELLED', cancellationReason: 'Rescheduled to replacement'
+    } });
+    const replacement = await prisma.classSession.create({ data: {
+      organizationId, classGroupId: groupBId, instructorId: instructorAId, recurringScheduleId: null,
+      rescheduledFromSessionId: rescheduledSource.id, sessionDate: new Date(`${wednesday}T00:00:00Z`),
+      startTime: '08:00', endTime: '09:00', timeZone: timezone,
+      startsAt: new Date('2040-01-04T16:00:00.000Z'), endsAt: new Date('2040-01-04T17:00:00.000Z'), status: 'SCHEDULED'
+    } });
+    const completedOccurrence = await prisma.classSession.create({ data: {
+      organizationId, classGroupId: groupBId, instructorId: instructorAId, recurringScheduleId: sundayOverlap.id,
+      sessionDate: new Date('2040-01-08T00:00:00.000Z'), startTime: '09:30', endTime: '10:30', timeZone: timezone,
+      startsAt: new Date('2040-01-08T17:30:00.000Z'), endsAt: new Date('2040-01-08T18:30:00.000Z'), status: 'COMPLETED'
+    } });
+    await request(app.getHttpServer()).patch(`/api/v1/class-sessions/${editedOccurrence.id}`)
+      .send({ startTime: '18:30', endTime: '19:30' }).expect(200);
     const oneTime = await prisma.classSession.create({
       data: {
         organizationId, classGroupId: groupAId, instructorId: instructorAId, recurringScheduleId: null,
@@ -351,23 +427,36 @@ describe('Class session management API (PostgreSQL integration)', () => {
     const before = {
       sessions: await prisma.classSession.count({ where: { organizationId } }),
       schedules: await prisma.recurringSchedule.count({ where: { organizationId } }),
-      history: await prisma.classSessionHistory.count({ where: { organizationId } })
+      history: await prisma.classSessionHistory.count({ where: { organizationId } }),
+      assignments: await prisma.classGroupInstructorAssignment.count({ where: { organizationId } }),
+      timezoneVersions: await prisma.organizationTimezoneVersion.count({ where: { organizationId } })
     };
+    await prisma.classGroup.update({ where: { id: groupAId }, data: { instructorId: instructorBId } });
+    const mirrorBeforeRead = (await prisma.classGroup.findUniqueOrThrow({ where: { id: groupAId }, select: { instructorId: true } })).instructorId;
+    const resolverBatch = jest.spyOn(app.get(OccurrenceResolverService), 'resolveOccurrencesBatch');
     const response = await request(app.getHttpServer()).get('/api/v1/class-sessions/calendar')
       .query({ fromDate: monday, toDate: '2040-01-08' }).expect(200);
+    expect(resolverBatch).toHaveBeenCalledTimes(1);
+    expect(resolverBatch.mock.calls[0][0]).toEqual(expect.arrayContaining([groupAId, groupBId, groupC.id]));
+    resolverBatch.mockRestore();
     expect(response.body.data.timeZone).toBe(timezone);
+    expect(response.body.data).toEqual(expect.objectContaining({ pauseSuppressedOccurrences: expect.any(Array), unresolvedOccurrences: expect.any(Array), diagnostics: expect.any(Array) }));
     const entries = response.body.data.entries;
-    expect(entries).toHaveLength(5);
+    expect(entries).toHaveLength(8);
     expect(entries.find((entry: { id: string }) => entry.id === editedOccurrence.id)).toMatchObject({
-      entryType: 'PERSISTED', sessionDate: monday, startTime: '18:00', endTime: '19:00', instructorId: instructorBId
+      entryType: 'PERSISTED', sessionDate: monday, startTime: '18:30', endTime: '19:30', instructorId: instructorBId
     });
     expect(entries.find((entry: { id: string }) => entry.id === cancelledOccurrence.id)).toMatchObject({ entryType: 'PERSISTED', status: 'CANCELLED' });
+    expect(entries.find((entry: { id: string }) => entry.id === replacement.id)).toMatchObject({ entryType: 'PERSISTED', rescheduledFromSessionId: rescheduledSource.id });
+    expect(entries.find((entry: { id: string }) => entry.id === rescheduledSource.id)).toMatchObject({ entryType: 'PERSISTED', status: 'CANCELLED' });
+    expect(entries.find((entry: { id: string }) => entry.id === completedOccurrence.id)).toMatchObject({ entryType: 'PERSISTED', status: 'COMPLETED' });
     expect(entries.find((entry: { id: string }) => entry.id === oneTime.id)).toMatchObject({ entryType: 'PERSISTED', recurringScheduleId: null });
     expect(entries.find((entry: { scheduleId: string }) => entry.scheduleId === thursdaySchedule.id)).toMatchObject({
       entryType: 'PROJECTED', sessionDate: thursday, startTime: '17:00', endTime: '18:00'
     });
     expect(entries.find((entry: { scheduleId: string }) => entry.scheduleId === fridaySchedule.id)).toMatchObject({
-      entryType: 'PROJECTED', sessionDate: '2040-01-06', classGroupId: groupAId
+      entryType: 'PROJECTED', sessionDate: '2040-01-06', classGroupId: groupAId,
+      startTime: '19:00', timeZone: 'America/New_York', startsAt: '2040-01-07T00:00:00.000Z', timezoneVersionId: expect.any(String)
     });
     expect(entries.some((entry: { scheduleId?: string }) => entry.scheduleId === mondaySchedule.id || entry.scheduleId === tuesdaySchedule.id || entry.scheduleId === archivedSchedule.id)).toBe(false);
     expect(entries.some((entry: { classGroupId: string }) => entry.classGroupId === inactiveGroup.id)).toBe(false);
@@ -380,13 +469,25 @@ describe('Class session management API (PostgreSQL integration)', () => {
     expect(byGroup.body.data.entries.map((entry: { id: string }) => entry.id).sort()).toEqual([editedOccurrence.id, oneTime.id, `projection:${fridaySchedule.id}:2040-01-06`].sort());
     const byStatus = await request(app.getHttpServer()).get('/api/v1/class-sessions/calendar')
       .query({ fromDate: monday, toDate: '2040-01-08', status: 'CANCELLED' }).expect(200);
-    expect(byStatus.body.data.entries.map((entry: { id: string }) => entry.id)).toEqual([cancelledOccurrence.id]);
+    expect(byStatus.body.data.entries.map((entry: { id: string }) => entry.id).sort()).toEqual([cancelledOccurrence.id, rescheduledSource.id].sort());
+    expect(byInstructor.body.data.entries.some((entry: { scheduleId?: string }) => entry.scheduleId === fridaySchedule.id)).toBe(false);
+    expect(response.body.data.pauseSuppressedOccurrences).toEqual(expect.arrayContaining([
+      expect.objectContaining({ scheduleId: saturdayPauseSchedule.id, localDate: '2040-01-07' })
+    ]));
+    expect(response.body.data.unresolvedOccurrences.some((occurrence: { reasonCodes: string[] }) => occurrence.reasonCodes.includes('OVERLAPPING_OCCURRENCES'))).toBe(true);
+    expect((await prisma.classGroup.findUniqueOrThrow({ where: { id: groupAId }, select: { instructorId: true } })).instructorId).toBe(mirrorBeforeRead);
+    const foreignCalendar = await request(app.getHttpServer()).get('/api/v1/class-sessions/calendar')
+      .query({ fromDate: monday, toDate: '2040-01-08', classGroupId: foreignGroupId }).expect(200);
+    expect(foreignCalendar.body.data.entries).toHaveLength(0);
     const after = {
       sessions: await prisma.classSession.count({ where: { organizationId } }),
       schedules: await prisma.recurringSchedule.count({ where: { organizationId } }),
-      history: await prisma.classSessionHistory.count({ where: { organizationId } })
+      history: await prisma.classSessionHistory.count({ where: { organizationId } }),
+      assignments: await prisma.classGroupInstructorAssignment.count({ where: { organizationId } }),
+      timezoneVersions: await prisma.organizationTimezoneVersion.count({ where: { organizationId } })
     };
     expect(after).toEqual(before);
+    await prisma.classGroup.update({ where: { id: groupAId }, data: { instructorId: instructorAId } });
   });
 
   it('projects ambiguous fall-back times and reports nonexistent spring-forward timetable times', async () => {
@@ -398,6 +499,7 @@ describe('Class session management API (PostgreSQL integration)', () => {
     const springSchedule = await prisma.recurringSchedule.create({
       data: { organizationId, classGroupId: groupBId, dayOfWeek: 7, startTime: '02:30', endTime: '03:30' }
     });
+    await Promise.all([createScheduleVersion(fallSchedule, '2030-01-01'), createScheduleVersion(springSchedule, '2030-01-01')]);
     const fall = await request(app.getHttpServer()).get('/api/v1/class-sessions/calendar')
       .query({ fromDate: ambiguousDate, toDate: ambiguousDate }).expect(200);
     expect(fall.body.data.entries.find((entry: { scheduleId?: string }) => entry.scheduleId === fallSchedule.id)).toMatchObject({
