@@ -258,6 +258,8 @@ model ClassSession {
   origin                   SessionOrigin      @default(LEGACY_UNCLASSIFIED)
   manuallyModifiedAt       DateTime?           @map("manually_modified_at") @db.Timestamptz(6)
   sessionDate              DateTime           @map("session_date") @db.Date
+  // The migration manages this partial unique index; Prisma 6.19 does not model its predicate.
+  sourceOccurrenceDate     DateTime?          @map("source_occurrence_date") @db.Date
   startTime                String             @map("start_time") @db.VarChar(5)
   endTime                  String             @map("end_time") @db.VarChar(5)
   timeZone                 String             @map("time_zone") @db.VarChar(64)
