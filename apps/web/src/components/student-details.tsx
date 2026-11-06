@@ -30,7 +30,7 @@ export function StudentDetails() {
   }, [params.id]);
 
   return <ManagementShell active="students" title="Student details">
-    <div className="management-back"><Link href="/#students">← All students</Link></div>
+    <div className="management-back"><Link href="/students">← All students</Link></div>
     {loading && <div className="management-state"><LoaderCircle className="spin" size={18} /> Loading student…</div>}
     {error && <div className="error-banner" role="alert">{error}<button onClick={() => void load()}>Try again</button></div>}
     {!loading && student && <>

@@ -1,27 +1,37 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Activity, ArrowRight, Bell, CalendarDays, ChevronDown,
-  CircleHelp, Clock3, GraduationCap, LayoutDashboard, LoaderCircle, Menu,
-  MoreHorizontal, Plus, Search, Settings2, Sparkles, Users, X
+  Activity, ArrowRight, Bell, CalendarDays, ChevronDown, CircleHelp, Clock3,
+  GraduationCap, LayoutDashboard, LoaderCircle, Menu, MoreHorizontal, Plus,
+  Settings2, Sparkles, Users, X
 } from 'lucide-react';
-import { getInitials } from '@/lib/student-display';
-import { StudentModal } from '@/components/student-modal';
 import Link from 'next/link';
+import { StudentModal } from '@/components/student-modal';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
 
-type Student = {
-  id: string; firstName: string; lastName: string; email: string | null; phone: string | null; status: 'ACTIVE' | 'INACTIVE';
-  createdAt: string; enrollments: { classGroup: { name: string } }[];
+type ActivityEntry = {
+  id: string;
+  entryType: 'PERSISTED' | 'PROJECTED';
+  sessionId: string | null;
+  occurrenceId: string | null;
+  classGroupId: string;
+  classGroupName: string;
+  sessionDate: string;
+  startTime: string;
+  endTime: string;
+  timeZone: string;
+  instructorId: string;
+  instructorName: string;
+  expectedStudentCount: number;
+  status: string;
 };
-type Group = { id: string; name: string; capacity: number; instructorName: string; enrolledCount: number };
 type Dashboard = {
-  organization: { name: string };
+  organization: { name: string; timezone: string };
   counts: { students: number; classGroups: number; instructors: number };
-  recentStudents: Student[];
-  classGroups: Group[];
+  weeklySchedule: { startDate: string; endDate: string; timeZone: string; count: number };
+  todayActivity: { localDate: string; timeZone: string; entries: ActivityEntry[] };
 };
 
 async function fetchDashboardData(): Promise<Dashboard> {
@@ -31,234 +41,134 @@ async function fetchDashboardData(): Promise<Dashboard> {
   return body.data as Dashboard;
 }
 
-async function fetchStudents(search: string, status: string): Promise<Student[]> {
-  const params = new URLSearchParams();
-  if (search.trim()) params.set('search', search.trim());
-  if (status) params.set('status', status);
-  const response = await fetch(`${API_URL}/students${params.size ? `?${params}` : ''}`, { cache: 'no-store' });
-  const body = await response.json();
-  if (!response.ok) throw new Error(body?.error?.message ?? 'Could not load students.');
-  return body.data as Student[];
-}
-
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(value));
-}
-
 function displayError(error: unknown) {
-  if (error instanceof Error) return error.message;
-  return 'Something went wrong. Please try again.';
+  return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
+}
+function dateLabel(value: string, timeZone: string, options: Intl.DateTimeFormatOptions) {
+  return new Intl.DateTimeFormat('en-US', { ...options, timeZone }).format(new Date(`${value}T12:00:00Z`));
+}
+function localTime(value: string) {
+  const [hour, minute] = value.split(':').map(Number);
+  return new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' })
+    .format(new Date(Date.UTC(2020, 0, 1, hour, minute)));
 }
 
 export default function DashboardPage() {
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
-  const [students, setStudents] = useState<Student[]>([]);
   const [loading, setLoading] = useState(true);
-  const [studentsLoading, setStudentsLoading] = useState(true);
   const [error, setError] = useState('');
+  const [activityError, setActivityError] = useState('');
   const [formOpen, setFormOpen] = useState(false);
-  const [editingStudent, setEditingStudent] = useState<Student | null>(null);
-  const [studentError, setStudentError] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [search, setSearch] = useState('');
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
     setError('');
+    setActivityError('');
     try {
-      setDashboard(await fetchDashboardData());
+      const data = await fetchDashboardData();
+      setDashboard(data);
+      if (!data.todayActivity || !Array.isArray(data.todayActivity.entries)) {
+        setActivityError('Today’s activity is temporarily unavailable.');
+      }
     } catch (err) {
       setError(displayError(err));
+      setActivityError(displayError(err));
     } finally {
       setLoading(false);
     }
   }, []);
 
-  const loadStudents = useCallback(async () => {
-    setStudentsLoading(true);
-    setStudentError('');
-    try {
-      setStudents(await fetchStudents(search, statusFilter));
-    } catch (err) {
-      setStudentError(displayError(err));
-    } finally {
-      setStudentsLoading(false);
-    }
-  }, [search, statusFilter]);
-
-  const refreshData = useCallback(async () => {
-    await Promise.all([loadDashboard(), loadStudents()]);
-  }, [loadDashboard, loadStudents]);
-
   useEffect(() => {
     let active = true;
     fetchDashboardData().then((data) => {
-      if (active) setDashboard(data);
+      if (!active) return;
+      setDashboard(data);
+      if (!data.todayActivity || !Array.isArray(data.todayActivity.entries)) {
+        setActivityError('Today’s activity is temporarily unavailable.');
+      }
     }).catch((err: unknown) => {
-      if (active) setError(displayError(err));
-    }).finally(() => {
-      if (active) setLoading(false);
-    });
+      if (active) {
+        const message = displayError(err);
+        setError(message);
+        setActivityError(message);
+      }
+    }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
-  useEffect(() => {
-    let active = true;
-    fetchStudents(search, statusFilter).then((result) => {
-      if (active) { setStudents(result); setStudentError(''); }
-    }).catch((err: unknown) => {
-      if (active) setStudentError(displayError(err));
-    }).finally(() => {
-      if (active) setStudentsLoading(false);
-    });
-    return () => { active = false; };
-  }, [search, statusFilter]);
+
+  const entries = dashboard?.todayActivity?.entries ?? [];
+  const attentionEntries = entries.filter((entry) => entry.status !== 'CANCELLED').slice(0, 3);
 
   return (
     <div className="app-shell">
       {mobileNavOpen && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)} />}
       <aside className={`sidebar ${mobileNavOpen ? 'sidebar-open' : ''}`}>
-        <div className="brand-row">
-          <div className="brand-mark"><Activity size={20} strokeWidth={2.5} /></div>
-          <span className="brand-name">activity<span>os</span></span>
-          <button className="icon-button sidebar-close" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)}><X size={18} /></button>
-        </div>
-
-        <button className="org-switcher">
-          <span className="org-avatar">D</span>
-          <span className="org-copy"><strong>{dashboard?.organization.name ?? 'Loading organization…'}</strong><small>Provider workspace</small></span>
-          <ChevronDown size={15} />
-        </button>
-
+        <div className="brand-row"><div className="brand-mark"><Activity size={20} strokeWidth={2.5} /></div><span className="brand-name">activity<span>os</span></span><button className="icon-button sidebar-close" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)}><X size={18} /></button></div>
+        <button className="org-switcher"><span className="org-avatar">{dashboard?.organization.name.slice(0, 1) ?? 'A'}</span><span className="org-copy"><strong>{dashboard?.organization.name ?? 'Provider workspace'}</strong><small>Provider workspace</small></span><ChevronDown size={15} /></button>
         <div className="nav-label">WORKSPACE</div>
         <nav className="main-nav" aria-label="Main navigation">
           <Link className="nav-link active" href="/"><LayoutDashboard size={18} /><span>Overview</span></Link>
-          <a className="nav-link" href="#students"><Users size={18} /><span>Students</span><span className="nav-count">{dashboard?.counts.students ?? '—'}</span></a>
+          <Link className="nav-link" href="/students"><Users size={18} /><span>Students</span><span className="nav-count">{loading ? '—' : dashboard?.counts.students ?? '—'}</span></Link>
           <Link className="nav-link" href="/class-groups"><CalendarDays size={18} /><span>Class groups</span></Link>
           <Link className="nav-link" href="/instructors"><GraduationCap size={18} /><span>Instructors</span></Link>
         </nav>
-
         <div className="nav-label nav-label-lower">MANAGE</div>
-        <nav className="main-nav" aria-label="Management navigation">
-          <Link className="nav-link" href="/class-sessions"><Clock3 size={18} /><span>Class Sessions</span></Link>
-          <a className="nav-link muted-link" href="#settings"><Settings2 size={18} /><span>Settings</span></a>
-        </nav>
-
-        <div className="sidebar-bottom">
-          <div className="help-card">
-            <div className="help-icon"><CircleHelp size={17} /></div>
-            <strong>Need a hand?</strong>
-            <p>We’re here to help you get set up.</p>
-            <a href="mailto:support@activityos.ai">Visit help center <ArrowRight size={13} /></a>
-          </div>
-          <button className="profile-row">
-            <span className="profile-avatar">DA</span>
-            <span className="profile-copy"><strong>Dance Admin</strong><small>Administrator</small></span>
-            <MoreHorizontal size={18} />
-          </button>
-        </div>
+        <nav className="main-nav" aria-label="Management navigation"><Link className="nav-link" href="/class-sessions"><Clock3 size={18} /><span>Class Sessions</span></Link><a className="nav-link muted-link" href="#settings"><Settings2 size={18} /><span>Settings</span></a></nav>
+        <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><CircleHelp size={17} /></div><strong>Need a hand?</strong><p>We’re here to help you get set up.</p><a href="mailto:support@activityos.ai">Visit help center <ArrowRight size={13} /></a></div><button className="profile-row"><span className="profile-avatar">DA</span><span className="profile-copy"><strong>Dance Admin</strong><small>Administrator</small></span><MoreHorizontal size={18} /></button></div>
       </aside>
 
       <main className="main-area" id="overview">
-        <header className="topbar">
-          <button className="icon-button menu-button" aria-label="Open navigation" onClick={() => setMobileNavOpen(true)}><Menu size={21} /></button>
-          <div className="breadcrumbs"><span>Workspace</span><span className="crumb-slash">/</span><strong>Overview</strong></div>
-          <div className="topbar-actions">
-            <div className="local-badge"><span />Local development</div>
-            <button className="icon-button notification-button" aria-label="Notifications"><Bell size={19} /><i /></button>
-            <span className="top-avatar">DA</span>
-          </div>
-        </header>
-
-        <div className="content-wrap">
-          <section className="welcome-row">
-            <div>
-              <div className="eyebrow"><Sparkles size={14} /> YOUR PROVIDER OVERVIEW</div>
-              <h1>Good morning, Dance Admin <span className="wave">✳</span></h1>
-              <p>Here’s what’s happening at your school today.</p>
-            </div>
-            <button className="primary-button" onClick={() => setFormOpen(true)}><Plus size={17} /> Add student</button>
-          </section>
-
+        <header className="topbar"><button className="icon-button menu-button" aria-label="Open navigation" onClick={() => setMobileNavOpen(true)}><Menu size={21} /></button><div className="breadcrumbs"><span>Workspace</span><span className="crumb-slash">/</span><strong>Overview</strong></div><div className="topbar-actions"><div className="local-badge"><span />Local development</div><button className="icon-button notification-button" aria-label="Notifications"><Bell size={19} /><i /></button><span className="top-avatar">DA</span></div></header>
+        <div className="content-wrap dashboard-content">
+          <section className="welcome-row dashboard-welcome"><div><div className="eyebrow"><Sparkles size={14} /> PROVIDER OVERVIEW</div><h1>{dashboard?.organization.name ?? 'Your organization'} <span className="wave">✳</span></h1><p>Your activity operations at a glance.</p></div><button className="primary-button" onClick={() => setFormOpen(true)}><Plus size={17} /> Add student</button></section>
           {error && <div className="error-banner" role="alert"><span>{error}</span><button onClick={() => void loadDashboard()}>Try again</button></div>}
 
-          <section className="stats-grid" aria-label="School totals">
-            <StatCard icon={<Users size={18} />} label="Total students" value={dashboard?.counts.students} loading={loading} note="Active students" accent="violet" />
-            <StatCard icon={<CalendarDays size={18} />} label="Class groups" value={dashboard?.counts.classGroups} loading={loading} note="Active groups" accent="blue" />
-            <StatCard id="instructors" icon={<GraduationCap size={19} />} label="Instructors" value={dashboard?.counts.instructors} loading={loading} note="On your teaching team" accent="peach" />
-            <div className="stat-card stat-highlight">
-              <div className="stat-top"><span className="stat-icon mint"><Activity size={18} /></span><span className="stat-period">THIS SCHOOL</span></div>
-              <div className="stat-value small-value">{dashboard?.organization.name ?? '—'}</div>
-              <div className="stat-note">Your activity management hub</div>
-            </div>
+          <section className="stats-grid dashboard-kpis" aria-label="Business dashboard metrics">
+            <KpiCard href="/students" icon={<Users size={18} />} label="Total students" value={dashboard?.counts.students} loading={loading} note="Active students" accent="violet" />
+            <KpiCard href="/instructors" icon={<GraduationCap size={19} />} label="Instructors" value={dashboard?.counts.instructors} loading={loading} note="Active teaching team" accent="peach" />
+            <KpiCard href="/class-groups" icon={<CalendarDays size={18} />} label="Class groups" value={dashboard?.counts.classGroups} loading={loading} note="Active groups" accent="blue" />
+            <KpiCard href="/class-sessions" icon={<Clock3 size={18} />} label="Classes this week" value={dashboard?.weeklySchedule.count} loading={loading} note={dashboard?.weeklySchedule ? `${dashboard.weeklySchedule.startDate} – ${dashboard.weeklySchedule.endDate} · ${dashboard.weeklySchedule.timeZone}` : 'Current organization-local week'} accent="mint" />
+          </section>
+          <div className="dashboard-zone-note">Weekly reporting uses the organization timezone: <strong>{dashboard?.weeklySchedule.timeZone ?? dashboard?.organization.timezone ?? '—'}</strong></div>
+
+          <section className="dashboard-main-grid">
+            <section className="panel dashboard-panel attention-panel" aria-labelledby="attention-title">
+              <div className="panel-header"><div><h2 id="attention-title">Needs Your Attention</h2><p>Today’s schedule and operational next steps</p></div><span className="dashboard-section-icon"><Bell size={16} /></span></div>
+              {loading && <DashboardState label="Checking today’s schedule…" />}
+              {!loading && activityError && <DashboardState label={activityError} error />}
+              {!loading && !activityError && attentionEntries.length === 0 && <DashboardState label="No classes are scheduled for today." />}
+              {!loading && !activityError && attentionEntries.length > 0 && <div className="attention-list">{attentionEntries.map((entry) => <Link className="attention-item" href="/class-sessions" key={entry.id}><span className="attention-time">{localTime(entry.startTime)}</span><span className="attention-copy"><strong>{entry.classGroupName}</strong><small>{entry.instructorName} · {entry.expectedStudentCount} expected</small></span><ArrowRight size={14} /></Link>)}</div>}
+              <div className="future-capabilities"><strong>Coming later</strong><span>Payments, attendance and make-up tracking aren’t available yet.</span></div>
+            </section>
+
+            <section className="panel dashboard-panel activity-panel" aria-labelledby="today-title">
+              <div className="panel-header"><div><h2 id="today-title">Today’s Activity</h2><p>{dashboard?.todayActivity ? `${dateLabel(dashboard.todayActivity.localDate, dashboard.todayActivity.timeZone, { weekday: 'long', month: 'long', day: 'numeric' })} · ${dashboard.todayActivity.timeZone}` : 'Organization-local schedule'}</p></div><Link className="dashboard-text-link" href="/class-sessions">Open calendar <ArrowRight size={13} /></Link></div>
+              {loading && <DashboardState label="Loading today’s classes…" />}
+              {!loading && activityError && <DashboardState label={activityError} error />}
+              {!loading && !activityError && entries.length === 0 && <DashboardState label="There are no classes scheduled today." />}
+              {!loading && !activityError && entries.length > 0 && <div className="today-activity-list">{entries.map((entry) => <article className="today-activity-row" key={entry.id}>
+                <div className="today-activity-time"><strong>{localTime(entry.startTime)}</strong><span>{localTime(entry.endTime)}</span></div>
+                <div className="today-activity-details"><Link href="/class-sessions"><strong>{entry.classGroupName}</strong></Link><span>{entry.instructorName} · {entry.expectedStudentCount} expected students</span>{entry.timeZone !== dashboard?.todayActivity.timeZone && <small>Local time: {entry.timeZone}</small>}</div>
+                <div className="today-activity-meta"><span className={`status-pill ${entry.status === 'CANCELLED' ? 'status-inactive' : 'status-active'}`}>{entry.status.toLowerCase().replaceAll('_', ' ')}</span><small>{entry.entryType === 'PERSISTED' ? 'Saved session' : 'Recurring projection'}</small></div>
+              </article>)}</div>}
+            </section>
           </section>
 
-          <section className="overview-grid">
-            <div className="panel students-panel" id="students">
-              <div className="panel-header">
-                <div><h2>Students</h2><p>Manage your school directory</p></div>
-                <button className="text-link" onClick={() => setFormOpen(true)}>Add student <Plus size={14} /></button>
-              </div>
-              <div className="table-toolbar"><div className="search-box"><Search size={15} /><input aria-label="Search students by name or email" placeholder="Search name or email" value={search} onChange={(event) => { setStudentsLoading(true); setSearch(event.target.value); }} /></div><label className="status-filter"><span className="sr-only">Filter by status</span><select aria-label="Filter by status" value={statusFilter} onChange={(event) => { setStudentsLoading(true); setStatusFilter(event.target.value); }}><option value="">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label><button className="clear-filters" onClick={() => { setStudentsLoading(true); setSearch(''); setStatusFilter(''); }}>Clear filters</button></div>
-              <div className="student-table-wrap">
-                <table className="student-table">
-                  <thead><tr><th>STUDENT</th><th>CLASS GROUP</th><th>DATE ADDED</th><th><span className="sr-only">Actions</span></th></tr></thead>
-                  <tbody>
-                    {studentsLoading && <tr><td colSpan={4} className="table-message"><LoaderCircle className="spin" size={18} /> Loading students…</td></tr>}
-                    {!studentsLoading && !studentError && students.map((student, index) => (
-                      <tr key={student.id}>
-                        <td><Link className="student-cell student-detail-link" href={`/students/${student.id}`}><span className={`student-avatar avatar-${index % 5}`}>{getInitials(student.firstName, student.lastName)}</span><span><strong>{student.firstName} {student.lastName}</strong><small>{student.email ?? 'No email added'}</small></span></Link></td>
-                        <td><span className="class-tag">{student.enrollments[0]?.classGroup.name ?? 'Not enrolled'}</span></td>
-                        <td className="date-cell">{formatDate(student.createdAt)}</td>
-                        <td className="row-actions"><button className="row-more" aria-label={`More options for ${student.firstName} ${student.lastName}`} aria-expanded={openMenuId === student.id} onClick={() => setOpenMenuId(openMenuId === student.id ? null : student.id)}><MoreHorizontal size={17} /></button>{openMenuId === student.id && <div className="row-menu"><button onClick={() => { setEditingStudent(student); setOpenMenuId(null); }}>Edit student</button></div>}</td>
-                      </tr>
-                    ))}
-                    {!studentsLoading && !studentError && students.length === 0 && <tr><td colSpan={4} className="table-empty">{search || statusFilter ? 'No students match these filters.' : 'No students yet. Add your first student to get started.'}</td></tr>}
-                    {!studentsLoading && studentError && <tr><td colSpan={4} className="table-empty">{studentError} <button className="text-link" onClick={() => void loadStudents()}>Try again</button></td></tr>}
-                  </tbody>
-                </table>
-              </div>
-              <div className="panel-footer"><span>Showing {studentsLoading ? '—' : students.length} student{students.length === 1 ? '' : 's'}</span><span>{students.length} result{students.length === 1 ? '' : 's'}</span></div>
-            </div>
-
-            <div className="panel classes-panel" id="classes">
-              <div className="panel-header">
-                <div><h2>Class groups</h2><p>Enrollment at a glance</p></div>
-                <button className="more-button" aria-label="Class group options"><MoreHorizontal size={19} /></button>
-              </div>
-              <div className="classes-list">
-                {loading && <div className="class-state"><LoaderCircle className="spin" size={18} /> Loading class groups…</div>}
-                {!loading && !error && dashboard?.classGroups.map((group, index) => {
-                  const percentage = group.capacity > 0 ? Math.min(100, Math.round((group.enrolledCount / group.capacity) * 100)) : 0;
-                  return <div className="class-item" key={group.id}>
-                    <div className="class-color" data-color={index % 3}><CalendarDays size={17} /></div>
-                    <div className="class-info"><div className="class-title-row"><strong>{group.name}</strong><span>{group.enrolledCount}/{group.capacity}</span></div><div className="class-meta">{group.instructorName}<span>·</span>{group.capacity - group.enrolledCount} spots left</div><div className="progress-track"><div className="progress-fill" style={{ width: `${percentage}%` }} /></div></div>
-                  </div>;
-                })}
-                {!loading && !error && dashboard?.classGroups.length === 0 && <div className="class-state">No class groups have been added yet.</div>}
-                {!loading && error && <div className="class-state">Class group data is unavailable.</div>}
-              </div>
-              <a className="classes-link" href="#classes">View all class groups <ArrowRight size={14} /></a>
-            </div>
-          </section>
-
-          <section className="bottom-banner">
-            <div className="banner-art"><div className="banner-orbit orbit-one" /><div className="banner-orbit orbit-two" /><span><Sparkles size={22} /></span></div>
-            <div className="banner-copy"><span className="banner-kicker">A LITTLE MORE PEACE OF MIND</span><h3>Less coordination. More participation.</h3><p>Keep your school’s people and programs organized in one place.</p></div>
-            <div className="banner-decoration"><span /><span /><span /><span /><span /></div>
-            <a className="banner-link" href="#students">Explore your workspace <ArrowRight size={15} /></a>
-          </section>
+          <section className="dashboard-quick-actions" aria-labelledby="quick-actions-title"><div className="dashboard-quick-heading"><div><div className="eyebrow">GET THINGS DONE</div><h2 id="quick-actions-title">Quick actions</h2></div></div><div className="quick-action-grid"><button className="quick-action" onClick={() => setFormOpen(true)}><span className="quick-action-icon violet"><Users size={17} /></span><span><strong>Add student</strong><small>Create a student profile</small></span><ArrowRight size={15} /></button><Link className="quick-action" href="/instructors?action=create"><span className="quick-action-icon peach"><GraduationCap size={17} /></span><span><strong>Add instructor</strong><small>Grow your teaching team</small></span><ArrowRight size={15} /></Link><Link className="quick-action" href="/class-sessions?action=create"><span className="quick-action-icon blue"><Plus size={17} /></span><span><strong>Schedule a class</strong><small>Create a one-time session</small></span><ArrowRight size={15} /></Link></div></section>
 
           <footer className="page-footer"><span>© 2026 activityos.ai</span><span><i className={`footer-status ${error ? 'footer-status-error' : ''}`} /> {error ? 'API unavailable' : dashboard ? 'Connected to API' : 'Connecting to API'}</span><span>Made for activity providers <span className="footer-heart">♥</span></span></footer>
         </div>
       </main>
-
-      {(formOpen || editingStudent) && <StudentModal student={editingStudent} onClose={() => { setFormOpen(false); setEditingStudent(null); }} onSaved={() => { setFormOpen(false); setEditingStudent(null); void refreshData(); }} />}
+      {formOpen && <StudentModal student={null} onClose={() => setFormOpen(false)} onSaved={() => { setFormOpen(false); void loadDashboard(); }} />}
     </div>
   );
 }
 
-function StatCard({ id, icon, label, value, loading, note, accent }: { id?: string; icon: React.ReactNode; label: string; value?: number; loading: boolean; note: string; accent: string }) {
-  return <div id={id} className="stat-card"><div className="stat-top"><span className={`stat-icon ${accent}`}>{icon}</span></div><div className="stat-label">{label}</div><div className="stat-value">{loading ? <span className="skeleton skeleton-number" /> : value ?? '—'}</div><div className="stat-note">{note}</div></div>;
+function KpiCard({ href, icon, label, value, loading, note, accent }: { href: string; icon: React.ReactNode; label: string; value?: number; loading: boolean; note: string; accent: string }) {
+  return <Link href={href} className="stat-card dashboard-kpi-card"><div className="stat-top"><span className={`stat-icon ${accent}`}>{icon}</span><ArrowRight size={15} className="kpi-arrow" /></div><div className="stat-label">{label}</div><div className="stat-value">{loading ? <span className="skeleton skeleton-number" /> : value ?? '—'}</div><div className="stat-note">{note}</div></Link>;
+}
+
+function DashboardState({ label, error = false }: { label: string; error?: boolean }) {
+  return <div className={`dashboard-state ${error ? 'dashboard-state-error' : ''}`} role={error ? 'alert' : 'status'}>{error ? label : <><LoaderCircle className="spin" size={16} />{label}</>}</div>;
 }

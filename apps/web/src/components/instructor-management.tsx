@@ -41,6 +41,21 @@ export function InstructorDirectory() {
     return () => { active = false; };
   }, [search, status]);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('action') !== 'create') return;
+    const task = window.setTimeout(() => setEditing(null), 0);
+    return () => window.clearTimeout(task);
+  }, []);
+
+  function clearCreateAction() {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('action') !== 'create') return;
+    params.delete('action');
+    const query = params.toString();
+    window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
+  }
+
   async function toggle(instructor: Instructor) {
     setBusyId(instructor.id); setError('');
     try {
@@ -67,7 +82,7 @@ export function InstructorDirectory() {
         {!loading && error && <div className="management-state">Instructor data is unavailable.</div>}
       </div>
     </section>
-    {editing !== undefined && <InstructorForm instructor={editing} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); void load(); }} />}
+    {editing !== undefined && <InstructorForm instructor={editing} onClose={() => { clearCreateAction(); setEditing(undefined); }} onSaved={() => { clearCreateAction(); setEditing(undefined); void load(); }} />}
   </ManagementShell>;
 }
 

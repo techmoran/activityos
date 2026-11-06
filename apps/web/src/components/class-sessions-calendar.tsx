@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { CalendarDays, ChevronLeft, ChevronRight, List, LoaderCircle, Plus, RefreshCw, X } from 'lucide-react';
 import { ManagementShell } from './management-shell';
@@ -233,6 +233,7 @@ export function ClassSessionsCalendar() {
   const [generationTo, setGenerationTo] = useState('');
   const [generationResolution, setGenerationResolution] = useState('');
   const [generationResult, setGenerationResult] = useState<GenerationResult | null>(null);
+  const createActionHandled = useRef(false);
 
   const dates = useMemo(() => weekStart ? weekDates(weekStart) : [], [weekStart]);
   const weekEnd = dates[6] ?? '';
@@ -259,6 +260,14 @@ export function ClassSessionsCalendar() {
       const today = localDateInZone(zone);
       setGenerationFrom(today);
       setGenerationTo(shiftDate(today, 55));
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('action') === 'create' && !createActionHandled.current) {
+        createActionHandled.current = true;
+        const firstGroup = groupResult.find((group) => group.status === 'ACTIVE');
+        setSelected(null);
+        setForm({ ...EMPTY_FORM, sessionDate: today, classGroupId: firstGroup?.id ?? '', instructorId: firstGroup?.instructorId ?? '' });
+        setError(''); setSuccess(''); setDialog('create');
+      }
     } catch (loadError) { setError(errorText(loadError)); }
     finally { setCatalogLoading(false); }
   }, []);
@@ -292,13 +301,13 @@ export function ClassSessionsCalendar() {
     return () => window.clearTimeout(task);
   }, [loadSessions]);
 
-  function openCreate() {
+  const openCreate = useCallback(() => {
     const today = localDateInZone(timeZone);
     const firstGroup = groups.find((group) => group.status === 'ACTIVE');
     setSelected(null);
     setForm({ ...EMPTY_FORM, sessionDate: today, classGroupId: firstGroup?.id ?? '', instructorId: firstGroup?.instructorId ?? '' });
     setError(''); setSuccess(''); setDialog('create');
-  }
+  }, [groups, timeZone]);
   async function openDetails(session: Session) {
     setSelected(session); setError(''); setSuccess(''); setDialog('details');
     try { setSelected({ ...await apiRequest<Omit<Session, 'entryType'>>(`/class-sessions/${session.id}`), entryType: 'PERSISTED' }); }

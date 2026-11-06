@@ -6,6 +6,14 @@ import request = require('supertest');
 import { AppModule } from '../src/app.module';
 import { HttpExceptionFilter } from '../src/common/http-exception.filter';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { ClassSessionsService } from '../src/class-sessions/class-sessions.service';
+import { getIsoWeekday, getTodayInTimezone } from '../src/class-sessions/session-time';
+
+function shiftDate(date: string, days: number) {
+  const value = new Date(`${date}T12:00:00.000Z`);
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
+}
 
 describe('Dashboard and student API (integration)', () => {
   let app: INestApplication;
@@ -48,12 +56,61 @@ describe('Dashboard and student API (integration)', () => {
     const summary = await request(app.getHttpServer()).get('/api/v1/dashboard/summary').expect(200);
     expect(summary.body.data.counts.students).toBe(before);
     expect(summary.body.data.counts.classGroups).toBe(await prisma.classGroup.count({ where: { organizationId, status: 'ACTIVE' } }));
+    expect(summary.body.data.counts.instructors).toBe(await prisma.instructor.count({ where: { organizationId, status: 'ACTIVE' } }));
+    expect(summary.body.data.weeklySchedule).toEqual(expect.objectContaining({
+      startDate: expect.any(String), endDate: expect.any(String), timeZone: 'America/Los_Angeles', count: expect.any(Number)
+    }));
+    expect(summary.body.data.todayActivity).toEqual(expect.objectContaining({
+      localDate: expect.any(String), timeZone: 'America/Los_Angeles', entries: expect.any(Array)
+    }));
 
     const response = await request(app.getHttpServer()).post('/api/v1/students').send({ firstName: 'Integration', lastName: 'Student', email: 'integration@example.test' }).expect(201);
     createdStudentId = response.body.data.id;
     expect(response.body.data.firstName).toBe('Integration');
     expect(await prisma.student.count({ where: { organizationId, status: 'ACTIVE' } })).toBe(before + 1);
     await request(app.getHttpServer()).get(`/api/v1/students/${createdStudentId}`).expect(200);
+  });
+
+  it('returns organization-local activity and expected enrollments without changing scheduling or enrollment data', async () => {
+    const organization = await prisma.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { timezone: true } });
+    const snapshot = async () => ({
+      organization: await prisma.organization.findMany({ where: { id: organizationId }, orderBy: { id: 'asc' } }),
+      groups: await prisma.classGroup.findMany({ where: { organizationId }, orderBy: { id: 'asc' } }),
+      instructors: await prisma.instructor.findMany({ where: { organizationId }, orderBy: { id: 'asc' } }),
+      schedules: await prisma.recurringSchedule.findMany({ where: { organizationId }, orderBy: { id: 'asc' } }),
+      versions: await prisma.recurringScheduleVersion.findMany({ where: { organizationId }, orderBy: { id: 'asc' } }),
+      pauses: await prisma.recurringSchedulePause.findMany({ where: { organizationId }, orderBy: { id: 'asc' } }),
+      assignments: await prisma.classGroupInstructorAssignment.findMany({ where: { organizationId }, orderBy: { id: 'asc' } }),
+      sessions: await prisma.classSession.findMany({ where: { organizationId }, orderBy: { id: 'asc' } }),
+      history: await prisma.classSessionHistory.findMany({ where: { organizationId }, orderBy: { id: 'asc' } }),
+      enrollments: await prisma.enrollment.findMany({ where: { organizationId }, orderBy: { id: 'asc' } })
+    });
+    const before = await snapshot();
+
+    const response = await request(app.getHttpServer()).get('/api/v1/dashboard/summary').expect(200);
+    const after = await snapshot();
+    const data = response.body.data;
+    const today = getTodayInTimezone(organization.timezone);
+    const expectedWeekStart = shiftDate(today, 1 - getIsoWeekday(today));
+    const expectedWeekEnd = shiftDate(expectedWeekStart, 6);
+    const calendar = await app.get(ClassSessionsService).listCalendar({ fromDate: expectedWeekStart, toDate: expectedWeekEnd });
+    const activeGroupIds = new Set(before.groups.filter((group) => group.status === 'ACTIVE').map((group) => group.id));
+    const expectedWeekCount = calendar.data.entries.filter((entry) =>
+      activeGroupIds.has(entry.classGroupId) && entry.status !== 'CANCELLED' &&
+      !(entry.entryType === 'PERSISTED' && entry.recurringSchedule?.archivedAt)
+    ).length;
+
+    expect(after).toEqual(before);
+    expect(data.weeklySchedule).toEqual({ startDate: expectedWeekStart, endDate: expectedWeekEnd, timeZone: organization.timezone, count: expectedWeekCount });
+    expect(data.todayActivity.localDate).toBe(today);
+    for (const entry of data.todayActivity.entries) {
+      expect(entry.sessionDate).toBe(today);
+      expect(entry.expectedStudentCount).toBe(await prisma.enrollment.count({
+        where: { organizationId, classGroupId: entry.classGroupId, status: 'ACTIVE' }
+      }));
+      expect(entry.instructorId).toBeTruthy();
+      expect(entry.instructorName).toBeTruthy();
+    }
   });
 
   it('rejects invalid student input', async () => {
