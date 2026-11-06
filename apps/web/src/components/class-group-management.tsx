@@ -34,6 +34,10 @@ function addLocalDays(date: string, days: number) {
   value.setUTCDate(value.getUTCDate() + days);
   return value.toISOString().slice(0, 10);
 }
+function displaySessionDate(date: string, timezone: string) {
+  return new Intl.DateTimeFormat('en-US', { timeZone: timezone, weekday: 'short', month: 'short', day: 'numeric' })
+    .format(new Date(`${date}T12:00:00.000Z`));
+}
 function nextEffectiveDate(versions: RecurringScheduleVersion[], timezone: string) {
   const today = localToday(timezone);
   const latest = versions.at(-1);
@@ -130,6 +134,23 @@ export function ClassGroupDetails() {
   const [pauseSchedule, setPauseSchedule] = useState<Schedule | null>(null);
   const [busySchedule, setBusySchedule] = useState('');
   const [scheduleNotice, setScheduleNotice] = useState('');
+  const [groupSessions, setGroupSessions] = useState<GroupSession[]>([]);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [sessionsError, setSessionsError] = useState('');
+  const fetchGroupSessions = useCallback(async (currentGroup: ClassGroup) => {
+    const today = localToday(currentGroup.organization.timezone);
+    const params = new URLSearchParams({
+      classGroupId: currentGroup.id,
+      fromDate: addLocalDays(today, -90),
+      toDate: addLocalDays(today, 90),
+      pageSize: '100'
+    });
+    setSessionsLoading(true);
+    setSessionsError('');
+    try { setGroupSessions(await apiRequest<GroupSession[]>(`/class-sessions?${params}`)); }
+    catch (cause) { setSessionsError(errorText(cause)); }
+    finally { setSessionsLoading(false); }
+  }, []);
   const load = useCallback(async () => {
     setLoading(true); setError('');
     try {
@@ -138,6 +159,7 @@ export function ClassGroupDetails() {
       setOrganizationName(organization.name);
       const assignments = await apiRequest<{ timezone: string; compatibilityInstructor: Instructor; assignments: ClassGroupInstructorAssignment[] }>(`/class-groups/${params.id}/instructor-assignments`);
       setGroup({ ...nextGroup, instructor: assignments.compatibilityInstructor, instructorId: assignments.compatibilityInstructor.id });
+      void fetchGroupSessions(nextGroup);
       setInstructorAssignments(assignments.assignments);
       try {
         const results = await Promise.all(nextGroup.recurringSchedules.map(async (schedule) => {
@@ -161,7 +183,7 @@ export function ClassGroupDetails() {
     }
     catch (err) { setError(errorText(err)); }
     finally { setLoading(false); }
-  }, [params.id]);
+  }, [params.id, fetchGroupSessions]);
   useEffect(() => {
     let active = true;
     apiRequest<ClassGroup>(`/class-groups/${params.id}`).then(async (data) => {
@@ -174,6 +196,7 @@ export function ClassGroupDetails() {
         setGroup({ ...data, instructor: assignmentData.compatibilityInstructor, instructorId: assignmentData.compatibilityInstructor.id });
         setInstructorAssignments(assignmentData.assignments);
         setOrganizationName(organization.name);
+        void fetchGroupSessions(data);
       }
       setError('');
       try {
@@ -202,7 +225,7 @@ export function ClassGroupDetails() {
     }).catch((err: unknown) => { if (active) setError(errorText(err)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [params.id]);
+  }, [params.id, fetchGroupSessions]);
   useEffect(() => { apiRequest<Instructor[]>('/instructors?status=ALL').then(setInstructors).catch((err) => setError(errorText(err))); }, []);
 
   const weeklySessionCount = group?.recurringSchedules.reduce((total, schedule) => {
@@ -270,8 +293,22 @@ export function ClassGroupDetails() {
         </div>
       </details>
       <details className="panel workspace-section workspace-sessions">
-        <summary><span className="workspace-section-title">Sessions and history</span><span className="workspace-section-meta">Dated occurrences and saved session actions</span></summary>
-        <div className="workspace-section-content workspace-session-link"><p>View this group’s dated sessions, cancellations, reschedules, and saved session details in the Provider Calendar.</p><Link className="secondary-button" href="/class-sessions">Open Provider Calendar</Link></div>
+        <summary><span className="workspace-section-title">Sessions and history</span><span className="workspace-section-meta">{groupSessions.length} saved session{groupSessions.length === 1 ? '' : 's'} · {group.organization.timezone}</span></summary>
+        <div className="workspace-section-content">
+          <p className="workspace-session-intro">Recent and upcoming saved sessions for this class group. Open a session in the Provider Calendar to view its full change history and available actions.</p>
+          {sessionsLoading && <div className="management-state"><LoaderCircle className="spin" size={17} /> Loading sessions…</div>}
+          {sessionsError && <div className="error-banner" role="alert"><span>Could not load this group’s sessions: {sessionsError}</span><button onClick={() => { if (group) void fetchGroupSessions(group); }}>Try again</button></div>}
+          {!sessionsLoading && !sessionsError && groupSessions.length === 0 && <div className="management-state">No saved sessions in the recent or upcoming 90-day window.</div>}
+          {!sessionsLoading && !sessionsError && groupSessions.length > 0 && <div className="workspace-session-list">
+            {groupSessions.slice(0, 8).map((session) => <article className="workspace-session-row" key={session.id}>
+              <div className="workspace-session-date"><strong>{displaySessionDate(session.sessionDate, session.timeZone)}</strong><small>{session.sessionDate}</small></div>
+              <div className="workspace-session-details"><strong>{formatLocalTime(session.startTime)}–{formatLocalTime(session.endTime)}</strong><small>{session.instructor.firstName} {session.instructor.lastName} · {session.timeZone}</small>{session.cancellationReason && <small>Cancellation: {session.cancellationReason}</small>}</div>
+              <span className={`status-pill ${session.status === 'SCHEDULED' ? 'status-active' : 'status-inactive'}`}>{session.status.replaceAll('_', ' ')}</span>
+            </article>)}
+            {groupSessions.length > 8 && <p className="workspace-session-more">Showing 8 of {groupSessions.length} saved sessions.</p>}
+          </div>}
+          <div className="workspace-session-link"><span>Session change history and management actions are available in the calendar.</span><Link className="secondary-button" href="/class-sessions">Open Provider Calendar</Link></div>
+        </div>
       </details>
     </>}
     {editing && group && <ClassGroupForm instructors={instructors} group={group} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); void load(); }} />}
@@ -279,6 +316,17 @@ export function ClassGroupDetails() {
     {pauseSchedule && group && <SchedulePauseForm groupId={group.id} schedule={pauseSchedule} timezone={group.organization.timezone} pauses={schedulePauses[pauseSchedule.id] ?? []} onClose={() => setPauseSchedule(null)} onSaved={(notice) => { setPauseSchedule(null); setScheduleNotice(notice); void load(); }} />}
   </ManagementShell>;
 }
+
+type GroupSession = {
+  id: string;
+  sessionDate: string;
+  startTime: string;
+  endTime: string;
+  timeZone: string;
+  status: string;
+  cancellationReason: string | null;
+  instructor: { firstName: string; lastName: string };
+};
 
 function InstructorAssignmentPanel({ groupId, timezone, assignments, currentInstructorId, upcomingCount, historicalCount, onSaved }: { groupId: string; timezone: string; assignments: ClassGroupInstructorAssignment[]; currentInstructorId: string; upcomingCount: number; historicalCount: number; onSaved: (notice: string) => void }) {
   const [instructors, setInstructors] = useState<Instructor[]>([]);
