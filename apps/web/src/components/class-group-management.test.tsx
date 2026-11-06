@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ClassGroupDetails } from './class-group-management';
+import { ClassGroupDetails, ClassGroupDirectory } from './class-group-management';
 
 vi.mock('next/navigation', () => ({ useParams: () => ({ id: 'group-1' }) }));
 vi.mock('./management-shell', () => ({ ManagementShell: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
@@ -12,6 +12,7 @@ vi.mock('./enrollment-management', () => ({ EnrollmentManagement: () => <div>Enr
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  window.history.replaceState({}, '', '/class-groups');
 });
 
 const schedule = { id: 'schedule-1', dayOfWeek: 2, startTime: '17:00', endTime: '18:00' };
@@ -69,7 +70,7 @@ function mockApi(options: { versions?: ReturnType<typeof version>[]; pauses?: Re
       if (options.scheduleError) return response(null, false, { message: 'Initial schedule version could not be saved.' });
       return response(schedule);
     }
-    if (url.endsWith('/instructors?status=ALL')) return response([{ id: 'instructor-2', firstName: 'Meera', lastName: 'Shah', email: null, phone: null, status: 'ACTIVE', classGroups: [] }]);
+    if (url.includes('/instructors/lookup')) return response([{ id: 'instructor-2', firstName: 'Meera', lastName: 'Shah', email: null, phone: null, status: 'ACTIVE', classGroups: [] }]);
     return response({});
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -85,6 +86,22 @@ function localDate(timezone: string, offsetDays: number) {
 }
 
 describe('Class Group schedule version UI', () => {
+  it('loads the selected server page and retains unrelated URL state', async () => {
+    window.history.replaceState({}, '', '/class-groups?action=create&page=2&pageSize=10&search=Beginners&status=ACTIVE&keep=yes');
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input); calls.push(url);
+      if (url.includes('/class-groups?')) return { ok: true, json: async () => ({ data: [group], pagination: { page: 2, pageSize: 10, totalRecords: 11, totalPages: 2 } }) };
+      return { ok: true, json: async () => ({ data: [], pagination: { page: 1, pageSize: 25, totalRecords: 0, totalPages: 0 } }) };
+    }));
+    render(<ClassGroupDirectory />);
+    expect(await screen.findByText(group.name)).toBeTruthy();
+    expect(screen.getByText('Showing 11–11 of 11')).toBeTruthy();
+    await waitFor(() => expect(calls.some((url) => url.includes('page=2') && url.includes('pageSize=10') && url.includes('search=Beginners'))).toBe(true));
+    expect(new URL(window.location.href).searchParams.get('action')).toBe('create');
+    expect(new URL(window.location.href).searchParams.get('keep')).toBe('yes');
+  });
+
   it('organizes the detail page into an overview and collapsible management sections', async () => {
     mockApi();
     const user = userEvent.setup();
@@ -304,7 +321,7 @@ describe('Class Group schedule version UI', () => {
     expect(screen.getByText('Asha Rao · Current')).toBeTruthy();
     await screen.findByRole('option', { name: 'Meera Shah' });
     const date = localDate(group.organization.timezone, 7);
-    fireEvent.change(screen.getByLabelText('New primary instructor'), { target: { value: 'instructor-2' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'New primary instructor' }), { target: { value: 'instructor-2' } });
     fireEvent.change(screen.getByLabelText('Assignment effective from'), { target: { value: date } });
     await user.click(screen.getByRole('button', { name: 'Schedule instructor change' }));
     await waitFor(() => expect(calls.some((call) => call.url.endsWith('/instructor-assignments') && call.init?.method === 'POST')).toBe(true));

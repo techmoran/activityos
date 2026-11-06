@@ -7,6 +7,7 @@ import { CreateInstructorDto } from './dto/create-instructor.dto';
 import { ListInstructorsQueryDto } from './dto/list-instructors-query.dto';
 import { UpdateInstructorDto } from './dto/update-instructor.dto';
 import { ClassGroupInstructorAssignmentsService } from '../class-groups/class-group-instructor-assignments.service';
+import { paginationSkip, withPagination } from '../common/pagination';
 
 @Injectable()
 export class InstructorsService {
@@ -16,9 +17,38 @@ export class InstructorsService {
     @Optional() private readonly instructorAssignments?: ClassGroupInstructorAssignmentsService
   ) {}
 
-  async list(query: ListInstructorsQueryDto = {}) {
+  async list(query: Partial<ListInstructorsQueryDto> = {}) {
     const organizationId = await this.demoOrganization.getId();
     await this.instructorAssignments?.synchronizeCurrentMirrors(organizationId);
+    const { where, orderBy } = this.instructorQuery(organizationId, query);
+    const [data, totalRecords] = await this.prisma.$transaction(async (tx) => Promise.all([
+      tx.instructor.findMany({
+        where, orderBy, skip: paginationSkip(query), take: query.pageSize ?? 25,
+        select: {
+          id: true, firstName: true, lastName: true, email: true, phone: true, status: true,
+          classGroups: { where: { organizationId }, orderBy: { name: 'asc' }, select: { id: true, name: true, status: true } },
+          _count: { select: { classGroups: { where: { status: 'ACTIVE' } } } }
+        }
+      }),
+      tx.instructor.count({ where })
+    ]), { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    return withPagination(data, totalRecords, query);
+  }
+
+  async lookup(query: Partial<ListInstructorsQueryDto> = {}) {
+    const organizationId = await this.demoOrganization.getId();
+    const { where, orderBy } = this.instructorQuery(organizationId, query);
+    const [data, totalRecords] = await this.prisma.$transaction(async (tx) => Promise.all([
+      tx.instructor.findMany({
+        where, orderBy, skip: paginationSkip(query), take: query.pageSize ?? 25,
+        select: { id: true, firstName: true, lastName: true, email: true, phone: true, status: true }
+      }),
+      tx.instructor.count({ where })
+    ]), { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    return withPagination(data, totalRecords, query);
+  }
+
+  private instructorQuery(organizationId: string, query: Partial<ListInstructorsQueryDto>) {
     const terms = query.search?.split(/\s+/).filter(Boolean) ?? [];
     const where: Prisma.InstructorWhereInput = {
       organizationId,
@@ -29,16 +59,12 @@ export class InstructorsService {
         { email: { contains: term, mode: 'insensitive' as const } }
       ] })) } : {})
     };
-    const data = await this.prisma.instructor.findMany({
-      where,
-      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
-      select: {
-        id: true, firstName: true, lastName: true, email: true, phone: true, status: true,
-        classGroups: { where: { organizationId }, orderBy: { name: 'asc' }, select: { id: true, name: true, status: true } },
-        _count: { select: { classGroups: { where: { status: 'ACTIVE' } } } }
-      }
-    });
-    return { data };
+    const orderBy: Prisma.InstructorOrderByWithRelationInput[] = query.sortBy === 'firstName'
+      ? [{ firstName: query.sortOrder ?? 'asc' }, { lastName: 'asc' }, { id: 'asc' }]
+      : query.sortBy === 'createdAt'
+        ? [{ createdAt: query.sortOrder ?? 'asc' }, { lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }]
+        : [{ lastName: query.sortOrder ?? 'asc' }, { firstName: 'asc' }, { id: 'asc' }];
+    return { where, orderBy };
   }
 
   async getById(id: string) {

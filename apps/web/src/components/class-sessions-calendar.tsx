@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link';
 import { CalendarDays, ChevronLeft, ChevronRight, List, LoaderCircle, Plus, RefreshCw, X } from 'lucide-react';
 import { ManagementShell } from './management-shell';
+import { LookupSelect } from './lookup-select';
+import { apiRequestPaginated } from '@/lib/management-api';
 import { ApiError, apiRequest, jsonBody, type ClassGroup, type Instructor } from '@/lib/management-api';
 
 type SessionStatus = 'SCHEDULED' | 'CANCELLED' | 'COMPLETED' | 'PROJECTED';
@@ -247,13 +249,7 @@ export function ClassSessionsCalendar() {
   const loadCatalog = useCallback(async () => {
     setCatalogLoading(true);
     try {
-      const [groupResult, instructorResult, organization] = await Promise.all([
-        apiRequest<ClassGroup[]>('/class-groups?status=ALL'),
-        apiRequest<Instructor[]>('/instructors?status=ALL'),
-        apiRequest<{ id: string; name: string; timezone: string }>('/organization')
-      ]);
-      setGroups(groupResult);
-      setInstructors(instructorResult);
+      const organization = await apiRequest<{ id: string; name: string; timezone: string }>('/organization');
       const zone = organization.timezone;
       setTimeZone(zone);
       setWeekStart((current) => current || mondayOf(localDateInZone(zone)));
@@ -263,7 +259,9 @@ export function ClassSessionsCalendar() {
       const params = new URLSearchParams(window.location.search);
       if (params.get('action') === 'create' && !createActionHandled.current) {
         createActionHandled.current = true;
-        const firstGroup = groupResult.find((group) => group.status === 'ACTIVE');
+        const firstResult = await apiRequestPaginated<ClassGroup>('/class-groups/lookup?page=1&pageSize=1&status=ACTIVE');
+        const firstGroup = firstResult.data[0];
+        if (firstGroup) setGroups([firstGroup]);
         setSelected(null);
         setForm({ ...EMPTY_FORM, sessionDate: today, classGroupId: firstGroup?.id ?? '', instructorId: firstGroup?.instructorId ?? '' });
         setError(''); setSuccess(''); setDialog('create');
@@ -303,11 +301,10 @@ export function ClassSessionsCalendar() {
 
   const openCreate = useCallback(() => {
     const today = localDateInZone(timeZone);
-    const firstGroup = groups.find((group) => group.status === 'ACTIVE');
     setSelected(null);
-    setForm({ ...EMPTY_FORM, sessionDate: today, classGroupId: firstGroup?.id ?? '', instructorId: firstGroup?.instructorId ?? '' });
+    setForm({ ...EMPTY_FORM, sessionDate: today });
     setError(''); setSuccess(''); setDialog('create');
-  }, [groups, timeZone]);
+  }, [timeZone]);
   async function openDetails(session: Session) {
     setSelected(session); setError(''); setSuccess(''); setDialog('details');
     try { setSelected({ ...await apiRequest<Omit<Session, 'entryType'>>(`/class-sessions/${session.id}`), entryType: 'PERSISTED' }); }
@@ -391,8 +388,8 @@ export function ClassSessionsCalendar() {
         <div className="session-week-controls"><button className="secondary-button today-button" onClick={jumpToToday}>Today</button><button className="icon-button week-arrow" aria-label="Previous week" onClick={() => changeWeek(-1)}><ChevronLeft size={18} /></button><button className="icon-button week-arrow" aria-label="Next week" onClick={() => changeWeek(1)}><ChevronRight size={18} /></button><h2>{weekTitle}</h2></div>
         <div className="session-view-toggle" role="group" aria-label="Calendar display"><button className={view === 'week' ? 'selected' : ''} onClick={() => setView('week')}><CalendarDays size={14} /> Week</button><button className={view === 'list' ? 'selected' : ''} onClick={() => setView('list')}><List size={14} /> List</button></div>
         <div className="session-filters">
-          <label><span>Class group</span><select value={classGroupFilter} onChange={(event) => setClassGroupFilter(event.target.value)}><option value="">All groups</option>{groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select></label>
-          <label><span>Instructor</span><select value={instructorFilter} onChange={(event) => setInstructorFilter(event.target.value)}><option value="">All instructors</option>{instructors.map((instructor) => <option key={instructor.id} value={instructor.id}>{instructor.firstName} {instructor.lastName}</option>)}</select></label>
+          <LookupSelect<ClassGroup> endpoint="/class-groups/lookup" label="Filter by class group" status="ALL" value={classGroupFilter} selectedOption={groups.find((group) => group.id === classGroupFilter)} onChange={(id, group) => { setClassGroupFilter(id); if (group) setGroups((current) => current.some((item) => item.id === group.id) ? current : [...current, group]); }} renderOption={(group) => group.name} placeholder="Search all groups" />
+          <LookupSelect<Instructor> endpoint="/instructors/lookup" label="Instructor filter" status="ALL" value={instructorFilter} selectedOption={instructors.find((instructor) => instructor.id === instructorFilter)} onChange={(id, instructor) => { setInstructorFilter(id); if (instructor) setInstructors((current) => current.some((item) => item.id === instructor.id) ? current : [...current, instructor]); }} renderOption={(instructor) => `${instructor.firstName} ${instructor.lastName}`} placeholder="Search instructors" />
           <label><span>Status</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="">All statuses</option><option value="SCHEDULED">Scheduled</option><option value="CANCELLED">Cancelled</option><option value="COMPLETED">Completed</option></select></label>
         </div>
       </section>
@@ -435,8 +432,8 @@ export function ClassSessionsCalendar() {
         {(dialog === 'create' || dialog === 'edit' || dialog === 'reschedule') && <>
           <div className="modal-intro"><h2 id="session-dialog-title">{dialog === 'create' ? 'Create one-time session' : dialog === 'edit' ? 'Edit session' : 'Reschedule session'}</h2><p>Enter local date and time for {timeZone}. The API resolves timezone and daylight-saving rules.</p></div>
           <form className="management-form session-form" onSubmit={saveSession}>
-            {dialog === 'create' && <label>Class group<select required value={form.classGroupId} onChange={(event) => { const group = groups.find((item) => item.id === event.target.value); setForm((current) => ({ ...current, classGroupId: event.target.value, instructorId: group?.instructorId ?? '' })); }}><option value="">Choose a class group</option>{groups.filter((group) => group.status === 'ACTIVE').map((group) => <option value={group.id} key={group.id}>{group.name}</option>)}</select></label>}
-            <div className="form-grid"><label>Date<input required type="date" value={form.sessionDate} onChange={(event) => changeForm('sessionDate', event.target.value)} /></label><label>Instructor<select required value={form.instructorId} onChange={(event) => changeForm('instructorId', event.target.value)}><option value="">Choose an instructor</option>{visibleInstructors.map((instructor) => <option value={instructor.id} key={instructor.id}>{instructor.firstName} {instructor.lastName}{instructor.status === 'INACTIVE' ? ' (inactive)' : ''}</option>)}</select></label><label>Starts at<input required type="time" value={form.startTime} onChange={(event) => changeForm('startTime', event.target.value)} /></label><label>Ends at<input required type="time" value={form.endTime} onChange={(event) => changeForm('endTime', event.target.value)} /></label></div>
+            {dialog === 'create' && <LookupSelect<ClassGroup> endpoint="/class-groups/lookup" label="Class group" status="ACTIVE" value={form.classGroupId} selectedOption={groups.find((group) => group.id === form.classGroupId)} onChange={(id, group) => { if (group) setGroups((current) => current.some((item) => item.id === group.id) ? current : [...current, group]); setForm((current) => ({ ...current, classGroupId: id, instructorId: group?.instructorId ?? '' })); if (group && !instructors.some((item) => item.id === group.instructor.id)) setInstructors((current) => [...current, group.instructor]); }} renderOption={(group) => group.name} placeholder="Search active groups" />}
+            <div className="form-grid"><label>Date<input required type="date" value={form.sessionDate} onChange={(event) => changeForm('sessionDate', event.target.value)} /></label><LookupSelect<Instructor> endpoint="/instructors/lookup" label="Instructor" status="ALL" value={form.instructorId} selectedOption={visibleInstructors.find((instructor) => instructor.id === form.instructorId)} onChange={(id, instructor) => { if (instructor) setInstructors((current) => current.some((item) => item.id === instructor.id) ? current : [...current, instructor]); changeForm('instructorId', id); }} renderOption={(instructor) => `${instructor.firstName} ${instructor.lastName}${instructor.status === 'INACTIVE' ? ' (inactive)' : ''}`} placeholder="Search instructors" /><label>Starts at<input required type="time" value={form.startTime} onChange={(event) => changeForm('startTime', event.target.value)} /></label><label>Ends at<input required type="time" value={form.endTime} onChange={(event) => changeForm('endTime', event.target.value)} /></label></div>
             <label>DST repeated time<select value={form.ambiguousTimeResolution} onChange={(event) => changeForm('ambiguousTimeResolution', event.target.value)}><option value="">Use backend default; report ambiguous dates</option><option value="EARLIER">Use earlier occurrence</option><option value="LATER">Use later occurrence</option></select><small>Only applies when a local time occurs twice during the autumn clock change.</small></label>
             {error && <div className="form-error" role="alert">{error}</div>}
             <div className="modal-actions"><button type="button" className="secondary-button" disabled={busy} onClick={() => { setDialog(selected ? 'details' : null); setError(''); }}>Cancel</button><button className="primary-button" disabled={busy}>{busy ? 'Saving…' : dialog === 'reschedule' ? 'Create replacement' : 'Save session'}</button></div>
@@ -449,7 +446,7 @@ export function ClassSessionsCalendar() {
         {dialog === 'generate' && <>
           <div className="modal-intro"><h2 id="session-dialog-title">Generate sessions</h2><p>Generate recurring occurrences up to eight weeks ahead. The server uses the organization timezone: <strong>{timeZone}</strong>.</p></div>
           <form className="management-form session-form" onSubmit={generateSessions}>
-            <label>Class group<select required value={generationGroupId} onChange={(event) => { const group = groups.find((item) => item.id === event.target.value); setGenerationGroupId(event.target.value); setGenerationScheduleId(group?.recurringSchedules[0]?.id ?? ''); setGenerationResult(null); }}><option value="">Choose a class group</option>{groups.filter((group) => group.status === 'ACTIVE' && group.recurringSchedules.length).map((group) => <option value={group.id} key={group.id}>{group.name}</option>)}</select></label>
+            <LookupSelect<ClassGroup> endpoint="/class-groups/lookup" label="Class group" status="ACTIVE" value={generationGroupId} selectedOption={selectedGroup} onChange={(id, group) => { if (group) setGroups((current) => current.some((item) => item.id === group.id) ? current : [...current, group]); setGenerationGroupId(id); setGenerationScheduleId(group?.recurringSchedules[0]?.id ?? ''); setGenerationResult(null); }} renderOption={(group) => group.name} placeholder="Search active groups" />
             <label>Recurring schedule<select required value={generationScheduleId} onChange={(event) => setGenerationScheduleId(event.target.value)}><option value="">Choose a weekly schedule</option>{generationSchedules.map((schedule) => <option value={schedule.id} key={schedule.id}>{['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][schedule.dayOfWeek]} · {timeLabel(schedule.startTime)}–{timeLabel(schedule.endTime)}</option>)}</select></label>
             <div className="form-grid"><label>Start date<input required type="date" value={generationFrom} onChange={(event) => setGenerationFrom(event.target.value)} /></label><label>End date<input required type="date" value={generationTo} onChange={(event) => setGenerationTo(event.target.value)} /></label></div>
             <label>DST repeated time<select value={generationResolution} onChange={(event) => setGenerationResolution(event.target.value)}><option value="">Report ambiguous occurrences without creating them</option><option value="EARLIER">Resolve using earlier occurrence</option><option value="LATER">Resolve using later occurrence</option></select><small>The backend reports nonexistent local times and conflicts as skipped dates.</small></label>

@@ -7,22 +7,20 @@ import { LoaderCircle, MoreHorizontal, Plus, Search } from 'lucide-react';
 import { getInitials } from '@/lib/student-display';
 import { StudentModal } from '@/components/student-modal';
 import { ManagementShell } from '@/components/management-shell';
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
+import { apiRequestPaginated, PaginationMetadata } from '@/lib/management-api';
+import { useDirectoryQueryState } from '@/lib/directory-query-state';
+import { DirectoryPagination } from '@/components/directory-pagination';
 
 type Student = {
   id: string; firstName: string; lastName: string; email: string | null; phone: string | null; status: 'ACTIVE' | 'INACTIVE';
   createdAt: string; enrollments: { classGroup: { name: string } }[];
 };
 
-async function fetchStudents(search: string, status: string): Promise<Student[]> {
-  const params = new URLSearchParams();
+async function fetchStudents(search: string, status: string, page: number, pageSize: number, sortBy: string, sortOrder: string) {
+  const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize), sortBy, sortOrder });
   if (search.trim()) params.set('search', search.trim());
   if (status) params.set('status', status);
-  const response = await fetch(`${API_URL}/students${params.size ? `?${params}` : ''}`, { cache: 'no-store' });
-  const body = await response.json();
-  if (!response.ok) throw new Error(body?.error?.message ?? 'Could not load students.');
-  return body.data as Student[];
+  return apiRequestPaginated<Student>(`/students?${params}`);
 }
 
 function formatDate(value: string) {
@@ -39,29 +37,37 @@ export function StudentDirectory() {
   const [error, setError] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
-  const [statusFilter, setStatusFilter] = useState('');
+  const [query, updateQuery] = useDirectoryQueryState({ status: '' });
+  const { page, pageSize, search, status: statusFilter, sortBy, sortOrder } = query;
+  const [pagination, setPagination] = useState<PaginationMetadata>({ page, pageSize, totalRecords: 0, totalPages: 0 });
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
-    try { setStudents(await fetchStudents(search, statusFilter)); }
+    try {
+      const result = await fetchStudents(search, statusFilter, page, pageSize, sortBy || 'lastName', sortOrder);
+      setStudents(result.data); setPagination(result.pagination);
+      if (page > Math.max(1, result.pagination.totalPages)) updateQuery({ page: Math.max(1, result.pagination.totalPages) });
+    }
     catch (cause) { setError(displayError(cause)); }
     finally { setLoading(false); }
-  }, [search, statusFilter]);
+  }, [search, statusFilter, page, pageSize, sortBy, sortOrder, updateQuery]);
 
   useEffect(() => {
     let active = true;
-    fetchStudents(search, statusFilter).then((data) => {
-      if (active) { setStudents(data); setError(''); }
+    const timer = window.setTimeout(() => fetchStudents(search, statusFilter, page, pageSize, sortBy || 'lastName', sortOrder).then((result) => {
+      if (active) {
+        setStudents(result.data); setPagination(result.pagination); setError('');
+        if (page > Math.max(1, result.pagination.totalPages)) updateQuery({ page: Math.max(1, result.pagination.totalPages) });
+      }
     }).catch((cause: unknown) => {
       if (active) setError(displayError(cause));
     }).finally(() => {
       if (active) setLoading(false);
-    });
-    return () => { active = false; };
-  }, [search, statusFilter]);
+    }), 120);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [search, statusFilter, page, pageSize, sortBy, sortOrder, updateQuery]);
 
   return <ManagementShell active="students" title="Students">
     <section className="welcome-row">
@@ -74,9 +80,9 @@ export function StudentDirectory() {
     <section className="panel students-panel student-directory-panel">
       <div className="panel-header"><div><h2>Student directory</h2><p>Search by name or email and filter by status.</p></div><button className="text-link" onClick={() => setFormOpen(true)}>Add student <Plus size={14} /></button></div>
       <div className="table-toolbar">
-        <div className="search-box"><Search size={15} /><input aria-label="Search students by name or email" placeholder="Search name or email" value={search} onChange={(event) => { setLoading(true); setSearch(event.target.value); }} /></div>
-        <label className="status-filter"><span className="sr-only">Filter by status</span><select aria-label="Filter by status" value={statusFilter} onChange={(event) => { setLoading(true); setStatusFilter(event.target.value); }}><option value="">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
-        <button className="clear-filters" onClick={() => { setLoading(true); setSearch(''); setStatusFilter(''); }}>Clear filters</button>
+        <div className="search-box"><Search size={15} /><input aria-label="Search students by name or email" placeholder="Search name or email" value={search} onChange={(event) => { setLoading(true); updateQuery({ search: event.target.value }, true); }} /></div>
+        <label className="status-filter"><span className="sr-only">Filter by status</span><select aria-label="Filter by status" value={statusFilter} onChange={(event) => { setLoading(true); updateQuery({ status: event.target.value }, true); }}><option value="">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
+        <button className="clear-filters" onClick={() => { setLoading(true); updateQuery({ search: '', status: '' }, true); }}>Clear filters</button>
       </div>
       <div className="student-table-wrap">
         <table className="student-table">
@@ -94,7 +100,7 @@ export function StudentDirectory() {
           </tbody>
         </table>
       </div>
-      <div className="panel-footer"><span>Showing {loading ? '—' : students.length} student{students.length === 1 ? '' : 's'}</span><span>{students.length} result{students.length === 1 ? '' : 's'}</span></div>
+      <DirectoryPagination pagination={pagination} onPageChange={(next) => { setLoading(true); updateQuery({ page: next }); }} onPageSizeChange={(next) => { setLoading(true); updateQuery({ pageSize: next }, true); }} />
     </section>
 
     {(formOpen || editingStudent) && <StudentModal student={editingStudent} onClose={() => { setFormOpen(false); setEditingStudent(null); }} onSaved={() => { setFormOpen(false); setEditingStudent(null); void load(); }} />}

@@ -8,6 +8,9 @@ import { InstructorsService } from './instructors.service';
 export class InstructorsController {
   constructor(private readonly instructorsService: InstructorsService) {}
 
+  @Get('lookup')
+  lookup(@Query() query: ListInstructorsQueryDto) { return this.instructorsService.lookup(query); }
+
   @Get()
   list(@Query() query: ListInstructorsQueryDto) { return this.instructorsService.list(query); }
 

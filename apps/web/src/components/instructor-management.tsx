@@ -1,19 +1,23 @@
 'use client';
 
+import React from 'react';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { Check, LoaderCircle, Plus, Search, X } from 'lucide-react';
 import { validateStudentInput } from '@activityos/student-validation';
-import { ApiError, apiRequest, Instructor, jsonBody } from '@/lib/management-api';
+import { ApiError, apiRequest, apiRequestPaginated, Instructor, jsonBody, PaginationMetadata } from '@/lib/management-api';
 import { ManagementShell } from './management-shell';
+import { useDirectoryQueryState } from '@/lib/directory-query-state';
+import { DirectoryPagination } from './directory-pagination';
 
 function errorText(error: unknown) { return error instanceof Error ? error.message : 'Something went wrong. Please try again.'; }
 
 export function InstructorDirectory() {
   const [instructors, setInstructors] = useState<Instructor[]>([]);
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState('ACTIVE');
+  const [query, updateQuery] = useDirectoryQueryState({ status: 'ACTIVE', sortBy: 'lastName' });
+  const { search, status, page, pageSize, sortBy, sortOrder } = query;
+  const [pagination, setPagination] = useState<PaginationMetadata>({ page, pageSize, totalRecords: 0, totalPages: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState<Instructor | null | undefined>(undefined);
@@ -24,22 +28,26 @@ export function InstructorDirectory() {
     try {
       const params = new URLSearchParams({ status });
       if (search.trim()) params.set('search', search.trim());
-      setInstructors(await apiRequest<Instructor[]>(`/instructors?${params}`));
+      params.set('page', String(page)); params.set('pageSize', String(pageSize)); params.set('sortBy', sortBy || 'lastName'); params.set('sortOrder', sortOrder);
+      const result = await apiRequestPaginated<Instructor>(`/instructors?${params}`);
+      setInstructors(result.data); setPagination(result.pagination);
+      if (page > Math.max(1, result.pagination.totalPages)) updateQuery({ page: Math.max(1, result.pagination.totalPages) });
     } catch (err) { setError(errorText(err)); }
     finally { setLoading(false); }
-  }, [search, status]);
+  }, [search, status, page, pageSize, sortBy, sortOrder, updateQuery]);
 
   useEffect(() => {
     let active = true;
     const params = new URLSearchParams({ status });
     if (search.trim()) params.set('search', search.trim());
-    apiRequest<Instructor[]>(`/instructors?${params}`).then((data) => {
-      if (active) { setInstructors(data); setError(''); }
+    params.set('page', String(page)); params.set('pageSize', String(pageSize)); params.set('sortBy', sortBy || 'lastName'); params.set('sortOrder', sortOrder);
+    const timer = window.setTimeout(() => apiRequestPaginated<Instructor>(`/instructors?${params}`).then((result) => {
+      if (active) { setInstructors(result.data); setPagination(result.pagination); setError(''); if (page > Math.max(1, result.pagination.totalPages)) updateQuery({ page: Math.max(1, result.pagination.totalPages) }); }
     }).catch((err: unknown) => {
       if (active) setError(errorText(err));
-    }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [search, status]);
+    }).finally(() => { if (active) setLoading(false); }), 120);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [search, status, page, pageSize, sortBy, sortOrder, updateQuery]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -69,7 +77,7 @@ export function InstructorDirectory() {
     <section className="welcome-row"><div><div className="eyebrow">TEAM MANAGEMENT</div><h1>Instructors</h1><p>Manage your teaching team and their class groups.</p></div><button className="primary-button" onClick={() => setEditing(null)}><Plus size={17} /> Add instructor</button></section>
     {error && <div className="error-banner" role="alert"><span>{error}</span><button onClick={() => void load()}>Try again</button></div>}
     <section className="panel management-panel">
-      <div className="table-toolbar"><div className="search-box"><Search size={15} /><input aria-label="Search instructors" placeholder="Search name or email" value={search} onChange={(event) => { setLoading(true); setSearch(event.target.value); }} /></div><select aria-label="Filter instructors by status" value={status} onChange={(event) => { setLoading(true); setStatus(event.target.value); }}><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option><option value="ALL">All statuses</option></select></div>
+      <div className="table-toolbar"><div className="search-box"><Search size={15} /><input aria-label="Search instructors" placeholder="Search name or email" value={search} onChange={(event) => { setLoading(true); updateQuery({ search: event.target.value }, true); }} /></div><select aria-label="Filter instructors by status" value={status} onChange={(event) => { setLoading(true); updateQuery({ status: event.target.value }, true); }}><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option><option value="ALL">All statuses</option></select></div>
       <div className="management-list">
         {loading && <div className="management-state"><LoaderCircle className="spin" size={18} /> Loading instructors…</div>}
         {!loading && !error && instructors.map((instructor) => <article className="management-row" key={instructor.id}>
@@ -81,6 +89,7 @@ export function InstructorDirectory() {
         {!loading && !error && instructors.length === 0 && <div className="management-state">No instructors match these filters.</div>}
         {!loading && error && <div className="management-state">Instructor data is unavailable.</div>}
       </div>
+      <DirectoryPagination pagination={pagination} onPageChange={(next) => { setLoading(true); updateQuery({ page: next }); }} onPageSizeChange={(next) => { setLoading(true); updateQuery({ pageSize: next }, true); }} />
     </section>
     {editing !== undefined && <InstructorForm instructor={editing} onClose={() => { clearCreateAction(); setEditing(undefined); }} onSaved={() => { clearCreateAction(); setEditing(undefined); void load(); }} />}
   </ManagementShell>;

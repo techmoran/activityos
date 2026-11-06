@@ -5,9 +5,12 @@ import React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { CalendarDays, Check, Clock3, LoaderCircle, Plus, Search, X } from 'lucide-react';
-import { ApiError, apiRequest, ClassGroup, ClassGroupInstructorAssignment, Instructor, jsonBody, RecurringSchedulePause, RecurringScheduleVersion, Schedule } from '@/lib/management-api';
+import { ApiError, apiRequest, apiRequestPaginated, ClassGroup, ClassGroupInstructorAssignment, Instructor, jsonBody, PaginationMetadata, RecurringSchedulePause, RecurringScheduleVersion, Schedule } from '@/lib/management-api';
 import { ManagementShell } from './management-shell';
 import { EnrollmentManagement } from './enrollment-management';
+import { useDirectoryQueryState } from '@/lib/directory-query-state';
+import { DirectoryPagination } from './directory-pagination';
+import { LookupSelect } from './lookup-select';
 
 const WEEKDAYS = [
   { value: 1, label: 'Monday' }, { value: 2, label: 'Tuesday' }, { value: 3, label: 'Wednesday' },
@@ -65,10 +68,10 @@ function versionScheduleSummary(version: RecurringScheduleVersion) {
 
 export function ClassGroupDirectory() {
   const [groups, setGroups] = useState<ClassGroup[]>([]);
-  const [instructors, setInstructors] = useState<Instructor[]>([]);
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState('ACTIVE');
-  const [instructorId, setInstructorId] = useState('');
+  const [query, updateQuery] = useDirectoryQueryState({ status: 'ACTIVE', sortBy: 'name' });
+  const { page, pageSize, search, status, instructorId, sortBy, sortOrder } = query;
+  const [pagination, setPagination] = useState<PaginationMetadata>({ page, pageSize, totalRecords: 0, totalPages: 0 });
+  const [selectedInstructor, setSelectedInstructor] = useState<Instructor | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [formOpen, setFormOpen] = useState(false);
@@ -76,32 +79,34 @@ export function ClassGroupDirectory() {
   const load = useCallback(async () => {
     setLoading(true); setError('');
     try {
-      const params = new URLSearchParams({ status });
+      const params = new URLSearchParams({ status, page: String(page), pageSize: String(pageSize), sortBy: sortBy || 'name', sortOrder });
       if (search.trim()) params.set('search', search.trim());
       if (instructorId) params.set('instructorId', instructorId);
-      setGroups(await apiRequest<ClassGroup[]>(`/class-groups?${params}`));
+      const result = await apiRequestPaginated<ClassGroup>(`/class-groups?${params}`);
+      setGroups(result.data); setPagination(result.pagination);
+      if (page > Math.max(1, result.pagination.totalPages)) updateQuery({ page: Math.max(1, result.pagination.totalPages) });
     } catch (err) { setError(errorText(err)); }
     finally { setLoading(false); }
-  }, [search, status, instructorId]);
+  }, [search, status, instructorId, page, pageSize, sortBy, sortOrder, updateQuery]);
 
   useEffect(() => {
     let active = true;
-    const params = new URLSearchParams({ status });
+    const params = new URLSearchParams({ status, page: String(page), pageSize: String(pageSize), sortBy: sortBy || 'name', sortOrder });
     if (search.trim()) params.set('search', search.trim());
     if (instructorId) params.set('instructorId', instructorId);
-    apiRequest<ClassGroup[]>(`/class-groups?${params}`).then((data) => {
-      if (active) { setGroups(data); setError(''); }
+    const timer = window.setTimeout(() => apiRequestPaginated<ClassGroup>(`/class-groups?${params}`).then((result) => {
+      if (active) { setGroups(result.data); setPagination(result.pagination); setError(''); if (page > Math.max(1, result.pagination.totalPages)) updateQuery({ page: Math.max(1, result.pagination.totalPages) }); }
     }).catch((err: unknown) => { if (active) setError(errorText(err)); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [search, status, instructorId]);
-  useEffect(() => { apiRequest<Instructor[]>('/instructors?status=ALL').then(setInstructors).catch((err) => setError(errorText(err))); }, []);
+      .finally(() => { if (active) setLoading(false); }), 120);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [search, status, instructorId, page, pageSize, sortBy, sortOrder, updateQuery]);
+  useEffect(() => { if (instructorId) apiRequest<Instructor>(`/instructors/${instructorId}`).then(setSelectedInstructor).catch(() => undefined); }, [instructorId]);
 
   return <ManagementShell active="classes" title="Class groups">
     <section className="welcome-row"><div><div className="eyebrow">PROGRAM MANAGEMENT</div><h1>Class groups</h1><p>Manage activity groups, instructors, and capacity.</p></div><button className="primary-button" onClick={() => setFormOpen(true)}><Plus size={17} /> Add class group</button></section>
     {error && <div className="error-banner" role="alert"><span>{error}</span><button onClick={() => void load()}>Try again</button></div>}
     <section className="panel management-panel">
-      <div className="table-toolbar"><div className="search-box"><Search size={15} /><input aria-label="Search class groups" placeholder="Search group or instructor" value={search} onChange={(event) => { setLoading(true); setSearch(event.target.value); }} /></div><select aria-label="Filter class groups by status" value={status} onChange={(event) => { setLoading(true); setStatus(event.target.value); }}><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option><option value="ALL">All statuses</option></select><select aria-label="Filter class groups by instructor" value={instructorId} onChange={(event) => { setLoading(true); setInstructorId(event.target.value); }}><option value="">All instructors</option>{instructors.map((instructor) => <option value={instructor.id} key={instructor.id}>{instructor.firstName} {instructor.lastName}</option>)}</select></div>
+      <div className="table-toolbar"><div className="search-box"><Search size={15} /><input aria-label="Search class groups" placeholder="Search group or instructor" value={search} onChange={(event) => { setLoading(true); updateQuery({ search: event.target.value }, true); }} /></div><select aria-label="Filter class groups by status" value={status} onChange={(event) => { setLoading(true); updateQuery({ status: event.target.value }, true); }}><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option><option value="ALL">All statuses</option></select><LookupSelect<Instructor> endpoint="/instructors/lookup" label="Filter by instructor" status="ALL" value={instructorId} selectedOption={selectedInstructor} onChange={(id, option) => { setSelectedInstructor(option); setLoading(true); updateQuery({ instructorId: id }, true); }} renderOption={(instructor) => `${instructor.firstName} ${instructor.lastName}`} placeholder="Search instructors" /></div>
       <div className="management-list">
         {loading && <div className="management-state"><LoaderCircle className="spin" size={18} /> Loading class groups…</div>}
         {!loading && !error && groups.map((group) => <Link className="management-row management-row-link" key={group.id} href={`/class-groups/${group.id}`}>
@@ -112,8 +117,9 @@ export function ClassGroupDirectory() {
         </Link>)}
         {!loading && !error && groups.length === 0 && <div className="management-state">No class groups match these filters.</div>}
       </div>
+      <DirectoryPagination pagination={pagination} onPageChange={(next) => { setLoading(true); updateQuery({ page: next }); }} onPageSizeChange={(next) => { setLoading(true); updateQuery({ pageSize: next }, true); }} />
     </section>
-    {formOpen && <ClassGroupForm instructors={instructors} group={null} onClose={() => setFormOpen(false)} onSaved={() => { setFormOpen(false); void load(); }} />}
+    {formOpen && <ClassGroupForm group={null} onClose={() => setFormOpen(false)} onSaved={() => { setFormOpen(false); void load(); }} />}
   </ManagementShell>;
 }
 
@@ -125,7 +131,6 @@ export function ClassGroupDetails() {
   const [pauseImpacts, setPauseImpacts] = useState<Record<string, string[]>>({});
   const [instructorAssignments, setInstructorAssignments] = useState<ClassGroupInstructorAssignment[]>([]);
   const [scheduleVersionError, setScheduleVersionError] = useState('');
-  const [instructors, setInstructors] = useState<Instructor[]>([]);
   const [organizationName, setOrganizationName] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -226,7 +231,6 @@ export function ClassGroupDetails() {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [params.id, fetchGroupSessions]);
-  useEffect(() => { apiRequest<Instructor[]>('/instructors?status=ALL').then(setInstructors).catch((err) => setError(errorText(err))); }, []);
 
   const weeklySessionCount = group?.recurringSchedules.reduce((total, schedule) => {
     const version = currentVersion(scheduleVersions[schedule.id] ?? [], group.organization.timezone);
@@ -311,7 +315,7 @@ export function ClassGroupDetails() {
         </div>
       </details>
     </>}
-    {editing && group && <ClassGroupForm instructors={instructors} group={group} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); void load(); }} />}
+    {editing && group && <ClassGroupForm group={group} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); void load(); }} />}
     {scheduleEdit !== undefined && group && <ScheduleForm groupId={group.id} timezone={group.organization.timezone} schedule={scheduleEdit} initialVersions={scheduleEdit ? scheduleVersions[scheduleEdit.id] : undefined} scheduleVersionError={scheduleVersionError} onClose={() => setScheduleEdit(undefined)} onSaved={(notice) => { setScheduleEdit(undefined); if (notice) setScheduleNotice(notice); void load(); }} />}
     {pauseSchedule && group && <SchedulePauseForm groupId={group.id} schedule={pauseSchedule} timezone={group.organization.timezone} pauses={schedulePauses[pauseSchedule.id] ?? []} onClose={() => setPauseSchedule(null)} onSaved={(notice) => { setPauseSchedule(null); setScheduleNotice(notice); void load(); }} />}
   </ManagementShell>;
@@ -329,7 +333,6 @@ type GroupSession = {
 };
 
 function InstructorAssignmentPanel({ groupId, timezone, assignments, currentInstructorId, upcomingCount, historicalCount, onSaved }: { groupId: string; timezone: string; assignments: ClassGroupInstructorAssignment[]; currentInstructorId: string; upcomingCount: number; historicalCount: number; onSaved: (notice: string) => void }) {
-  const [instructors, setInstructors] = useState<Instructor[]>([]);
   const [instructorId, setInstructorId] = useState('');
   const [effectiveFrom, setEffectiveFrom] = useState('');
   const [error, setError] = useState('');
@@ -340,7 +343,6 @@ function InstructorAssignmentPanel({ groupId, timezone, assignments, currentInst
   const latest = assignments.at(-1);
   const minimumDate = latest && latest.effectiveFrom >= today ? addLocalDays(latest.effectiveFrom, 1) : today;
 
-  useEffect(() => { apiRequest<Instructor[]>('/instructors?status=ALL').then(setInstructors).catch((cause) => setError(errorText(cause))); }, []);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -377,7 +379,7 @@ function InstructorAssignmentPanel({ groupId, timezone, assignments, currentInst
       {assignments.length === 0 && <div className="management-state">No instructor assignment history is available.</div>}
     </div>
     <form className="instructor-assignment-form" noValidate onSubmit={submit}>
-      <div className="form-grid"><label>New primary instructor<select aria-label="New primary instructor" value={instructorId} onChange={(event) => { setInstructorId(event.target.value); setFieldErrors((errors) => ({ ...errors, instructorId: '' })); }}><option value="">Choose an active instructor</option>{instructors.filter((instructor) => instructor.status === 'ACTIVE' && instructor.id !== assignments.at(-1)?.instructorId).map((instructor) => <option value={instructor.id} key={instructor.id}>{instructor.firstName} {instructor.lastName}</option>)}</select>{fieldErrors.instructorId && <small className="field-error" role="alert">{fieldErrors.instructorId}</small>}</label><label>Assignment effective date<input aria-label="Assignment effective from" type="date" min={minimumDate} value={effectiveFrom} onChange={(event) => { setEffectiveFrom(event.target.value); setFieldErrors((errors) => ({ ...errors, effectiveFrom: '' })); }} />{fieldErrors.effectiveFrom && <small className="field-error" role="alert">{fieldErrors.effectiveFrom}</small>}</label></div>
+      <div className="form-grid"><div><LookupSelect<Instructor> endpoint="/instructors/lookup" label="New primary instructor" status="ACTIVE" value={instructorId} onChange={(id) => { setInstructorId(id); setFieldErrors((errors) => ({ ...errors, instructorId: '' })); }} renderOption={(instructor) => `${instructor.firstName} ${instructor.lastName}`} placeholder="Search active instructors" />{fieldErrors.instructorId && <small className="field-error" role="alert">{fieldErrors.instructorId}</small>}</div><label>Assignment effective date<input aria-label="Assignment effective from" type="date" min={minimumDate} value={effectiveFrom} onChange={(event) => { setEffectiveFrom(event.target.value); setFieldErrors((errors) => ({ ...errors, effectiveFrom: '' })); }} />{fieldErrors.effectiveFrom && <small className="field-error" role="alert">{fieldErrors.effectiveFrom}</small>}</label></div>
       <small>Times and effective dates use {timezone}. The compatibility instructor changes only when this local date becomes effective. Adding a new assignment closes the previous assignment at the same boundary.</small>
       {error && <div className="form-error" role="alert">{error}</div>}
       <div className="modal-actions"><button className="primary-button" type="submit" disabled={submitting}>{submitting ? 'Scheduling…' : 'Schedule instructor change'}</button></div>
@@ -387,10 +389,10 @@ function InstructorAssignmentPanel({ groupId, timezone, assignments, currentInst
   </details>;
 }
 
-function ClassGroupForm({ instructors, group, onClose, onSaved }: { instructors: Instructor[]; group: ClassGroup | null; onClose: () => void; onSaved: () => void }) {
+function ClassGroupForm({ group, onClose, onSaved }: { group: ClassGroup | null; onClose: () => void; onSaved: () => void }) {
   const [name, setName] = useState(group?.name ?? '');
   const [description, setDescription] = useState(group?.description ?? '');
-  const [instructorId, setInstructorId] = useState(group?.instructorId ?? instructors[0]?.id ?? '');
+  const [instructorId, setInstructorId] = useState(group ? group.instructorId : '');
   const [capacity, setCapacity] = useState(String(group?.capacity ?? 20));
   const [status, setStatus] = useState(group?.status ?? 'ACTIVE');
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -398,10 +400,6 @@ function ClassGroupForm({ instructors, group, onClose, onSaved }: { instructors:
   const [success, setSuccess] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const lock = useRef(false);
-  const activeInstructors = instructors.filter((instructor) => instructor.status === 'ACTIVE');
-  const retainedInactiveInstructor = group?.instructor.status === 'INACTIVE'
-    ? group.instructor
-    : undefined;
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (lock.current) return;
@@ -425,7 +423,7 @@ function ClassGroupForm({ instructors, group, onClose, onSaved }: { instructors:
     <div className="modal-intro"><h2 id="class-form-title">{group ? 'Edit class group' : 'Add class group'}</h2><p>Set the primary instructor and the maximum active enrollment.</p></div>
     {success ? <div className="success-message" role="status"><span><Check size={18} /></span><div><strong>Class group {group ? 'updated' : 'added'}</strong><p>Your class list is refreshing.</p></div></div> : <form noValidate onSubmit={submit}>
       <label>Class group name<input aria-label="Class group name" aria-invalid={Boolean(errors.name)} value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Bharatanatyam Beginners — Saturday batch" />{errors.name && <small className="field-error" role="alert">{errors.name}</small>}</label>
-      {!group && <label>Primary instructor<select aria-label="Primary instructor" aria-invalid={Boolean(errors.instructorId)} value={instructorId} onChange={(event) => setInstructorId(event.target.value)}><option value="">Choose instructor</option>{activeInstructors.map((instructor) => <option key={instructor.id} value={instructor.id}>{instructor.firstName} {instructor.lastName}</option>)}{retainedInactiveInstructor && <option value={retainedInactiveInstructor.id} disabled>{retainedInactiveInstructor.firstName} {retainedInactiveInstructor.lastName} — inactive (current assignment)</option>}</select>{errors.instructorId && <small className="field-error" role="alert">{errors.instructorId}</small>}{retainedInactiveInstructor && <small>Current inactive assignment is retained unless you select an active instructor.</small>}</label>}
+      {!group && <div aria-invalid={Boolean(errors.instructorId)}><LookupSelect<Instructor> endpoint="/instructors/lookup" label="Primary instructor" status="ACTIVE" value={instructorId} onChange={(id) => setInstructorId(id)} renderOption={(instructor) => `${instructor.firstName} ${instructor.lastName}`} placeholder="Search active instructors" />{errors.instructorId && <small className="field-error" role="alert">{errors.instructorId}</small>}</div>}
       {group && <div className="schedule-version-notice" role="note">Permanent instructor changes are managed through effective-dated assignments. Individual class-session instructor snapshots are not changed.</div>}
       <label>Maximum capacity<input aria-label="Maximum capacity" aria-invalid={Boolean(errors.capacity)} type="number" min="1" step="1" value={capacity} onChange={(event) => setCapacity(event.target.value)} />{errors.capacity && <small className="field-error" role="alert">{errors.capacity}</small>}{group && <small>Current active enrollment: {group.activeEnrollmentCount}</small>}</label>
       <label>Description <small>OPTIONAL</small><textarea aria-label="Description" value={description} onChange={(event) => setDescription(event.target.value)} rows={3} /></label>

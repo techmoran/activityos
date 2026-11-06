@@ -7,15 +7,44 @@ import { ListStudentsQueryDto } from './dto/list-students-query.dto';
 import { UpdateStudentDto } from './dto/update-student.dto';
 import { normalizeStudentEmail, normalizeStudentPhone } from '@activityos/student-validation';
 import { lockOrganizationStudent } from '../common/student-row-lock';
+import { paginationSkip, withPagination } from '../common/pagination';
 
 @Injectable()
 export class StudentsService {
   constructor(private readonly prisma: PrismaService, private readonly demoOrganization: DemoOrganizationService) {}
 
-  async list(query: ListStudentsQueryDto = {}) {
+  async list(query: Partial<ListStudentsQueryDto> = {}) {
     const organizationId = await this.demoOrganization.getId();
+    const where = this.studentWhere(organizationId, query);
+    const orderBy = this.studentOrderBy(query);
+    const [students, totalRecords] = await this.prisma.$transaction(async (tx) => Promise.all([
+      tx.student.findMany({
+        where, orderBy, skip: paginationSkip(query), take: query.pageSize ?? 25,
+        select: { id: true, firstName: true, lastName: true, email: true, phone: true, status: true, createdAt: true,
+          enrollments: { where: { status: 'ACTIVE' }, select: { classGroup: { select: { id: true, name: true } } } } }
+      }),
+      tx.student.count({ where })
+    ]), { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    return withPagination(students, totalRecords, query);
+  }
+
+  async lookup(query: Partial<ListStudentsQueryDto> = {}) {
+    const organizationId = await this.demoOrganization.getId();
+    const where = this.studentWhere(organizationId, query);
+    const orderBy = this.studentOrderBy(query);
+    const [students, totalRecords] = await this.prisma.$transaction(async (tx) => Promise.all([
+      tx.student.findMany({
+        where, orderBy, skip: paginationSkip(query), take: query.pageSize ?? 25,
+        select: { id: true, firstName: true, lastName: true, email: true, status: true }
+      }),
+      tx.student.count({ where })
+    ]), { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    return withPagination(students, totalRecords, query);
+  }
+
+  private studentWhere(organizationId: string, query: Partial<ListStudentsQueryDto>): Prisma.StudentWhereInput {
     const searchTerms = query.search?.split(/\s+/).filter(Boolean) ?? [];
-    const where: Prisma.StudentWhereInput = {
+    return {
       organizationId,
       ...(query.status ? { status: query.status } : {}),
       ...(searchTerms.length > 0 ? {
@@ -28,12 +57,12 @@ export class StudentsService {
         }))
       } : {})
     };
-    const students = await this.prisma.student.findMany({
-      where, orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
-      select: { id: true, firstName: true, lastName: true, email: true, phone: true, status: true, createdAt: true,
-        enrollments: { where: { status: 'ACTIVE' }, select: { classGroup: { select: { id: true, name: true } } } } }
-    });
-    return { data: students };
+  }
+
+  private studentOrderBy(query: Partial<ListStudentsQueryDto>): Prisma.StudentOrderByWithRelationInput[] {
+    if (query.sortBy === 'firstName') return [{ firstName: query.sortOrder ?? 'asc' }, { lastName: 'asc' }, { id: 'asc' }];
+    if (query.sortBy === 'createdAt') return [{ createdAt: query.sortOrder ?? 'asc' }, { lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }];
+    return [{ lastName: query.sortOrder ?? 'asc' }, { firstName: 'asc' }, { id: 'asc' }];
   }
 
   async getById(id: string) {

@@ -1,8 +1,9 @@
 import { Transform } from 'class-transformer';
-import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsEnum, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 import { StudentStatus } from '@prisma/client';
+import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 
-export class ListStudentsQueryDto {
+export class ListStudentsQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsString()
   @MaxLength(120)
@@ -12,4 +13,8 @@ export class ListStudentsQueryDto {
   @IsOptional()
   @IsEnum(StudentStatus)
   status?: StudentStatus;
+
+  @IsOptional()
+  @IsIn(['lastName', 'firstName', 'createdAt'])
+  sortBy: 'lastName' | 'firstName' | 'createdAt' = 'lastName';
 }

@@ -16,6 +16,21 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
   return body.data as T;
 }
 
+export type PaginationMetadata = { page: number; pageSize: number; totalRecords: number; totalPages: number };
+export type PaginatedResult<T> = { data: T[]; pagination: PaginationMetadata };
+
+export async function apiRequestPaginated<T>(path: string, init?: RequestInit): Promise<PaginatedResult<T>> {
+  const response = await fetch(`${API_URL}${path}`, { cache: 'no-store', ...init });
+  const body = await response.json();
+  if (!response.ok) throw new ApiError(body?.error?.message ?? 'The request could not be completed.', body?.error?.fields);
+  const data = Array.isArray(body?.data) ? body.data as T[] : [];
+  const pagination = body?.pagination as PaginationMetadata | undefined;
+  return {
+    data,
+    pagination: pagination ?? { page: 1, pageSize: 25, totalRecords: data.length, totalPages: data.length ? 1 : 0 },
+  };
+}
+
 export function jsonBody(value: unknown): RequestInit {
   return { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) };
 }

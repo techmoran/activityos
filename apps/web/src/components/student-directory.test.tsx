@@ -12,6 +12,7 @@ vi.mock('@/components/management-shell', () => ({
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  window.history.replaceState({}, '', '/students');
 });
 
 const maya = {
@@ -28,8 +29,8 @@ type FixtureStudent = {
   status: 'ACTIVE' | 'INACTIVE'; createdAt: string; enrollments: { classGroup: { name: string } }[];
 };
 
-function response(data: unknown, ok = true, error?: unknown) {
-  return { ok, json: async () => ok ? { data } : { error } };
+function response(data: unknown, ok = true, error?: unknown, pagination?: unknown) {
+  return { ok, json: async () => ok ? { data, ...(pagination ? { pagination } : {}) } : { error } };
 }
 
 function mockStudentApi(initial: FixtureStudent[] = [maya, leo]) {
@@ -57,7 +58,9 @@ function mockStudentApi(initial: FixtureStudent[] = [maya, leo]) {
       (!status || student.status === status) &&
       (!search || `${student.firstName} ${student.lastName} ${student.email ?? ''}`.toLowerCase().includes(search))
     );
-    return response(matches);
+    const page = Number(parsed.searchParams.get('page') ?? 1);
+    const pageSize = Number(parsed.searchParams.get('pageSize') ?? 25);
+    return response(matches.slice((page - 1) * pageSize, page * pageSize), true, undefined, { page, pageSize, totalRecords: matches.length, totalPages: Math.ceil(matches.length / pageSize) });
   });
   vi.stubGlobal('fetch', fetchMock);
   return { calls, fetchMock, records };
@@ -75,6 +78,7 @@ describe('StudentDirectory', () => {
   });
 
   it('searches by name or email', async () => {
+    window.history.replaceState({}, '', '/students?page=2&pageSize=10&retain=search');
     const { calls } = mockStudentApi();
     const user = userEvent.setup();
     render(<StudentDirectory />);
@@ -84,10 +88,48 @@ describe('StudentDirectory', () => {
 
     expect(await screen.findByText('Leo Chen')).toBeTruthy();
     await waitFor(() => expect(calls.some(({ url }) => url.includes('search=leo%40example.com'))).toBe(true));
+    await waitFor(() => expect(new URL(window.location.href).searchParams.get('page')).toBe('1'));
+    expect(new URL(window.location.href).searchParams.get('retain')).toBe('search');
     expect(screen.queryByText('Maya Patel')).toBeNull();
   });
 
+  it('initializes from URL state and preserves unrelated action parameters', async () => {
+    window.history.replaceState({}, '', '/students?action=create&page=2&pageSize=10&search=leo&status=INACTIVE&keep=1');
+    const { calls } = mockStudentApi();
+    render(<StudentDirectory />);
+    expect(screen.getByRole('textbox', { name: 'Search students by name or email' })).toHaveProperty('value', 'leo');
+    expect(screen.getByRole('combobox', { name: 'Filter by status' })).toHaveProperty('value', 'INACTIVE');
+    await waitFor(() => expect(calls.some(({ url }) => url.includes('page=2') && url.includes('pageSize=10') && url.includes('search=leo'))).toBe(true));
+    expect(new URL(window.location.href).searchParams.get('action')).toBe('create');
+    expect(new URL(window.location.href).searchParams.get('keep')).toBe('1');
+  });
+
+  it('supports server paging and resets to page one when a filter or page size changes', async () => {
+    const many = Array.from({ length: 60 }, (_, index) => ({ ...maya, id: `student-${index + 1}`, firstName: `Student${String(index + 1).padStart(2, '0')}` }));
+    const { calls } = mockStudentApi(many);
+    const user = userEvent.setup();
+    render(<StudentDirectory />);
+    expect(await screen.findByText('Student01 Patel')).toBeTruthy();
+    expect(screen.getByText('Showing 1–25 of 60')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Page 2' }));
+    expect(await screen.findByText('Student26 Patel')).toBeTruthy();
+    expect(new URL(window.location.href).searchParams.get('page')).toBe('2');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Rows per page' }), '50');
+    await waitFor(() => expect(new URL(window.location.href).searchParams.get('page')).toBe('1'));
+    expect(await screen.findByText('Student01 Patel')).toBeTruthy();
+    expect(calls.some(({ url }) => url.includes('pageSize=50'))).toBe(true);
+  });
+
+  it('returns to the only valid page when the last result page becomes empty', async () => {
+    window.history.replaceState({}, '', '/students?page=4&pageSize=10&status=ACTIVE');
+    mockStudentApi([]);
+    render(<StudentDirectory />);
+    expect(await screen.findByText('No students match these filters.')).toBeTruthy();
+    await waitFor(() => expect(new URL(window.location.href).searchParams.get('page')).toBe('1'));
+  });
+
   it('filters by student status', async () => {
+    window.history.replaceState({}, '', '/students?page=2&pageSize=10');
     const { calls } = mockStudentApi();
     const user = userEvent.setup();
     render(<StudentDirectory />);
@@ -96,6 +138,7 @@ describe('StudentDirectory', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by status' }), 'INACTIVE');
 
     expect(await screen.findByText('Leo Chen')).toBeTruthy();
+    await waitFor(() => expect(new URL(window.location.href).searchParams.get('page')).toBe('1'));
     await waitFor(() => expect(calls.some(({ url }) => url.includes('status=INACTIVE'))).toBe(true));
     expect(screen.queryByText('Maya Patel')).toBeNull();
   });
@@ -112,7 +155,7 @@ describe('StudentDirectory', () => {
     expect(await screen.findByText('Maya Patel')).toBeTruthy();
     expect(screen.getByRole('textbox', { name: 'Search students by name or email' })).toHaveProperty('value', '');
     expect(screen.getByRole('combobox', { name: 'Filter by status' })).toHaveProperty('value', '');
-    await waitFor(() => expect(calls.some(({ url }) => url.endsWith('/students'))).toBe(true));
+    await waitFor(() => expect(calls.some(({ url }) => url.includes('/students?') && !url.includes('search=') && !url.includes('status='))).toBe(true));
   });
 
   it('adds a student through the shared StudentModal and refreshes the directory', async () => {
@@ -128,7 +171,7 @@ describe('StudentDirectory', () => {
 
     await waitFor(() => expect(screen.getByText('Anjali Rao')).toBeTruthy(), { timeout: 2500 });
     expect(calls.some(({ init }) => init?.method === 'POST')).toBe(true);
-    expect(calls.filter(({ url, init }) => url.endsWith('/students') && !init?.method).length).toBeGreaterThan(1);
+    expect(calls.filter(({ url, init }) => url.includes('/students?') && !init?.method).length).toBeGreaterThan(1);
   });
 
   it('edits a student through the shared StudentModal and refreshes the directory', async () => {
@@ -146,7 +189,7 @@ describe('StudentDirectory', () => {
 
     await waitFor(() => expect(screen.getByText('Mary Patel')).toBeTruthy(), { timeout: 2500 });
     expect(calls.some(({ url, init }) => url.endsWith('/students/student-1') && init?.method === 'PATCH')).toBe(true);
-    expect(calls.filter(({ url, init }) => url.endsWith('/students') && !init?.method).length).toBeGreaterThan(1);
+    expect(calls.filter(({ url, init }) => url.includes('/students?') && !init?.method).length).toBeGreaterThan(1);
   });
 
   it('shows loading, empty, and error states', async () => {
@@ -154,6 +197,7 @@ describe('StudentDirectory', () => {
     vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { resolveRequest = resolve; })));
     const loadingRender = render(<StudentDirectory />);
     expect(screen.getByText('Loading students…')).toBeTruthy();
+    await waitFor(() => expect(resolveRequest).toBeTypeOf('function'));
     resolveRequest(response([]));
     expect(await screen.findByText('No students yet. Add your first student to get started.')).toBeTruthy();
     loadingRender.unmount();

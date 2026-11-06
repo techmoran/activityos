@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LoaderCircle, Search, Users } from 'lucide-react';
 import { ApiError, apiRequest, ClassGroup, jsonBody } from '@/lib/management-api';
+import { LookupSelect } from './lookup-select';
 
 type Enrollment = {
   id: string; status: 'ACTIVE' | 'INACTIVE'; enrolledAt: string; endedAt: string | null;
@@ -17,8 +18,9 @@ function dateLabel(value: string) { return new Intl.DateTimeFormat(undefined, { 
 
 export function EnrollmentManagement({ classGroupId, studentId, onChanged }: { classGroupId?: string; studentId?: string; onChanged?: () => void }) {
   const [rows, setRows] = useState<Enrollment[]>([]);
-  const [students, setStudents] = useState<StudentOption[]>([]);
-  const [groups, setGroups] = useState<ClassGroup[]>([]);
+  const [studentOption, setStudentOption] = useState<StudentOption | null>(null);
+  const [groupOption, setGroupOption] = useState<ClassGroup | null>(null);
+  const [transferGroupOption, setTransferGroupOption] = useState<ClassGroup | null>(null);
   const [selectedStudent, setSelectedStudent] = useState('');
   const [selectedGroup, setSelectedGroup] = useState('');
   const [transferGroup, setTransferGroup] = useState('');
@@ -53,14 +55,6 @@ export function EnrollmentManagement({ classGroupId, studentId, onChanged }: { c
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [classGroupId, studentId, search, status]);
-  useEffect(() => {
-    Promise.all([
-      apiRequest<StudentOption[]>('/students?status=ACTIVE'),
-      apiRequest<ClassGroup[]>('/class-groups?status=ACTIVE')
-    ]).then(([studentRows, groupRows]) => { setStudents(studentRows); setGroups(groupRows); })
-      .catch((err: unknown) => setError(errorMessage(err)));
-  }, []);
-
   async function addEnrollment(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (lock.current) return;
     const nextStudent = studentId ?? selectedStudent;
@@ -69,7 +63,7 @@ export function EnrollmentManagement({ classGroupId, studentId, onChanged }: { c
     lock.current = true; setSaving(true); setError(''); setFieldError(''); setSuccess('');
     try {
       await apiRequest('/enrollments', { method: 'POST', ...jsonBody({ studentId: nextStudent, classGroupId: nextGroup }) });
-      setSelectedStudent(''); setSelectedGroup(''); setSuccess('Enrollment added.'); await load(); onChanged?.();
+      setSelectedStudent(''); setSelectedGroup(''); setStudentOption(null); setGroupOption(null); setSuccess('Enrollment added.'); await load(); onChanged?.();
     } catch (err) { setError(errorMessage(err)); setFieldError(err instanceof ApiError ? Object.values(err.fields ?? {})[0] ?? '' : ''); }
     finally { setSaving(false); lock.current = false; }
   }
@@ -90,7 +84,7 @@ export function EnrollmentManagement({ classGroupId, studentId, onChanged }: { c
     lock.current = true; setBusyId(row.id); setError(''); setSuccess('');
     try {
       await apiRequest(`/enrollments/${row.id}/transfer`, { method: 'POST', ...jsonBody({ destinationClassGroupId: transferGroup }) });
-      setTransferGroup(''); setSuccess('Student transferred.'); await load(); onChanged?.();
+      setTransferGroup(''); setTransferGroupOption(null); setSuccess('Student transferred.'); await load(); onChanged?.();
     } catch (err) { setError(errorMessage(err)); }
     finally { setBusyId(''); lock.current = false; }
   }
@@ -99,11 +93,11 @@ export function EnrollmentManagement({ classGroupId, studentId, onChanged }: { c
   return <section className="panel management-panel enrollment-panel">
     <div className="panel-header"><div><h2>{panelTitle}</h2><p>Enrollment periods are retained when a student leaves or transfers.</p></div></div>
     {classGroupId && <form className="enrollment-add-form" onSubmit={addEnrollment}>
-      <label>Add an active student<select aria-label="Add an active student" value={selectedStudent} onChange={(event) => setSelectedStudent(event.target.value)}><option value="">Choose student</option>{students.map((student) => <option key={student.id} value={student.id}>{student.firstName} {student.lastName}{student.email ? ` · ${student.email}` : ''}</option>)}</select></label>
+      <LookupSelect<StudentOption> endpoint="/students/lookup" label="Add an active student" status="ACTIVE" value={selectedStudent} selectedOption={studentOption} onChange={(id, option) => { setSelectedStudent(id); setStudentOption(option); }} renderOption={(student) => `${student.firstName} ${student.lastName}${student.email ? ` · ${student.email}` : ''}`} placeholder="Search students" />
       <button className="primary-button" type="submit" disabled={saving}>{saving ? <><LoaderCircle className="spin" size={15} /> Saving…</> : 'Add enrollment'}</button>
     </form>}
     {studentId && <form className="enrollment-add-form" onSubmit={addEnrollment}>
-      <label>Add to active class group<select aria-label="Add to active class group" value={selectedGroup} onChange={(event) => setSelectedGroup(event.target.value)}><option value="">Choose class group</option>{groups.map((group) => <option key={group.id} value={group.id} disabled={group.isFull}>{group.name} · {group.remainingCapacity} spots</option>)}</select></label>
+      <LookupSelect<ClassGroup> endpoint="/class-groups/lookup" label="Add to active class group" status="ACTIVE" value={selectedGroup} selectedOption={groupOption} onChange={(id, option) => { setSelectedGroup(id); setGroupOption(option); }} renderOption={(group) => `${group.name} · ${group.remainingCapacity} spots`} placeholder="Search class groups" />
       <button className="primary-button" type="submit" disabled={saving}>{saving ? <><LoaderCircle className="spin" size={15} /> Saving…</> : 'Add enrollment'}</button>
     </form>}
     {(success || error) && <div className={error ? 'error-banner enrollment-message' : 'success-message enrollment-message'} role={error ? 'alert' : 'status'}>{error || success}{fieldError && <small>{fieldError}</small>}</div>}
@@ -117,7 +111,7 @@ export function EnrollmentManagement({ classGroupId, studentId, onChanged }: { c
         <div className="management-actions">
           {row.status === 'ACTIVE' && <button className="secondary-button" disabled={busyId === row.id} onClick={() => void changeStatus(row, 'INACTIVE')}>Deactivate</button>}
           {row.status === 'INACTIVE' && row.student.status === 'ACTIVE' && row.classGroup.status === 'ACTIVE' && <button className="secondary-button" disabled={busyId === row.id || row.classGroup.isFull} onClick={() => void changeStatus(row, 'ACTIVE')}>Re-enroll</button>}
-          {row.status === 'ACTIVE' && <><select aria-label={`Transfer ${row.student.firstName} ${row.student.lastName}`} value={transferGroup} onChange={(event) => setTransferGroup(event.target.value)}><option value="">Transfer to…</option>{groups.filter((group) => group.id !== row.classGroup.id).map((group) => <option key={group.id} value={group.id} disabled={group.isFull}>{group.name} · {group.remainingCapacity} spots</option>)}</select><button className="secondary-button" disabled={!transferGroup || busyId === row.id} onClick={() => void transfer(row)}>{busyId === row.id ? 'Working…' : 'Transfer'}</button></>}
+          {row.status === 'ACTIVE' && <><LookupSelect<ClassGroup> endpoint="/class-groups/lookup" label={`Transfer ${row.student.firstName} ${row.student.lastName}`} status="ACTIVE" value={transferGroup} selectedOption={transferGroupOption} onChange={(id, option) => { setTransferGroup(id); setTransferGroupOption(option); }} renderOption={(group) => `${group.name} · ${group.remainingCapacity} spots`} placeholder="Search destination groups" /><button className="secondary-button" disabled={!transferGroup || transferGroup === row.classGroup.id || busyId === row.id} onClick={() => void transfer(row)}>{busyId === row.id ? 'Working…' : 'Transfer'}</button></>}
         </div>
       </article>)}
       {!loading && rows.length === 0 && <div className="management-state">No enrollments match these filters.</div>}

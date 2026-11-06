@@ -23,6 +23,9 @@ export class ClassGroupsController {
     private readonly instructorAssignments: ClassGroupInstructorAssignmentsService
   ) {}
 
+  @Get('lookup')
+  lookup(@Query() query: ListClassGroupsQueryDto) { return this.classGroupsService.lookup(query); }
+
   @Get()
   list(@Query() query: ListClassGroupsQueryDto) { return this.classGroupsService.list(query); }
 

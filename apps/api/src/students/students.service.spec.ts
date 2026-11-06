@@ -6,6 +6,7 @@ describe('StudentsService', () => {
     student: {
       create: jest.fn(),
       findMany: jest.fn(),
+      count: jest.fn(),
       findFirst: jest.fn(),
       findUnique: jest.fn(),
       update: jest.fn()
@@ -19,12 +20,13 @@ describe('StudentsService', () => {
     jest.clearAllMocks();
     prisma.$queryRaw.mockResolvedValue([{ id: 'student-1' }]);
     prisma.$transaction.mockImplementation((callback: (tx: typeof prisma) => unknown) => callback(prisma));
+    prisma.student.count.mockResolvedValue(0);
     service = new StudentsService(prisma as never, organization as never);
   });
 
   it('scopes the student list to the demo organization', async () => {
     prisma.student.findMany.mockResolvedValue([]);
-    await expect(service.list()).resolves.toEqual({ data: [] });
+    await expect(service.list()).resolves.toEqual({ data: [], pagination: { page: 1, pageSize: 25, totalRecords: 0, totalPages: 0 } });
     expect(prisma.student.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { organizationId: 'org-1' } }));
   });
 
@@ -41,6 +43,31 @@ describe('StudentsService', () => {
       { lastName: { contains: 'Maya', mode: 'insensitive' } },
       { email: { contains: 'Maya', mode: 'insensitive' } }
     ]));
+  });
+
+  it('uses the default first page of 25 with deterministic student sorting and metadata', async () => {
+    prisma.student.findMany.mockResolvedValue([{ id: 'student-1' }]);
+    prisma.student.count.mockResolvedValue(31);
+    await expect(service.list()).resolves.toEqual({ data: [{ id: 'student-1' }], pagination: { page: 1, pageSize: 25, totalRecords: 31, totalPages: 2 } });
+    expect(prisma.student.findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 0, take: 25, orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }] }));
+    expect(prisma.student.count).toHaveBeenCalledWith({ where: { organizationId: 'org-1' } });
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: 'RepeatableRead' });
+  });
+
+  it('applies search and filters before selecting the requested page', async () => {
+    prisma.student.findMany.mockResolvedValue([]);
+    prisma.student.count.mockResolvedValue(42);
+    const result = await service.list({ page: 3, pageSize: 10, search: 'Maya Patel', status: 'ACTIVE', sortBy: 'firstName', sortOrder: 'desc' });
+    expect(result.pagination).toEqual({ page: 3, pageSize: 10, totalRecords: 42, totalPages: 5 });
+    expect(prisma.student.findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 20, take: 10, orderBy: [{ firstName: 'desc' }, { lastName: 'asc' }, { id: 'asc' }] }));
+    expect(prisma.student.count.mock.calls.at(-1)?.[0].where).toEqual(expect.objectContaining({ organizationId: 'org-1', status: 'ACTIVE', AND: expect.any(Array) }));
+  });
+
+  it('provides a bounded, organization-scoped student lookup', async () => {
+    prisma.student.findMany.mockResolvedValue([]);
+    prisma.student.count.mockResolvedValue(0);
+    await service.lookup({ page: 2, pageSize: 25, status: 'ACTIVE', search: 'Zara' });
+    expect(prisma.student.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ organizationId: 'org-1', status: 'ACTIVE', AND: expect.any(Array) }), skip: 25, take: 25 }));
   });
 
   it('creates a student in the server-selected organization and normalizes optional fields', async () => {

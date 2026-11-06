@@ -9,6 +9,7 @@ import { CreateRecurringScheduleDto, UpdateRecurringScheduleDto } from './dto/re
 import { UpdateClassGroupDto } from './dto/update-class-group.dto';
 import { normalizeRecurrenceRule } from './recurrence-rule';
 import { ClassGroupInstructorAssignmentsService } from './class-group-instructor-assignments.service';
+import { paginationSkip, withPagination } from '../common/pagination';
 
 const ISO_WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -35,9 +36,18 @@ export class ClassGroupsService {
     @Optional() private readonly instructorAssignments?: ClassGroupInstructorAssignmentsService
   ) {}
 
-  async list(query: ListClassGroupsQueryDto = {}) {
+  async list(query: Partial<ListClassGroupsQueryDto> = {}) {
     const organizationId = await this.demoOrganization.getId();
     await this.instructorAssignments?.synchronizeCurrentMirrors(organizationId);
+    return this.paginatedGroupQuery(organizationId, query);
+  }
+
+  async lookup(query: Partial<ListClassGroupsQueryDto> = {}) {
+    const organizationId = await this.demoOrganization.getId();
+    return this.paginatedGroupQuery(organizationId, query);
+  }
+
+  private async paginatedGroupQuery(organizationId: string, query: Partial<ListClassGroupsQueryDto>) {
     const terms = query.search?.split(/\s+/).filter(Boolean) ?? [];
     const where: Prisma.ClassGroupWhereInput = {
       organizationId,
@@ -51,8 +61,16 @@ export class ClassGroupsService {
         { instructor: { email: { contains: term, mode: 'insensitive' as const } } }
       ] })) } : {})
     };
-    const rows = await this.prisma.classGroup.findMany({ where, orderBy: { name: 'asc' }, select: classGroupSelect });
-    return { data: rows.map((group) => ({ ...toClassGroupView(group), archivedSchedules: [] })) };
+    const orderBy: Prisma.ClassGroupOrderByWithRelationInput[] = query.sortBy === 'createdAt'
+      ? [{ createdAt: query.sortOrder ?? 'asc' }, { id: 'asc' }]
+      : [{ name: query.sortOrder ?? 'asc' }, { id: 'asc' }];
+    const [rows, totalRecords] = await this.prisma.$transaction(async (tx) => Promise.all([
+      tx.classGroup.findMany({ where, orderBy, skip: paginationSkip(query), take: query.pageSize ?? 25, select: classGroupSelect }),
+      tx.classGroup.count({ where })
+    ]), { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    const data = rows.map((group) => ({ ...toClassGroupView(group), archivedSchedules: [] }));
+    // The shared query contains no extra lookup queries; lookup() also skips compatibility-mirror synchronization.
+    return withPagination(data, totalRecords, query);
   }
 
   async getById(id: string) {

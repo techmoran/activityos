@@ -68,6 +68,8 @@ function mockCalendar(options: { calendar?: typeof diagnosticFixture | { timeZon
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
     requests.push(url);
+    if (url.includes('/class-groups/lookup')) return { ok: true, json: async () => ({ data: [group], pagination: { page: 1, pageSize: 25, totalRecords: 1, totalPages: 1 } }) };
+    if (url.includes('/instructors/lookup')) return { ok: true, json: async () => ({ data: instructors, pagination: { page: 1, pageSize: 25, totalRecords: instructors.length, totalPages: 1 } }) };
     if (url.endsWith('/class-groups?status=ALL')) return ok([group]);
     if (url.endsWith('/instructors?status=ALL')) return ok(instructors);
     if (url.endsWith('/organization')) return ok({ id: 'org-1', name: 'Demo Dance Academy', timezone: timeZone });
@@ -138,8 +140,10 @@ describe('Provider Class Sessions calendar diagnostics', () => {
     expect(within(persistedRow as HTMLElement).getByRole('button', { name: 'Edit' })).toBeTruthy();
     expect(within(persistedRow as HTMLElement).getByRole('button', { name: 'Cancel' })).toBeTruthy();
 
-    await user.selectOptions(screen.getByLabelText('Class group'), group.id);
-    await user.selectOptions(screen.getByLabelText('Instructor'), 'effective-instructor');
+    await screen.findByRole('option', { name: group.name });
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by class group' }), group.id);
+    await screen.findByRole('option', { name: 'Asha Rao' });
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Instructor filter' }), 'effective-instructor');
     await user.selectOptions(screen.getByLabelText('Status'), 'SCHEDULED');
     await waitFor(() => expect(requests.some((url) => url.includes(`classGroupId=${group.id}`) && url.includes('instructorId=effective-instructor') && url.includes('status=SCHEDULED'))).toBe(true));
     await user.click(screen.getByRole('button', { name: 'Week' }));
