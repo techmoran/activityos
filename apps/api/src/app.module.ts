@@ -20,11 +20,12 @@ import { EnrollmentsController, ClassGroupEnrollmentsController, StudentEnrollme
 import { EnrollmentsService } from './enrollments/enrollments.service';
 import { ClassSessionsService } from './class-sessions/class-sessions.service';
 import { ClassSessionsController } from './class-sessions/class-sessions.controller';
+import { AttendanceRosterResolverService } from './attendance/attendance-roster-resolver.service';
 
 @Module({
   imports: [PrismaModule],
   controllers: [HealthController, DashboardController, StudentsController, InstructorsController, ClassGroupsController, OrganizationController,
     EnrollmentsController, ClassGroupEnrollmentsController, StudentEnrollmentsController, ClassSessionsController],
-  providers: [DemoOrganizationService, DashboardService, StudentsService, InstructorsService, ClassGroupsService, RecurringScheduleVersionsService, RecurringSchedulePausesService, ClassGroupInstructorAssignmentsService, OccurrenceResolverService, EnrollmentsService, ClassSessionsService, OrganizationTimezoneService]
+  providers: [DemoOrganizationService, DashboardService, StudentsService, InstructorsService, ClassGroupsService, RecurringScheduleVersionsService, RecurringSchedulePausesService, ClassGroupInstructorAssignmentsService, OccurrenceResolverService, AttendanceRosterResolverService, EnrollmentsService, ClassSessionsService, OrganizationTimezoneService]
 })
 export class AppModule {}

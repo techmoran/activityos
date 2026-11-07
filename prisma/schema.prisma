@@ -22,6 +22,9 @@ model Organization {
   classSessions      ClassSession[]
   classSessionHistory ClassSessionHistory[]
   timezoneVersions   OrganizationTimezoneVersion[]
+  attendanceSheets   AttendanceSheet[]
+  attendanceRecords  AttendanceRecord[]
+  attendanceEvents   AttendanceEvent[]
 
   @@map("organizations")
 }
@@ -37,7 +40,8 @@ model Student {
   createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
   organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  enrollments    Enrollment[]
+  enrollments       Enrollment[]
+  attendanceRecords AttendanceRecord[]
 
   @@unique([id, organizationId])
   @@index([organizationId, lastName, firstName])
@@ -81,6 +85,8 @@ model ClassGroup {
   recurringSchedules RecurringSchedule[]
   classSessions      ClassSession[]
   instructorAssignments ClassGroupInstructorAssignment[]
+  attendanceSheets      AttendanceSheet[]
+  attendanceRecords     AttendanceRecord[]
 
   @@unique([id, organizationId])
   @@index([organizationId, status, name])
@@ -158,6 +164,26 @@ enum SessionOrigin {
   MANUAL_ONE_TIME
   RESCHEDULE_REPLACEMENT
   LEGACY_UNCLASSIFIED
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+}
+
+enum AttendanceSheetStatus {
+  DRAFT
+  SUBMITTED
+}
+
+enum AttendanceEventType {
+  ROSTER_INITIALIZED
+  ROSTER_SUBMITTED
+  MARKED
+  SUBMITTED
+  CORRECTED
 }
 
 enum AmbiguousTimeResolution {
@@ -279,6 +305,8 @@ model ClassSession {
   rescheduledFrom          ClassSession?      @relation("ClassSessionReschedule", fields: [rescheduledFromSessionId, organizationId, classGroupId], references: [id, organizationId, classGroupId], onDelete: Restrict, map: "class_sessions_rescheduled_from_session_id_organization_id_clas")
   rescheduledTo            ClassSession?      @relation("ClassSessionReschedule")
   history                  ClassSessionHistory[]
+  attendanceSheet          AttendanceSheet?
+  attendanceRecords        AttendanceRecord[]
 
   @@unique([id, organizationId], map: "class_sessions_id_organization_key")
   @@unique([id, organizationId, classGroupId], map: "class_sessions_id_organization_class_group_key")
@@ -328,8 +356,10 @@ model Enrollment {
   classGroup             ClassGroup           @relation(fields: [classGroupId, organizationId], references: [id, organizationId], onDelete: Restrict)
   transferTo             Enrollment?          @relation("EnrollmentTransfer", fields: [transferToEnrollmentId, organizationId, studentId], references: [id, organizationId, studentId], onDelete: Restrict)
   transferFrom           Enrollment?          @relation("EnrollmentTransfer")
+  attendanceRecords      AttendanceRecord[]
 
   @@unique([id, organizationId, studentId], map: "enrollments_id_organization_student_key")
+  @@unique([id, organizationId, studentId, classGroupId], map: "enrollments_id_org_student_group_key")
   @@unique([transferToEnrollmentId, organizationId, studentId], map: "enrollments_transfer_to_org_student_key")
   @@index([organizationId, status])
   @@index([classGroupId, status])
@@ -337,6 +367,80 @@ model Enrollment {
   @@index([organizationId, studentId, status])
   @@index([studentId, classGroupId, status])
   @@map("enrollments")
+}
+
+model AttendanceSheet {
+  id                  String                @id @default(uuid()) @db.Uuid
+  organizationId      String                @map("organization_id") @db.Uuid
+  classSessionId      String                @map("class_session_id") @db.Uuid
+  classGroupId        String                @map("class_group_id") @db.Uuid
+  status              AttendanceSheetStatus @default(DRAFT)
+  rosterSnapshottedAt DateTime              @map("roster_snapshotted_at") @db.Timestamptz(6)
+  revision            Int                   @default(0)
+  submittedAt         DateTime?             @map("submitted_at") @db.Timestamptz(6)
+  submittedByActorId  String?               @map("submitted_by_actor_id") @db.Uuid
+  createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization        Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  classSession        ClassSession          @relation(fields: [classSessionId, organizationId, classGroupId], references: [id, organizationId, classGroupId], onDelete: Restrict, map: "attendance_sheets_session_scope_fkey")
+  classGroup          ClassGroup            @relation(fields: [classGroupId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  records             AttendanceRecord[]
+  events              AttendanceEvent[]
+
+  @@unique([id, organizationId], map: "attendance_sheets_id_organization_key")
+  @@unique([id, organizationId, classSessionId, classGroupId], map: "attendance_sheets_scope_key")
+  @@unique([organizationId, classSessionId], map: "attendance_sheets_org_session_key")
+  @@unique([classSessionId, organizationId, classGroupId], map: "attendance_sheets_session_scope_key")
+  @@index([organizationId, status, submittedAt])
+  @@map("attendance_sheets")
+}
+
+model AttendanceRecord {
+  id                String            @id @default(uuid()) @db.Uuid
+  organizationId    String            @map("organization_id") @db.Uuid
+  attendanceSheetId String            @map("attendance_sheet_id") @db.Uuid
+  classSessionId    String            @map("class_session_id") @db.Uuid
+  classGroupId      String            @map("class_group_id") @db.Uuid
+  studentId         String            @map("student_id") @db.Uuid
+  enrollmentId      String            @map("enrollment_id") @db.Uuid
+  status            AttendanceStatus?
+  arrivalAt         DateTime?         @map("arrival_at") @db.Timestamptz(6)
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization      Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  attendanceSheet   AttendanceSheet   @relation(fields: [attendanceSheetId, organizationId, classSessionId, classGroupId], references: [id, organizationId, classSessionId, classGroupId], onDelete: Restrict, map: "attendance_records_sheet_scope_fkey")
+  classSession      ClassSession      @relation(fields: [classSessionId, organizationId, classGroupId], references: [id, organizationId, classGroupId], onDelete: Restrict, map: "attendance_records_session_scope_fkey")
+  classGroup        ClassGroup        @relation(fields: [classGroupId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  student           Student           @relation(fields: [studentId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  enrollment        Enrollment        @relation(fields: [enrollmentId, organizationId, studentId, classGroupId], references: [id, organizationId, studentId, classGroupId], onDelete: Restrict, map: "attendance_records_enrollment_scope_fkey")
+  events            AttendanceEvent[] @relation("AttendanceRecordEvents")
+
+  @@unique([id, organizationId, attendanceSheetId], map: "attendance_records_id_scope_key")
+  @@unique([organizationId, classSessionId, studentId], map: "attendance_records_org_session_student_key")
+  @@index([attendanceSheetId, status])
+  @@index([organizationId, studentId, classSessionId])
+  @@index([organizationId, enrollmentId])
+  @@map("attendance_records")
+}
+
+model AttendanceEvent {
+  id                 String              @id @default(uuid()) @db.Uuid
+  organizationId     String              @map("organization_id") @db.Uuid
+  attendanceSheetId  String              @map("attendance_sheet_id") @db.Uuid
+  attendanceRecordId String?             @map("attendance_record_id") @db.Uuid
+  eventType          AttendanceEventType @map("event_type")
+  previousStatus     AttendanceStatus?  @map("previous_status")
+  newStatus          AttendanceStatus?  @map("new_status")
+  reason             String?
+  actorId            String?             @map("actor_id") @db.Uuid
+  occurredAt         DateTime            @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  attendanceSheet    AttendanceSheet     @relation(fields: [attendanceSheetId, organizationId], references: [id, organizationId], onDelete: Restrict, map: "attendance_events_sheet_scope_fkey")
+  attendanceRecord   AttendanceRecord?   @relation("AttendanceRecordEvents", fields: [attendanceRecordId, organizationId, attendanceSheetId], references: [id, organizationId, attendanceSheetId], onDelete: Restrict, map: "attendance_events_record_scope_fkey")
+
+  @@index([organizationId, attendanceSheetId, occurredAt])
+  @@index([organizationId, attendanceRecordId, occurredAt])
+  @@map("attendance_events")
 }
 
 enum StudentStatus {

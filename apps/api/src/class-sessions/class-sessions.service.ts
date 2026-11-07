@@ -1,9 +1,11 @@
-import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { UpdateAttendanceDto } from '../attendance/dto/update-attendance.dto';
 import { DemoOrganizationService } from '../common/demo-organization.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ClassGroupInstructorAssignmentsService } from '../class-groups/class-group-instructor-assignments.service';
 import { OccurrenceResolverService } from '../class-groups/occurrence-resolver.service';
+import { AttendanceRosterResolverService } from '../attendance/attendance-roster-resolver.service';
 import { AmbiguousTimeResolutionDto, GenerateClassSessionsDto } from './dto/generate-class-sessions.dto';
 import { ListClassSessionsDto } from './dto/list-class-sessions.dto';
 import { CreateClassSessionDto } from './dto/create-class-session.dto';
@@ -74,6 +76,7 @@ export class ClassSessionsService {
     private readonly prisma: PrismaService,
     private readonly demoOrganization: DemoOrganizationService,
     private readonly occurrenceResolver: OccurrenceResolverService,
+    private readonly attendanceRosterResolver: AttendanceRosterResolverService,
     @Optional() private readonly instructorAssignments?: ClassGroupInstructorAssignmentsService
   ) {}
 
@@ -223,6 +226,150 @@ export class ClassSessionsService {
     return { data };
   }
 
+  /** Strictly read-only attendance view. A GET never creates a sheet or roster. */
+  async getAttendance(id: string) {
+    const organizationId = await this.demoOrganization.getId();
+    const session = await this.prisma.classSession.findFirst({ where: { id, organizationId } });
+    if (!session) throw new NotFoundException('Class session not found');
+    return { data: await this.getAttendanceSnapshot(this.prisma, organizationId, id) };
+  }
+
+  /** Explicit, idempotent roster snapshot initialization for a persisted session. */
+  async initializeAttendance(id: string) {
+    const organizationId = await this.demoOrganization.getId();
+    return this.prisma.$transaction(async (tx) => {
+      // Keep the same lock ordering used by session edit/cancel/reschedule:
+      // organization -> class-group advisory lock -> class-group row -> session row.
+      await this.lockOrganization(tx, organizationId);
+      const initial = await tx.classSession.findFirst({ where: { id, organizationId }, select: { classGroupId: true } });
+      if (!initial) throw new NotFoundException('Class session not found');
+      await this.lockClassGroupSchedule(tx, organizationId, initial.classGroupId);
+      await this.lockClassGroupRow(tx, organizationId, initial.classGroupId);
+      const session = await this.lockSessionRow(tx, organizationId, id);
+
+      const existingSheet = await tx.attendanceSheet.findFirst({ where: { organizationId, classSessionId: id }, select: { id: true } });
+      if (existingSheet) {
+        return { data: await this.getAttendanceSnapshot(tx, organizationId, id), alreadyInitialized: true };
+      }
+      if (session.status === 'CANCELLED') {
+        throw new ConflictException({
+          message: 'Attendance cannot be initialized for a cancelled session.',
+          fields: { sessionId: 'Cancelled sessions cannot have an attendance roster.' }
+        });
+      }
+
+      // Use historical enrollment intervals at the persisted UTC start instant. This intentionally
+      // does not filter on current enrollment or student status.
+      const eligible = await this.attendanceRosterResolver.resolve(tx, organizationId, session.classGroupId, session.startsAt);
+      const snapshotAt = new Date();
+      const sheet = await tx.attendanceSheet.create({
+        data: { organizationId, classSessionId: id, classGroupId: session.classGroupId, rosterSnapshottedAt: snapshotAt }
+      });
+      if (eligible.length) {
+        await tx.attendanceRecord.createMany({
+          data: eligible.map((enrollment) => ({
+            organizationId,
+            attendanceSheetId: sheet.id,
+            classSessionId: id,
+            classGroupId: session.classGroupId,
+            studentId: enrollment.studentId,
+            enrollmentId: enrollment.id
+          }))
+        });
+      }
+      await tx.attendanceEvent.create({
+        data: { organizationId, attendanceSheetId: sheet.id, eventType: 'ROSTER_INITIALIZED', actorId: null }
+      });
+      return { data: await this.getAttendanceSnapshot(tx, organizationId, id), alreadyInitialized: false };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
+  }
+
+  async updateAttendance(id: string, dto: UpdateAttendanceDto) {
+    const duplicateRecordIds = dto.updates.map((item) => item.recordId).filter((value, index, all) => all.indexOf(value) !== index);
+    if (duplicateRecordIds.length) {
+      throw new BadRequestException({
+        message: 'An attendance record may appear only once in an update request.',
+        fields: { updates: 'Remove duplicate attendance record IDs.' }
+      });
+    }
+    const organizationId = await this.demoOrganization.getId();
+    return this.prisma.$transaction(async (tx) => {
+      const { sheet } = await this.lockAttendanceSheetContext(tx, organizationId, id);
+      if (sheet.status !== 'DRAFT') {
+        throw new ConflictException({ message: 'Submitted attendance cannot be edited.', fields: { status: 'Only draft attendance can be changed.' } });
+      }
+
+      const sortedUpdates = [...dto.updates].sort((a, b) => a.recordId.localeCompare(b.recordId));
+      for (const item of sortedUpdates) {
+        await tx.$queryRaw`SELECT "id" FROM "attendance_records" WHERE "id" = ${item.recordId}::uuid AND "organization_id" = ${organizationId}::uuid AND "attendance_sheet_id" = ${sheet.id}::uuid FOR UPDATE`;
+      }
+      const currentRecords = await tx.attendanceRecord.findMany({
+        where: { organizationId, attendanceSheetId: sheet.id, id: { in: sortedUpdates.map((item) => item.recordId) } },
+        select: { id: true, status: true }
+      });
+      if (currentRecords.length !== sortedUpdates.length) {
+        throw new BadRequestException({
+          message: 'One or more attendance records do not belong to this session roster.',
+          fields: { updates: 'Use only record IDs from this session’s attendance sheet.' }
+        });
+      }
+
+      const recordsById = new Map(currentRecords.map((record) => [record.id, record]));
+      let changedCount = 0;
+      for (const item of sortedUpdates) {
+        const current = recordsById.get(item.recordId)!;
+        if (current.status === item.status) continue;
+        await tx.attendanceRecord.update({
+          where: { id: item.recordId },
+          data: { status: item.status, ...(item.status === 'LATE' ? {} : { arrivalAt: null }) }
+        });
+        await tx.attendanceEvent.create({
+          data: {
+            organizationId,
+            attendanceSheetId: sheet.id,
+            attendanceRecordId: item.recordId,
+            eventType: current.status === null ? 'MARKED' : 'CORRECTED',
+            previousStatus: current.status,
+            newStatus: item.status,
+            actorId: null
+          }
+        });
+        changedCount += 1;
+      }
+      if (changedCount) {
+        await tx.attendanceSheet.update({ where: { id: sheet.id }, data: { revision: { increment: 1 } } });
+      }
+      return { data: await this.getAttendanceSnapshot(tx, organizationId, id), changedCount };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
+  }
+
+  async submitAttendance(id: string) {
+    const organizationId = await this.demoOrganization.getId();
+    return this.prisma.$transaction(async (tx) => {
+      const { sheet } = await this.lockAttendanceSheetContext(tx, organizationId, id);
+      if (sheet.status !== 'DRAFT') {
+        throw new ConflictException({ message: 'Attendance has already been submitted.', fields: { status: 'This attendance sheet is already submitted.' } });
+      }
+      await tx.$queryRaw`SELECT "id" FROM "attendance_records" WHERE "organization_id" = ${organizationId}::uuid AND "attendance_sheet_id" = ${sheet.id}::uuid ORDER BY "id" FOR UPDATE`;
+      const unmarkedCount = await tx.attendanceRecord.count({ where: { organizationId, attendanceSheetId: sheet.id, status: null } });
+      if (unmarkedCount > 0) {
+        throw new BadRequestException({
+          message: 'Attendance cannot be submitted while roster records are unmarked.',
+          fields: { status: `Mark all ${unmarkedCount} remaining roster record(s) before submitting.` }
+        });
+      }
+      const submittedAt = new Date();
+      await tx.attendanceSheet.update({
+        where: { id: sheet.id },
+        data: { status: 'SUBMITTED', submittedAt, submittedByActorId: null, revision: { increment: 1 } }
+      });
+      await tx.attendanceEvent.create({
+        data: { organizationId, attendanceSheetId: sheet.id, eventType: 'ROSTER_SUBMITTED', actorId: null }
+      });
+      return { data: await this.getAttendanceSnapshot(tx, organizationId, id), submitted: true };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
+  }
+
   async createOneTime(dto: CreateClassSessionDto) {
     const organizationId = await this.demoOrganization.getId();
     return this.prisma.$transaction(async (tx) => {
@@ -272,6 +419,9 @@ export class ClassSessionsService {
       await this.lockClassGroupRow(tx, organizationId, initial.classGroupId);
       const session = await this.lockSessionRow(tx, organizationId, id);
       this.assertScheduled(session.status);
+      if (dto.sessionDate !== undefined || dto.startTime !== undefined || dto.endTime !== undefined) {
+        await this.assertNoAttendanceSheet(tx, organizationId, id);
+      }
       const nextInstructorId = dto.instructorId ?? session.instructorId;
       const instructors = await this.lockInstructorRows(tx, organizationId, [session.instructorId, nextInstructorId]);
       if (dto.instructorId !== undefined && instructors.get(nextInstructorId) !== 'ACTIVE') this.throwUnavailableInstructor();
@@ -314,6 +464,7 @@ export class ClassSessionsService {
       await this.lockClassGroupSchedule(tx, organizationId, initial.classGroupId);
       await this.lockClassGroupRow(tx, organizationId, initial.classGroupId);
       const session = await this.lockSessionRow(tx, organizationId, id);
+      await this.assertNoAttendanceSheet(tx, organizationId, id);
       this.assertScheduled(session.status);
       const updated = await this.updateLockedSession(tx, organizationId, session.id, {
         status: 'CANCELLED', cancellationReason: dto.reason, updatedAt: new Date()
@@ -332,6 +483,7 @@ export class ClassSessionsService {
       await this.lockClassGroupSchedule(tx, organizationId, initial.classGroupId);
       await this.lockClassGroupRow(tx, organizationId, initial.classGroupId);
       const original = await this.lockSessionRow(tx, organizationId, id);
+      await this.assertNoAttendanceSheet(tx, organizationId, id);
       this.assertScheduled(original.status);
       const replacementInstructorId = dto.instructorId ?? original.instructorId;
       const instructors = await this.lockInstructorRows(tx, organizationId, [original.instructorId, replacementInstructorId]);
@@ -686,6 +838,65 @@ export class ClassSessionsService {
     return this.serializeSession(session);
   }
 
+  private async getAttendanceSnapshot(client: Prisma.TransactionClient | PrismaService, organizationId: string, id: string) {
+    const session = await client.classSession.findFirst({
+      where: { id, organizationId },
+      include: {
+        classGroup: { select: { id: true, name: true } },
+        instructor: { select: { id: true, firstName: true, lastName: true } }
+      }
+    });
+    if (!session) throw new NotFoundException('Class session not found');
+    const sheet = await client.attendanceSheet.findFirst({
+      where: { organizationId, classSessionId: id },
+      include: {
+        records: {
+          orderBy: [{ student: { lastName: 'asc' } }, { student: { firstName: 'asc' } }, { id: 'asc' }],
+          include: { student: { select: { id: true, firstName: true, lastName: true } } }
+        }
+      }
+    });
+    const records = (sheet?.records ?? []).map((record) => ({
+      id: record.id,
+      studentId: record.studentId,
+      student: record.student,
+      enrollmentId: record.enrollmentId,
+      status: record.status,
+      arrivalAt: record.arrivalAt
+    }));
+    const marked = records.filter((record) => record.status !== null).length;
+    return {
+      initialized: Boolean(sheet),
+      session: {
+        id: session.id,
+        organizationId: session.organizationId,
+        classGroupId: session.classGroupId,
+        classGroup: session.classGroup,
+        instructorId: session.instructorId,
+        instructor: session.instructor,
+        sessionDate: session.sessionDate.toISOString().slice(0, 10),
+        startTime: session.startTime,
+        endTime: session.endTime,
+        timeZone: session.timeZone,
+        startsAt: session.startsAt,
+        endsAt: session.endsAt,
+        status: session.status,
+        origin: session.origin,
+        recurringScheduleId: session.recurringScheduleId
+      },
+      sheet: sheet ? {
+        id: sheet.id,
+        status: sheet.status,
+        rosterSnapshottedAt: sheet.rosterSnapshottedAt,
+        revision: sheet.revision,
+        submittedAt: sheet.submittedAt,
+        submittedByActorId: sheet.submittedByActorId
+      } : null,
+      records,
+      summary: { total: records.length, marked, unmarked: records.length - marked }
+    };
+  }
+
   private serializeSession<T extends { sessionDate: Date }>(session: T) {
     const related = session as T & {
       rescheduledFrom?: { sessionDate: Date } | null;
@@ -842,6 +1053,40 @@ export class ClassSessionsService {
     if (status !== 'SCHEDULED') {
       throw new BadRequestException({ message: 'Only scheduled sessions can be changed', fields: { status: 'This session is already cancelled or completed.' } });
     }
+  }
+
+  private async assertNoAttendanceSheet(tx: Prisma.TransactionClient, organizationId: string, sessionId: string) {
+    // Attendance roster initialization must lock this same session row before inserting a sheet.
+    // This keeps the read-and-guard below serialized with the future initialization operation.
+    const sheet = await tx.attendanceSheet.findFirst({
+      where: { organizationId, classSessionId: sessionId },
+      select: { id: true }
+    });
+    if (sheet) {
+      throw new ConflictException({
+        message: 'This session has an attendance sheet and cannot be changed',
+        fields: { sessionId: 'Attendance has been initialized. Session time, cancellation, and rescheduling are locked.' }
+      });
+    }
+  }
+
+  private async lockAttendanceSheetContext(tx: Prisma.TransactionClient, organizationId: string, sessionId: string) {
+    // Shared organization -> class-group -> session lock order prevents races with session
+    // edits/cancellation/rescheduling and with concurrent attendance operations.
+    await this.lockOrganization(tx, organizationId);
+    const initial = await tx.classSession.findFirst({ where: { id: sessionId, organizationId }, select: { classGroupId: true } });
+    if (!initial) throw new NotFoundException('Class session not found');
+    await this.lockClassGroupSchedule(tx, organizationId, initial.classGroupId);
+    await this.lockClassGroupRow(tx, organizationId, initial.classGroupId);
+    await this.lockSessionRow(tx, organizationId, sessionId);
+    const sheetRows = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "attendance_sheets"
+      WHERE "organization_id" = ${organizationId}::uuid AND "class_session_id" = ${sessionId}::uuid
+      FOR UPDATE
+    `;
+    if (!sheetRows.length) throw new NotFoundException('Attendance sheet not found for this session');
+    const sheet = await tx.attendanceSheet.findFirstOrThrow({ where: { id: sheetRows[0].id, organizationId } });
+    return { sheet };
   }
 
   private async lockSessionRow(tx: Prisma.TransactionClient, organizationId: string, id: string) {

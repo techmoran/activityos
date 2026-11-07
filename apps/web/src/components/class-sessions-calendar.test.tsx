@@ -100,8 +100,20 @@ describe('Provider Class Sessions calendar diagnostics', () => {
     expect(within(projectionDialog).getByText('Asha Rao')).toBeTruthy();
     expect(within(projectionDialog).getByText(/America\/New_York · Calendar dates use America\/Los_Angeles/)).toBeTruthy();
     expect(within(projectionDialog).getByText(/2026-11-03T22:00:00.000Z/)).toBeTruthy();
+    expect(within(projectionDialog).queryByRole('link', { name: 'Attendance' })).toBeNull();
     expect(within(projectionDialog).queryByRole('button', { name: 'Edit' })).toBeNull();
     expect(within(projectionDialog).queryByRole('button', { name: /Cancel session/ })).toBeNull();
+  });
+
+  it('links persisted session details to attendance using the saved session ID', async () => {
+    const { requests } = mockCalendar();
+    const user = userEvent.setup();
+    render(<ClassSessionsCalendar />);
+    await user.click(await screen.findByRole('button', { name: /Bharatanatyam Beginners.*9:00 AM–10:00 AM.*Meera Shah/ }));
+    const dialog = await screen.findByRole('dialog');
+    const attendanceLink = within(dialog).getByRole('link', { name: 'Attendance' });
+    expect(attendanceLink.getAttribute('href')).toBe('/class-sessions/session-1/attendance');
+    expect(requests).toContain('http://localhost:4000/api/v1/class-sessions/session-1');
   });
 
   it('summarizes pause, assignment, timezone, DST, overlap and recurrence diagnostics by date and group', async () => {

@@ -400,6 +400,10 @@ function ClassGroupForm({ group, onClose, onSaved }: { group: ClassGroup | null;
   const [success, setSuccess] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const lock = useRef(false);
+  const savedTimer = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (savedTimer.current !== null) window.clearTimeout(savedTimer.current);
+  }, []);
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (lock.current) return;
@@ -414,7 +418,8 @@ function ClassGroupForm({ group, onClose, onSaved }: { group: ClassGroup | null;
     try {
       const body = { name: name.trim(), description: description.trim() || null, ...(!group ? { instructorId } : {}), capacity: Number(capacity), ...(group ? { status } : {}) };
       await apiRequest(group ? `/class-groups/${group.id}` : '/class-groups', { method: group ? 'PATCH' : 'POST', ...jsonBody(body) });
-      setSuccess(true); window.setTimeout(onSaved, 450);
+      setSuccess(true);
+      savedTimer.current = window.setTimeout(() => { savedTimer.current = null; onSaved(); }, 450);
     } catch (err) { if (err instanceof ApiError && err.fields) setErrors(err.fields); setError(errorText(err)); }
     finally { setSubmitting(false); lock.current = false; }
   }
@@ -459,6 +464,11 @@ function ScheduleForm({ groupId, timezone, schedule, initialVersions, scheduleVe
   const [success, setSuccess] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const lock = useRef(false);
+  const savedTimer = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (savedTimer.current !== null) window.clearTimeout(savedTimer.current);
+  }, []);
 
   const requiresAnchorConfirmation = Boolean(schedule && (!baseVersion || baseVersion.anchorProvenance === 'MIGRATION_INFERRED'));
 
@@ -515,7 +525,7 @@ function ScheduleForm({ groupId, timezone, schedule, initialVersions, scheduleVe
       const notice = schedule
         ? `Schedule version saved for ${effectiveFrom}. Calendar projection and session generation still use the existing timetable; no sessions were regenerated.`
         : 'Schedule and initial provider-confirmed version saved. Calendar projection and session generation still use the legacy weekly timetable until a later cutover.';
-      window.setTimeout(() => onSaved(notice), 450);
+      savedTimer.current = window.setTimeout(() => { savedTimer.current = null; onSaved(notice); }, 450);
     } catch (err) {
       setError(errorText(err));
       if (err instanceof ApiError) setFieldErrors(err.fields ?? {});
