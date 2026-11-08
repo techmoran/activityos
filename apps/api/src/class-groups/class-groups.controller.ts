@@ -1,4 +1,6 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import type { Response } from 'express';
+import { MaterializeOccurrenceDto } from '../class-sessions/dto/materialize-occurrence.dto';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Res } from '@nestjs/common';
 import { CreateClassGroupDto } from './dto/create-class-group.dto';
 import { ListClassGroupsQueryDto } from './dto/list-class-groups-query.dto';
 import { CreateRecurringScheduleDto, UpdateRecurringScheduleDto } from './dto/recurring-schedule.dto';
@@ -117,6 +119,18 @@ export class ClassGroupsController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Param('scheduleId', new ParseUUIDPipe()) scheduleId: string
   ) { return this.classGroupsService.deleteSchedule(id, scheduleId); }
+
+  @Post(':id/schedules/:scheduleId/materialize')
+  async materializeOccurrence(
+    @Param('id', new ParseUUIDPipe()) classGroupId: string,
+    @Param('scheduleId', new ParseUUIDPipe()) scheduleId: string,
+    @Body() dto: MaterializeOccurrenceDto,
+    @Res({ passthrough: true }) response: Response
+  ) {
+    const result = await this.classSessionsService.materializeOccurrence(classGroupId, scheduleId, dto);
+    response.status(result.data.created ? 201 : 200);
+    return result;
+  }
 
   @Post(':id/schedules/:scheduleId/generate')
   generateSessions(

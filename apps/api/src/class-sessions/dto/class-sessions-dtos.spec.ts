@@ -1,3 +1,4 @@
+import { MaterializeOccurrenceDto } from './materialize-occurrence.dto';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { CreateClassSessionDto } from './create-class-session.dto';
@@ -43,4 +44,11 @@ describe('class session DTO validation', () => {
     expect((await validate(plainToInstance(RescheduleClassSessionDto, { sessionDate: '2030-03-06', startTime: 'bad', endTime: '19:00' })))
       .map((error) => error.property)).toContain('startTime');
   });
+  it('accepts only materialization identity expectations and validates all UUIDs', async () => {
+    const body = { sourceOccurrenceDate: '2030-03-04', expectedScheduleVersionId: '11111111-1111-4111-8111-111111111111', expectedTimezoneVersionId: '22222222-2222-4222-8222-222222222222', expectedInstructorAssignmentId: '33333333-3333-4333-8333-333333333333' };
+    expect(await validate(plainToInstance(MaterializeOccurrenceDto, body))).toHaveLength(0);
+    expect((await validate(plainToInstance(MaterializeOccurrenceDto, { ...body, expectedTimezoneVersionId: 'invalid', sourceOccurrenceDate: 'not-a-date' }))).map((e) => e.property)).toEqual(expect.arrayContaining(['sourceOccurrenceDate', 'expectedTimezoneVersionId']));
+    expect((await validate(plainToInstance(MaterializeOccurrenceDto, { ...body, organizationId: body.expectedScheduleVersionId }), { whitelist: true, forbidNonWhitelisted: true })).map((e) => e.property)).toContain('organizationId');
+  });
+
 });

@@ -5,11 +5,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { ClassSessionsCalendar } from './class-sessions-calendar';
 
+const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: navigate }) }));
 vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a> }));
 vi.mock('./management-shell', () => ({ ManagementShell: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
 
 afterEach(() => {
   cleanup();
+  navigate.mockClear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();
@@ -65,13 +68,14 @@ const diagnosticFixture = {
 };
 
 function ok(data: unknown) { return { ok: true, json: async () => ({ data }) }; }
-function mockCalendar(options: { calendar?: typeof diagnosticFixture | { timeZone: string; entries: never[]; skippedOccurrences: never[]; pauseSuppressedOccurrences: never[]; unresolvedOccurrences: never[]; diagnostics: never[] }; calendarError?: boolean; createError?: boolean; creationGate?: Promise<void> } = {}) {
+function mockCalendar(options: { calendar?: typeof diagnosticFixture | { timeZone: string; entries: never[]; skippedOccurrences: never[]; pauseSuppressedOccurrences: never[]; unresolvedOccurrences: never[]; diagnostics: never[] }; calendarError?: boolean; createError?: boolean; creationGate?: Promise<void>; materialize?: () => unknown | Promise<unknown> } = {}) {
   const requests: string[] = [];
   const calls: { url: string; init?: RequestInit }[] = [];
   let created: typeof persisted | undefined;
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     requests.push(url); calls.push({ url, init });
+    if (url.endsWith('/materialize') && init?.method === 'POST') return options.materialize ? options.materialize() : ok({ session: persisted, created: false });
     if (url.endsWith('/class-sessions') && init?.method === 'POST') {
       if (options.creationGate) await options.creationGate;
       if (options.createError) return { ok: false, status: 400, json: async () => ({ error: { message: 'This instructor already has a session at that time.' } }) };
@@ -311,5 +315,74 @@ describe('Calendar same-day slot boundaries', () => {
     await screen.findByRole('button', { name: /Bharatanatyam Beginners.*10:30 PM–11:30 PM/ });
     expect(screen.queryAllByRole('button', { name: /Create session on .* at 11:00 PM/ })).toHaveLength(0);
     expect(screen.getAllByRole('button', { name: /Create session on .* at 10:00 PM/ })).toHaveLength(6);
+  });
+});
+
+async function attendanceConfirmation() {
+  const user = userEvent.setup(); render(<ClassSessionsCalendar />);
+  await user.click(await screen.findByRole('button', { name: /Bharatanatyam Beginners.*5:00 PM–6:00 PM.*Asha Rao/ }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Take Attendance' }));
+  return user;
+}
+
+describe('Projected recurring attendance materialization', () => {
+  it.each([true, false])('requires confirmation, passes only identity expectations, and navigates for created=%s', async (created) => {
+    const api = mockCalendar({ materialize: () => ok({ session: persisted, created }) });
+    const user = await attendanceConfirmation();
+    expect(screen.getByRole('heading', { name: 'Save this occurrence for attendance?' })).toBeTruthy();
+    expect(api.calls.filter((c) => c.init?.method === 'POST')).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Confirm and open attendance' }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/class-sessions/session-1/attendance'));
+    const calls = api.calls.filter((c) => c.init?.method === 'POST'); expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe('http://localhost:4000/api/v1/class-groups/group-1/schedules/schedule-1/materialize');
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ sourceOccurrenceDate: localToday, expectedScheduleVersionId: projected.scheduleVersionId, expectedTimezoneVersionId: projected.timezoneVersionId, expectedInstructorAssignmentId: projected.instructorAssignmentId });
+    expect(api.calls.some((c) => c.url.endsWith('/attendance/initialize'))).toBe(false);
+  });
+
+  it('blocks repeated confirmation while materialization is pending', async () => {
+    let resolve!: (value: unknown) => void; const pending = new Promise((done) => { resolve = done; });
+    const api = mockCalendar({ materialize: () => pending }); await attendanceConfirmation();
+    const button = screen.getByRole('button', { name: 'Confirm and open attendance' }); fireEvent.click(button); fireEvent.click(button);
+    expect(api.calls.filter((c) => c.url.endsWith('/materialize'))).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Opening attendance…' })).toHaveProperty('disabled', true);
+    await act(async () => resolve(ok({ session: persisted, created: true })));
+    expect(navigate).toHaveBeenCalledTimes(1);
+  });
+
+  it('allows a safe same-identity retry after a lost response', async () => {
+    let attempts = 0; const api = mockCalendar({ materialize: () => ++attempts === 1 ? Promise.reject(new Error('Connection lost; retry safely.')) : ok({ session: persisted, created: false }) });
+    const user = await attendanceConfirmation(); await user.click(screen.getByRole('button', { name: 'Confirm and open attendance' }));
+    expect((await screen.findAllByText('Connection lost; retry safely.')).length).toBeGreaterThan(0); expect(navigate).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Confirm and open attendance' }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
+    const calls = api.calls.filter((c) => c.url.endsWith('/materialize')); expect(calls).toHaveLength(2); expect(calls[0].init?.body).toBe(calls[1].init?.body);
+  });
+
+  it('requires a calendar refresh and new confirmation after a stale/paused conflict', async () => {
+    const api = mockCalendar({ materialize: () => ({ ok: false, status: 409, json: async () => ({ error: { message: 'This recurring date is paused. Refresh the calendar.', reasonCode: 'PAUSED' } }) }) });
+    const user = await attendanceConfirmation(); await user.click(screen.getByRole('button', { name: 'Confirm and open attendance' }));
+    expect((await screen.findAllByText('This recurring date is paused. Refresh the calendar.')).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Confirm and open attendance' })).toBeNull(); expect(navigate).not.toHaveBeenCalled();
+    const reads = api.requests.filter((url) => url.includes('/calendar?')).length;
+    await user.click(screen.getByRole('button', { name: 'Refresh calendar' }));
+    await waitFor(() => expect(api.requests.filter((url) => url.includes('/calendar?')).length).toBeGreaterThan(reads));
+    expect(api.calls.filter((c) => c.url.endsWith('/materialize'))).toHaveLength(1);
+  });
+
+  it.each([false, true])('opens cancelled source details without recreating or navigating (replacement=%s)', async (replacement) => {
+    mockCalendar({ materialize: () => ok({ session: { ...persisted, status: 'CANCELLED', rescheduledTo: replacement ? { id: 'replacement-session', sessionDate: localToday } : null }, created: false }) });
+    const user = await attendanceConfirmation(); await user.click(screen.getByRole('button', { name: 'Confirm and open attendance' }));
+    await waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('link', { name: 'Attendance' })).toBeTruthy());
+    expect(navigate).not.toHaveBeenCalled();
+    if (replacement) expect(screen.getByRole('link', { name: 'View replacement attendance' }).getAttribute('href')).toBe('/class-sessions/replacement-session/attendance');
+    else expect(screen.getByText(/It was not recreated/)).toBeTruthy();
+  });
+
+  it('aborts an abandoned request and ignores its late result', async () => {
+    let resolve!: (value: unknown) => void; const pending = new Promise((done) => { resolve = done; });
+    const api = mockCalendar({ materialize: () => pending }); await attendanceConfirmation();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm and open attendance' })); cleanup();
+    expect(api.calls.find((c) => c.url.endsWith('/materialize'))?.init?.signal?.aborted).toBe(true);
+    await act(async () => resolve(ok({ session: persisted, created: true }))); expect(navigate).not.toHaveBeenCalled();
   });
 });

@@ -1,10 +1,11 @@
+import { MaterializeOccurrenceDto } from './dto/materialize-occurrence.dto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { UpdateAttendanceDto } from '../attendance/dto/update-attendance.dto';
 import { DemoOrganizationService } from '../common/demo-organization.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ClassGroupInstructorAssignmentsService } from '../class-groups/class-group-instructor-assignments.service';
-import { OccurrenceResolverService } from '../class-groups/occurrence-resolver.service';
+import { OccurrenceResolverService, ResolvedOccurrence } from '../class-groups/occurrence-resolver.service';
 import { AttendanceRosterResolverService } from '../attendance/attendance-roster-resolver.service';
 import { AmbiguousTimeResolutionDto, GenerateClassSessionsDto } from './dto/generate-class-sessions.dto';
 import { ListClassSessionsDto } from './dto/list-class-sessions.dto';
@@ -143,10 +144,11 @@ export class ClassSessionsService {
       this.prisma.classSession.findMany({
         where: {
           organizationId,
-          sessionDate: { gte: fromDate, lte: toDate },
+          OR: [{ sessionDate: { gte: fromDate, lte: toDate } }, { sourceOccurrenceDate: { gte: fromDate, lte: toDate } }],
           ...(query.classGroupId ? { classGroupId: query.classGroupId } : {})
         },
         orderBy: [{ sessionDate: 'asc' }, { startTime: 'asc' }, { id: 'asc' }],
+        omit: { sourceOccurrenceDate: false },
         include: {
           classGroup: { select: { id: true, name: true, status: true } },
           instructor: { select: { id: true, firstName: true, lastName: true, status: true } },
@@ -161,8 +163,10 @@ export class ClassSessionsService {
 
     const existingOccurrences = new Set(persistedRows
       .filter((session) => session.recurringScheduleId !== null)
-      .map((session) => `${session.recurringScheduleId}:${session.sessionDate.toISOString().slice(0, 10)}`));
+      .map((session) => `${session.recurringScheduleId}:${(session.sourceOccurrenceDate ?? session.sessionDate).toISOString().slice(0, 10)}`));
     const persisted = persistedRows
+      .filter((session) => session.sessionDate >= fromDate && session.sessionDate <= toDate)
+      .map(({ sourceOccurrenceDate: _sourceDate, ...session }) => { void _sourceDate; return session; })
       .filter((session) => (!query.instructorId || session.instructorId === query.instructorId) && (!query.status || session.status === query.status))
       .map((session) => ({ ...this.serializeSession(session), entryType: 'PERSISTED' as const }));
 
@@ -532,6 +536,130 @@ export class ClassSessionsService {
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
   }
 
+  async materializeOccurrence(classGroupId: string, scheduleId: string, dto: MaterializeOccurrenceDto) {
+    const organizationId = await this.demoOrganization.getId();
+    try { if (dto.sourceOccurrenceDate.startsWith('0000')) throw new Error('PostgreSQL dates have no year zero'); getIsoWeekday(dto.sourceOccurrenceDate); }
+    catch { throw new BadRequestException({ message: 'Use a valid local occurrence date.', fields: { sourceOccurrenceDate: 'Use a valid YYYY-MM-DD calendar date.' } }); }
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        return await this.prisma.$transaction(async (tx) => {
+          await this.lockOrganization(tx, organizationId);
+          await this.lockClassGroupSchedule(tx, organizationId, classGroupId);
+          await this.lockClassGroupRow(tx, organizationId, classGroupId);
+          const rows = await tx.$queryRaw<Array<{ id: string }>>`
+            SELECT "id" FROM "recurring_schedules"
+            WHERE "id" = ${scheduleId}::uuid AND "organization_id" = ${organizationId}::uuid
+              AND "class_group_id" = ${classGroupId}::uuid FOR UPDATE
+          `;
+          if (!rows.length) throw new NotFoundException('Recurring schedule not found');
+          const sourceDate = this.calendarDate(dto.sourceOccurrenceDate);
+          // Identity precedes configuration validation: existing dated state is authoritative,
+          // including cancelled, completed, edited and rescheduled source sessions.
+          const existing = await tx.classSession.findFirst({
+            where: { organizationId, classGroupId, recurringScheduleId: scheduleId, sourceOccurrenceDate: sourceDate }, select: { id: true }
+          });
+          if (existing) {
+            await this.lockSessionRow(tx, organizationId, existing.id);
+            return { data: { session: await this.getSessionDetail(tx, organizationId, existing.id), created: false } };
+          }
+          const dateCollision = await tx.classSession.findFirst({
+            where: { organizationId, recurringScheduleId: scheduleId, sessionDate: sourceDate },
+            select: { id: true, sourceOccurrenceDate: true }
+          });
+          if (dateCollision) this.materializationConflict(
+            dateCollision.sourceOccurrenceDate ? 'OCCURRENCE_DATE_COLLISION' : 'LEGACY_IDENTITY_UNKNOWN',
+            'A saved session already occupies this schedule/date with a different or unknown source identity. Open the saved session for review; it will not be changed.'
+          );
+          const group = await tx.classGroup.findFirstOrThrow({ where: { id: classGroupId, organizationId }, select: { status: true } });
+          const schedule = await tx.recurringSchedule.findFirstOrThrow({ where: { id: scheduleId, classGroupId, organizationId }, select: { archivedAt: true } });
+          if (group.status !== 'ACTIVE' || schedule.archivedAt) this.materializationConflict('INACTIVE_RECURRENCE', 'This class group or recurring schedule is inactive or archived. Refresh the calendar.');
+          const [resolution] = await this.occurrenceResolver.resolveOccurrencesWithinTransaction(tx, organizationId, [classGroupId], dto.sourceOccurrenceDate, dto.sourceOccurrenceDate);
+          const matches = resolution.resolvedOccurrences.filter((item) => item.scheduleId === scheduleId && item.localDate === dto.sourceOccurrenceDate);
+          if (matches.length !== 1) {
+            const paused = resolution.pauseSuppressedOccurrences.some((item) => item.scheduleId === scheduleId && item.localDate === dto.sourceOccurrenceDate);
+            const diagnostic = resolution.diagnostics.find((item) => item.scheduleId === scheduleId);
+            this.materializationConflict(paused ? 'PAUSED' : diagnostic?.reasonCode ?? 'OCCURRENCE_NOT_RESOLVABLE', paused ? 'This recurring date is paused. Refresh the calendar.' : diagnostic?.message ?? 'This date no longer resolves to exactly one recurring occurrence. Refresh its schedule details.');
+          }
+          const occurrence = matches[0];
+          if (occurrence.scheduleVersionId !== dto.expectedScheduleVersionId || occurrence.timezoneVersionId !== dto.expectedTimezoneVersionId || occurrence.instructorAssignmentId !== dto.expectedInstructorAssignmentId) {
+            this.materializationConflict('STALE_PROJECTION', 'The recurrence version, timezone or instructor assignment changed. Refresh the calendar and confirm the updated occurrence.');
+          }
+          const instructors = await this.lockInstructorRows(tx, organizationId, [occurrence.instructorId]);
+          if (instructors.get(occurrence.instructorId) !== 'ACTIVE') this.materializationConflict('INACTIVE_ASSIGNED_INSTRUCTOR', 'The effective instructor is no longer active. Refresh the calendar.');
+          await this.assertNoMaterializationConflict(tx, organizationId, occurrence);
+          const created = await tx.classSession.create({ data: {
+            organizationId, classGroupId, recurringScheduleId: scheduleId,
+            sourceOccurrenceDate: sourceDate, sessionDate: sourceDate,
+            recurringScheduleVersionId: occurrence.scheduleVersionId,
+            instructorId: occurrence.instructorId, instructorAssignmentId: occurrence.instructorAssignmentId,
+            origin: 'GENERATED', startTime: occurrence.localStartTime, endTime: occurrence.localEndTime,
+            timeZone: occurrence.timezone, startsAt: new Date(occurrence.startsAt), endsAt: new Date(occurrence.endsAt), status: 'SCHEDULED'
+          } });
+          await this.writeHistory(tx, organizationId, created.id, 'CREATED', null, {
+            ...this.sessionSnapshot(created), source: 'RECURRING_OCCURRENCE_MATERIALIZATION', origin: 'GENERATED',
+            recurringScheduleId: scheduleId, sourceOccurrenceDate: dto.sourceOccurrenceDate,
+            recurringScheduleVersionId: occurrence.scheduleVersionId,
+            instructorAssignmentId: occurrence.instructorAssignmentId, timezoneVersionId: occurrence.timezoneVersionId,
+            ambiguousTimeResolution: occurrence.ambiguousTimeResolution
+          });
+          return { data: { session: await this.getSessionDetail(tx, organizationId, created.id), created: true } };
+        }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 15000 });
+      } catch (error) {
+        // The failed transaction has ended before relookup; never query an aborted transaction.
+        if (error instanceof Prisma.PrismaClientKnownRequestError && ['P2002', 'P2034'].includes(error.code)) {
+          if (attempt < 2) continue;
+          this.materializationConflict('MATERIALIZATION_RACE', 'The occurrence changed during persistence. Refresh the calendar and retry.');
+        }
+        throw error;
+      }
+    }
+    throw new Error('Unreachable materialization retry state');
+  }
+
+  private materializationConflict(reasonCode: string, message: string): never {
+    throw new ConflictException({ message, reasonCode, fields: { sourceOccurrenceDate: message } });
+  }
+
+  private async assertNoMaterializationConflict(tx: Prisma.TransactionClient, organizationId: string, occurrence: ResolvedOccurrence) {
+    const startsAt = new Date(occurrence.startsAt);
+    const endsAt = new Date(occurrence.endsAt);
+    const persistedConflict = await tx.classSession.findFirst({
+      where: { organizationId, instructorId: occurrence.instructorId, status: 'SCHEDULED', startsAt: { lt: endsAt }, endsAt: { gt: startsAt } },
+      select: { id: true, classGroup: { select: { name: true } } }
+    });
+    if (persistedConflict) this.materializationConflict('INSTRUCTOR_SESSION_CONFLICT', `The effective instructor already has an overlapping saved session with "${persistedConflict.classGroup.name}" (${persistedConflict.id}).`);
+    // Local dates can differ around organization timezone-version boundaries. ±2 days
+    // conservatively covers same-day rules at all supported ±14-hour timezone offsets.
+    const shift = (days: number) => { const date = this.calendarDate(occurrence.localDate); date.setUTCDate(date.getUTCDate() + days); return date.getUTCFullYear() < 1 ? '0001-01-01' : date.getUTCFullYear() > 9999 ? '9999-12-31' : date.toISOString().slice(0, 10); };
+    const from = shift(-2), to = shift(2);
+    const assignments = await tx.classGroupInstructorAssignment.findMany({
+      where: { organizationId, instructorId: occurrence.instructorId, effectiveFrom: { lte: this.calendarDate(to) }, OR: [{ effectiveTo: null }, { effectiveTo: { gt: this.calendarDate(from) } }], classGroup: { status: 'ACTIVE' } },
+      select: { classGroupId: true, effectiveFrom: true, effectiveTo: true }
+    });
+    const groupIds = [...new Set([occurrence.classGroupId, ...assignments.map((item) => item.classGroupId)])].sort();
+    const resolutions = await this.occurrenceResolver.resolveOccurrencesWithinTransaction(tx, organizationId, groupIds, from, to);
+    const projected = resolutions.flatMap((result) => [...result.resolvedOccurrences, ...result.unresolvedOccurrences]);
+    const scheduleIds = [...new Set(projected.map((item) => item.scheduleId))];
+    const shadows = scheduleIds.length ? await tx.classSession.findMany({
+      where: { organizationId, recurringScheduleId: { in: scheduleIds }, OR: [{ sourceOccurrenceDate: { gte: this.calendarDate(from), lte: this.calendarDate(to) } }, { sessionDate: { gte: this.calendarDate(from), lte: this.calendarDate(to) } }] },
+      select: { recurringScheduleId: true, sourceOccurrenceDate: true, sessionDate: true }
+    }) : [];
+    const savedKeys = new Set(shadows.map((item) => `${item.recurringScheduleId}:${(item.sourceOccurrenceDate ?? item.sessionDate).toISOString().slice(0, 10)}`));
+    for (const other of projected) {
+      if (other.scheduleId === occurrence.scheduleId && other.localDate === occurrence.localDate) continue;
+      if (savedKeys.has(`${other.scheduleId}:${other.localDate}`)) continue;
+      const ownsInstructor = other.instructorId === occurrence.instructorId || (!other.instructorId && assignments.some((assignment) => assignment.classGroupId === other.classGroupId && assignment.effectiveFrom <= this.calendarDate(other.localDate) && (!assignment.effectiveTo || assignment.effectiveTo > this.calendarDate(other.localDate))));
+      if (!ownsInstructor) continue;
+      if (other.startsAt && other.endsAt) {
+        if (intervalsOverlap(startsAt, endsAt, new Date(other.startsAt), new Date(other.endsAt))) this.materializationConflict('INSTRUCTOR_PROJECTION_CONFLICT', `The effective instructor has an overlapping recurring occurrence with "${other.classGroupName}" on ${other.localDate}.`);
+      } else {
+        const earliest = new Date(this.calendarDate(other.localDate).getTime() - 14 * 3600000);
+        const latest = new Date(this.calendarDate(other.localDate).getTime() + 38 * 3600000);
+        if (intervalsOverlap(startsAt, endsAt, earliest, latest)) this.materializationConflict('UNRESOLVED_INSTRUCTOR_CONFLICT', `An occurrence for this instructor in "${other.classGroupName}" has unresolved scheduling configuration. Resolve its diagnostics before saving this occurrence.`);
+      }
+    }
+  }
+
   async generateFromSchedule(classGroupId: string, scheduleId: string, dto: GenerateClassSessionsDto) {
     const organizationId = await this.demoOrganization.getId();
     await this.instructorAssignments?.synchronizeCurrentMirrors(organizationId, classGroupId);
@@ -596,11 +724,14 @@ export class ClassSessionsService {
           where: {
             organizationId,
             recurringScheduleId: schedule.id,
-            sessionDate: { in: occurrenceDates.map((date) => this.calendarDate(date)) }
+            OR: [
+              { sessionDate: { in: occurrenceDates.map((date) => this.calendarDate(date)) } },
+              { sourceOccurrenceDate: { in: occurrenceDates.map((date) => this.calendarDate(date)) } }
+            ]
           },
-          select: { sessionDate: true }
+          select: { sessionDate: true, sourceOccurrenceDate: true }
         }) : [];
-        const existingDates = new Set(existingRows.map((row) => row.sessionDate.toISOString().slice(0, 10)));
+        const existingDates = new Set(existingRows.flatMap((row) => [row.sessionDate.toISOString().slice(0, 10), ...(row.sourceOccurrenceDate ? [row.sourceOccurrenceDate.toISOString().slice(0, 10)] : [])]).filter((date) => occurrenceDates.includes(date)));
 
         const weeklySchedules = occurrenceDates.length ? await tx.recurringSchedule.findMany({
           where: {

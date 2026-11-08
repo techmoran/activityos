@@ -387,47 +387,60 @@ export class OccurrenceResolverService {
     return result;
   }
 
+  /** Internal write-path entry point: resolve in the caller's locked transaction, without opening another snapshot. */
+  async resolveOccurrencesWithinTransaction(tx: Prisma.TransactionClient, organizationId: string, classGroupIds: string[], fromDate: string, toDate: string): Promise<OccurrenceResolution[]> {
+    this.validateRange(fromDate, toDate);
+    const requestedIds = [...new Set(classGroupIds)].sort();
+    if (!requestedIds.length) return [];
+    const snapshots = await this.loadSnapshot(tx, organizationId, requestedIds);
+    return snapshots.map((data) => this.resolveLoadedOccurrences(organizationId, fromDate, toDate, data));
+  }
+
   private async loadReadOnlySnapshot(organizationId: string, classGroupIds: string[]): Promise<ResolverData[]> {
     const requestedIds = [...new Set(classGroupIds)].sort();
     if (!requestedIds.length) return [];
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');
-      const groups = await tx.classGroup.findMany({
-        where: { id: { in: requestedIds }, organizationId }, orderBy: { id: 'asc' },
-        select: {
-          id: true, name: true, organizationId: true,
-          recurringSchedules: {
-            where: { archivedAt: null }, orderBy: { id: 'asc' }, select: {
-              id: true, classGroupId: true,
-              versions: { orderBy: [{ effectiveFrom: 'asc' }, { id: 'asc' }], select: {
-                id: true, timezoneVersionId: true, effectiveFrom: true, effectiveTo: true, anchorLocalDate: true,
-                anchorProvenance: true, provenance: true, frequency: true, interval: true, pattern: true, weekdayMask: true,
-                dayOfMonth: true, ordinal: true, weekday: true, startTime: true, endTime: true, ambiguousTimeResolution: true,
-                timezoneVersion: { select: { id: true, timezone: true, effectiveFrom: true, effectiveTo: true, provenance: true } }
-              } },
-              pauses: { where: { cancelledAt: null }, orderBy: [{ startsOn: 'asc' }, { id: 'asc' }], select: { id: true, startsOn: true, endsBefore: true } }
-            }
-          }
-        }
-      });
-      const [timezones, assignments] = await Promise.all([
-        tx.organizationTimezoneVersion.findMany({ where: { organizationId }, orderBy: [{ effectiveFrom: 'asc' }, { id: 'asc' }] }),
-        tx.classGroupInstructorAssignment.findMany({
-          where: { organizationId, classGroupId: { in: requestedIds } }, orderBy: [{ effectiveFrom: 'asc' }, { id: 'asc' }],
-          select: {
-            id: true, instructorId: true, effectiveFrom: true, effectiveTo: true, provenance: true,
-            classGroupId: true,
-            instructor: { select: { id: true, organizationId: true, firstName: true, lastName: true, status: true } }
-          }
-        })
-      ]);
-      return groups.map((group) => ({
-        group: { id: group.id, name: group.name, organizationId: group.organizationId },
-        schedules: group.recurringSchedules,
-        timezones,
-        assignments: assignments.filter((assignment) => assignment.classGroupId === group.id)
-      } as ResolverData));
+      return this.loadSnapshot(tx, organizationId, requestedIds);
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }
+
+  private async loadSnapshot(tx: Prisma.TransactionClient, organizationId: string, requestedIds: string[]): Promise<ResolverData[]> {
+  const groups = await tx.classGroup.findMany({
+    where: { id: { in: requestedIds }, organizationId }, orderBy: { id: 'asc' },
+    select: {
+      id: true, name: true, organizationId: true,
+      recurringSchedules: {
+        where: { archivedAt: null }, orderBy: { id: 'asc' }, select: {
+          id: true, classGroupId: true,
+          versions: { orderBy: [{ effectiveFrom: 'asc' }, { id: 'asc' }], select: {
+            id: true, timezoneVersionId: true, effectiveFrom: true, effectiveTo: true, anchorLocalDate: true,
+            anchorProvenance: true, provenance: true, frequency: true, interval: true, pattern: true, weekdayMask: true,
+            dayOfMonth: true, ordinal: true, weekday: true, startTime: true, endTime: true, ambiguousTimeResolution: true,
+            timezoneVersion: { select: { id: true, timezone: true, effectiveFrom: true, effectiveTo: true, provenance: true } }
+          } },
+          pauses: { where: { cancelledAt: null }, orderBy: [{ startsOn: 'asc' }, { id: 'asc' }], select: { id: true, startsOn: true, endsBefore: true } }
+        }
+      }
+    }
+  });
+  const [timezones, assignments] = await Promise.all([
+    tx.organizationTimezoneVersion.findMany({ where: { organizationId }, orderBy: [{ effectiveFrom: 'asc' }, { id: 'asc' }] }),
+    tx.classGroupInstructorAssignment.findMany({
+      where: { organizationId, classGroupId: { in: requestedIds } }, orderBy: [{ effectiveFrom: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true, instructorId: true, effectiveFrom: true, effectiveTo: true, provenance: true,
+        classGroupId: true,
+        instructor: { select: { id: true, organizationId: true, firstName: true, lastName: true, status: true } }
+      }
+    })
+  ]);
+  return groups.map((group) => ({
+    group: { id: group.id, name: group.name, organizationId: group.organizationId },
+    schedules: group.recurringSchedules,
+    timezones,
+    assignments: assignments.filter((assignment) => assignment.classGroupId === group.id)
+  } as ResolverData));
   }
 
   private resolveTimezone(rule: RecurrenceDefinition, date: string, versions: ResolverData['timezones']): TimezoneResolution {

@@ -102,3 +102,34 @@ Creation, editing, cancellation, and rescheduling append `ClassSessionHistory` e
 ## Local-only security note
 
 This milestone intentionally has no authentication. It is for local development with synthetic data only. Do not deploy it or place real student information in it until authentication, authorization, privacy, and security controls are implemented and reviewed.
+
+### Recurring occurrence attendance (Stage 6A)
+
+Calendar projections offer **Take Attendance**, followed by explicit confirmation to save or resolve that dated occurrence. Opening details and navigating remain read-only. The existing Attendance page still requires explicit roster initialization; autosave and submission are unchanged.
+
+`POST /api/v1/class-groups/:classGroupId/schedules/:scheduleId/materialize` accepts:
+
+```json
+{
+  "sourceOccurrenceDate": "2030-01-07",
+  "expectedScheduleVersionId": "<UUID>",
+  "expectedTimezoneVersionId": "<UUID>",
+  "expectedInstructorAssignmentId": "<UUID>"
+}
+```
+
+The response contains the existing session detail shape, for example (abbreviated) `{ "data": { "session": { "id": "<UUID>", "status": "SCHEDULED" }, "created": true } }`: HTTP 201 for creation, 200 for an existing stable identity. Malformed input returns 400, inaccessible resources 404, and invalid/stale/conflicting occurrences 409 with field errors and a stable `reasonCode`.
+
+The identity is organization + schedule + `sourceOccurrenceDate`, independent of a session's displayed date or schedule version. Existing sessions of every status are returned without mutation. Cancelled/rescheduled sources are never recreated; the UI exposes the linked replacement where available. Unknown legacy identities and collisions with another source identity require review rather than inferred backfill.
+
+Materialization uses one READ COMMITTED transaction: organization row → class-group advisory lock → group row → schedule row → existing session or effective instructor locks. Resolution uses that same transaction, effective metadata and UTC conflict checks; it never synchronizes compatibility mirrors. Session creation and CREATED history (including the resolved timezone-version ID) commit together. Unique/serialization races retry the whole transaction. Direct database writes that bypass the locking protocol are not protected by application locks; existing database constraints remain the final uniqueness/tenant boundary.
+
+Past dates require uniquely resolvable effective history; current mirrors never supply missing history. Calendar suppression recognizes source dates even after a session moves outside the displayed range. The legacy generator only gains identity-aware duplicate protection; its recurrence calculator and existing compatibility behavior remain unchanged.
+
+Write-based verification requires a dedicated PostgreSQL database named `activityos_stage6a_test_*`, with the existing schema installed. Set `DATABASE_URL` securely to that isolated database and set `MATERIALIZATION_TEST_DATABASE` to its exact name, then run:
+
+```sh
+pnpm --filter @activityos/api exec jest --config ./test/jest-integration.json --runInBand --runTestsByPath test/occurrence-materialization.e2e-spec.ts
+```
+
+The suite checks database identity before creating fixtures. It retains synthetic tenants and append-only audit records and does not disable audit triggers. Never point it at `activityos` or `activityos_backup_restore_test`.
