@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ClassSessionsCalendar } from './class-sessions-calendar';
 
@@ -11,6 +11,8 @@ vi.mock('./management-shell', () => ({ ManagementShell: ({ children }: { childre
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 const timeZone = 'America/Los_Angeles';
@@ -63,11 +65,20 @@ const diagnosticFixture = {
 };
 
 function ok(data: unknown) { return { ok: true, json: async () => ({ data }) }; }
-function mockCalendar(options: { calendar?: typeof diagnosticFixture | { timeZone: string; entries: never[]; skippedOccurrences: never[]; pauseSuppressedOccurrences: never[]; unresolvedOccurrences: never[]; diagnostics: never[] }; calendarError?: boolean } = {}) {
+function mockCalendar(options: { calendar?: typeof diagnosticFixture | { timeZone: string; entries: never[]; skippedOccurrences: never[]; pauseSuppressedOccurrences: never[]; unresolvedOccurrences: never[]; diagnostics: never[] }; calendarError?: boolean; createError?: boolean; creationGate?: Promise<void> } = {}) {
   const requests: string[] = [];
-  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  let created: typeof persisted | undefined;
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    requests.push(url);
+    requests.push(url); calls.push({ url, init });
+    if (url.endsWith('/class-sessions') && init?.method === 'POST') {
+      if (options.creationGate) await options.creationGate;
+      if (options.createError) return { ok: false, status: 400, json: async () => ({ error: { message: 'This instructor already has a session at that time.' } }) };
+      const body = JSON.parse(String(init.body));
+      created = { ...persisted, id: 'created-session', sessionDate: body.sessionDate, startTime: body.startTime, endTime: body.endTime, instructorId: body.instructorId };
+      return ok(created);
+    }
     if (url.includes('/class-groups/lookup')) return { ok: true, json: async () => ({ data: [group], pagination: { page: 1, pageSize: 25, totalRecords: 1, totalPages: 1 } }) };
     if (url.includes('/instructors/lookup')) return { ok: true, json: async () => ({ data: instructors, pagination: { page: 1, pageSize: 25, totalRecords: instructors.length, totalPages: 1 } }) };
     if (url.endsWith('/class-groups?status=ALL')) return ok([group]);
@@ -75,13 +86,14 @@ function mockCalendar(options: { calendar?: typeof diagnosticFixture | { timeZon
     if (url.endsWith('/organization')) return ok({ id: 'org-1', name: 'Demo Dance Academy', timezone: timeZone });
     if (url.includes('/class-sessions/calendar?')) {
       if (options.calendarError) return { ok: false, json: async () => ({ error: { message: 'Calendar service unavailable.' } }) };
-      return ok(options.calendar ?? diagnosticFixture);
+      const result = options.calendar ?? diagnosticFixture;
+      return ok({ ...result, entries: created ? [...result.entries, created] : result.entries });
     }
     if (url.endsWith('/class-sessions/session-1')) return ok(persisted);
     return ok({});
   });
   vi.stubGlobal('fetch', fetchMock);
-  return { requests, fetchMock };
+  return { requests, fetchMock, calls };
 }
 
 describe('Provider Class Sessions calendar diagnostics', () => {
@@ -174,5 +186,130 @@ describe('Provider Class Sessions calendar diagnostics', () => {
     mockCalendar({ calendarError: true });
     render(<ClassSessionsCalendar />);
     expect((await screen.findByRole('alert')).textContent).toContain('Calendar service unavailable.');
+  });
+});
+
+const emptyCalendar = () => ({ timeZone, entries: [], skippedOccurrences: [], pauseSuppressedOccurrences: [], unresolvedOccurrences: [], diagnostics: [] });
+const fixedClock = (instant = '2026-11-02T03:30:00.000Z') => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(instant)); };
+async function chooseGroup(user: ReturnType<typeof userEvent.setup>) {
+  const dialog = screen.getByRole('dialog');
+  await within(dialog).findByRole('option', { name: group.name });
+  await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Class group' }), group.id);
+  await waitFor(() => expect(within(dialog).getByRole('combobox', { name: 'Instructor' })).toHaveProperty('value', group.instructorId));
+}
+
+describe('Calendar click-to-create', () => {
+  it('opens the existing modal from an empty date, preserves defaults, lets the date change and cancels without writes', async () => {
+    fixedClock(); const api = mockCalendar({ calendar: emptyCalendar() }); const user = userEvent.setup();
+    render(<ClassSessionsCalendar />);
+    await user.click(await screen.findByRole('button', { name: 'Create session on November 1, 2026' }));
+    expect(screen.getByRole('heading', { name: 'Create one-time session' })).toBeTruthy();
+    expect(screen.getByLabelText('Date')).toHaveProperty('value', '2026-11-01');
+    expect(screen.getByLabelText('Starts at')).toHaveProperty('value', '17:00');
+    expect(screen.getByLabelText('Ends at')).toHaveProperty('value', '18:00');
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-11-02' } });
+    expect(screen.getByLabelText('Date')).toHaveProperty('value', '2026-11-02');
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull(); expect(api.calls.every((c) => !c.init?.method)).toBe(true);
+  });
+
+  it('prefills an empty hour in organization-local time with the existing one-hour duration', async () => {
+    fixedClock(); mockCalendar({ calendar: emptyCalendar() }); const user = userEvent.setup(); render(<ClassSessionsCalendar />);
+    await user.click(await screen.findByRole('button', { name: 'Create session on November 1, 2026 at 8:00 AM (America/Los_Angeles)' }));
+    expect(screen.getByLabelText('Date')).toHaveProperty('value', '2026-11-01');
+    expect(screen.getByLabelText('Starts at')).toHaveProperty('value', '08:00');
+    expect(screen.getByLabelText('Ends at')).toHaveProperty('value', '09:00');
+  });
+
+  it('saves through the existing endpoint exactly once and refreshes persisted calendar entries', async () => {
+    fixedClock(); let release!: () => void; const gate = new Promise<void>((resolve) => { release = resolve; });
+    const api = mockCalendar({ calendar: emptyCalendar(), creationGate: gate }); const user = userEvent.setup(); render(<ClassSessionsCalendar />);
+    await user.click(await screen.findByRole('button', { name: 'Create session on November 1, 2026 at 8:00 AM (America/Los_Angeles)' }));
+    await chooseGroup(user);
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-10-31' } });
+    const readsBefore = api.requests.filter((url) => url.includes('/calendar?')).length;
+    const form = screen.getByRole('button', { name: 'Save session' }).closest('form')!;
+    fireEvent.submit(form); fireEvent.submit(form);
+    const creates = () => api.calls.filter((c) => c.url.endsWith('/class-sessions') && c.init?.method === 'POST');
+    expect(creates()).toHaveLength(1);
+    expect(JSON.parse(String(creates()[0].init?.body))).toEqual({ sessionDate: '2026-10-31', startTime: '08:00', endTime: '09:00', instructorId: group.instructorId, classGroupId: group.id });
+    await act(async () => release());
+    expect(await screen.findByText('Session saved.')).toBeTruthy();
+    expect(api.requests.filter((url) => url.includes('/calendar?')).length).toBeGreaterThan(readsBefore);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await screen.findByRole('button', { name: /Bharatanatyam Beginners.*8:00 AM–9:00 AM/ })).toBeTruthy();
+  });
+
+  it('keeps API validation errors and selected date/time visible', async () => {
+    fixedClock(); mockCalendar({ calendar: emptyCalendar(), createError: true }); const user = userEvent.setup(); render(<ClassSessionsCalendar />);
+    await user.click(await screen.findByRole('button', { name: 'Create session on November 1, 2026 at 8:00 AM (America/Los_Angeles)' }));
+    await chooseGroup(user); await user.click(screen.getByRole('button', { name: 'Save session' }));
+    expect((await screen.findAllByText('This instructor already has a session at that time.')).length).toBeGreaterThan(0);
+    expect(screen.getByLabelText('Date')).toHaveProperty('value', '2026-11-01'); expect(screen.getByLabelText('Starts at')).toHaveProperty('value', '08:00');
+    expect(screen.queryByText('Session saved.')).toBeNull();
+  });
+
+  it('preserves toolbar creation and derives today from the organization timezone', async () => {
+    fixedClock(); mockCalendar({ calendar: emptyCalendar() }); const user = userEvent.setup(); render(<ClassSessionsCalendar />);
+    await screen.findByRole('button', { name: 'Create session on November 1, 2026' });
+    await user.click(screen.getByRole('button', { name: 'One-time Session' }));
+    expect(screen.getByLabelText('Date')).toHaveProperty('value', '2026-11-01');
+    expect(screen.getByLabelText('Starts at')).toHaveProperty('value', '17:00');
+  });
+
+  it.each([
+    ['2026-03-08T13:00:00Z', 'March 8, 2026', '2026-03-08'],
+    ['2026-11-02T03:30:00Z', 'November 1, 2026', '2026-11-01'],
+    ['2026-12-01T03:00:00Z', 'November 30, 2026', '2026-11-30'],
+    ['2027-01-01T20:00:00Z', 'January 1, 2027', '2027-01-01']
+  ])('preserves local dates across DST and month/year boundaries (%s)', async (instant, label, expected) => {
+    fixedClock(instant); mockCalendar({ calendar: emptyCalendar() }); const user = userEvent.setup(); render(<ClassSessionsCalendar />);
+    await user.click(await screen.findByRole('button', { name: `Create session on ${label}` }));
+    expect(screen.getByLabelText('Date')).toHaveProperty('value', expected);
+  });
+
+  it('supports Enter/Space activation and focuses the existing creation form', async () => {
+    fixedClock(); mockCalendar({ calendar: emptyCalendar() }); const user = userEvent.setup(); render(<ClassSessionsCalendar />);
+    const date = await screen.findByRole('button', { name: 'Create session on November 1, 2026' }); date.focus();
+    await user.keyboard('{Enter}'); expect(screen.getByRole('heading', { name: 'Create one-time session' })).toBeTruthy();
+    expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true);
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    const slot = screen.getByRole('button', { name: 'Create session on November 1, 2026 at 8:00 AM (America/Los_Angeles)' }); slot.focus();
+    await user.keyboard(' '); expect(screen.getByLabelText('Starts at')).toHaveProperty('value', '08:00');
+  });
+
+  it('keeps persisted event content clicks in details and never opens creation or writes', async () => {
+    const api = mockCalendar(); const user = userEvent.setup(); render(<ClassSessionsCalendar />);
+    const card = await screen.findByRole('button', { name: /Bharatanatyam Beginners.*9:00 AM–10:00 AM.*Meera Shah/ });
+    await user.click(within(card).getByText(group.name));
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(within(screen.getByRole('dialog')).getByRole('link', { name: 'Attendance' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Create one-time session' })).toBeNull(); expect(api.calls.every((c) => !c.init?.method)).toBe(true);
+  });
+
+  it('keeps projected event content clicks read-only and does not materialize them', async () => {
+    const api = mockCalendar(); const user = userEvent.setup(); render(<ClassSessionsCalendar />);
+    const card = await screen.findByRole('button', { name: /Bharatanatyam Beginners.*5:00 PM–6:00 PM.*Asha Rao/ });
+    await user.click(within(card).getByText(group.name));
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(within(screen.getByRole('dialog')).getByRole('heading', { name: 'Recurring timetable entry' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Create one-time session' })).toBeNull(); expect(api.calls.every((c) => !c.init?.method)).toBe(true);
+  });
+
+  it('offers no slot target where an event occupies the hour', async () => {
+    mockCalendar(); render(<ClassSessionsCalendar />);
+    await screen.findByRole('button', { name: /Bharatanatyam Beginners.*9:00 AM–10:00 AM.*Meera Shah/ });
+    const label = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date(`${localToday}T12:00:00Z`));
+    expect(screen.queryByRole('button', { name: `Create session on ${label} at 9:00 AM (${timeZone})` })).toBeNull();
+  });
+});
+
+describe('Calendar same-day slot boundaries', () => {
+  it('does not offer a slot that would move the default end time into the next day', async () => {
+    mockCalendar({ calendar: { ...diagnosticFixture, entries: [{ ...persisted, startTime: '22:30', endTime: '23:30' }] } });
+    render(<ClassSessionsCalendar />);
+    await screen.findByRole('button', { name: /Bharatanatyam Beginners.*10:30 PM–11:30 PM/ });
+    expect(screen.queryAllByRole('button', { name: /Create session on .* at 11:00 PM/ })).toHaveLength(0);
+    expect(screen.getAllByRole('button', { name: /Create session on .* at 10:00 PM/ })).toHaveLength(6);
   });
 });

@@ -236,6 +236,8 @@ export function ClassSessionsCalendar() {
   const [generationResolution, setGenerationResolution] = useState('');
   const [generationResult, setGenerationResult] = useState<GenerationResult | null>(null);
   const createActionHandled = useRef(false);
+  const sessionSaveLock = useRef(false);
+  const sessionDialog = useRef<HTMLElement>(null);
 
   const dates = useMemo(() => weekStart ? weekDates(weekStart) : [], [weekStart]);
   const weekEnd = dates[6] ?? '';
@@ -299,12 +301,20 @@ export function ClassSessionsCalendar() {
     return () => window.clearTimeout(task);
   }, [loadSessions]);
 
-  const openCreate = useCallback(() => {
-    const today = localDateInZone(timeZone);
-    setSelected(null);
-    setForm({ ...EMPTY_FORM, sessionDate: today });
+  const openCreate = useCallback((initialDate?: string, initialStartTime?: string) => {
+    if (busy || dialog) return;
+    const sessionDate = initialDate ?? localDateInZone(timeZone);
+    const startTime = initialStartTime ?? EMPTY_FORM.startTime;
+    const endMinutes = minuteOfDay(startTime) + minuteOfDay(EMPTY_FORM.endTime) - minuteOfDay(EMPTY_FORM.startTime);
+    // Slots only offer times for which the existing duration fits within the local date.
+    const endTime = initialStartTime ? `${String(Math.floor(endMinutes / 60)).padStart(2, '0')}:${String(endMinutes % 60).padStart(2, '0')}` : EMPTY_FORM.endTime;
+    setSelected(null); setSelectedProjection(null);
+    setForm({ ...EMPTY_FORM, sessionDate, startTime, endTime });
     setError(''); setSuccess(''); setDialog('create');
-  }, [timeZone]);
+  }, [timeZone, busy, dialog]);
+  useEffect(() => {
+    if (dialog === 'create') sessionDialog.current?.querySelector<HTMLInputElement>('input')?.focus();
+  }, [dialog]);
   async function openDetails(session: Session) {
     setSelected(session); setError(''); setSuccess(''); setDialog('details');
     try { setSelected({ ...await apiRequest<Omit<Session, 'entryType'>>(`/class-sessions/${session.id}`), entryType: 'PERSISTED' }); }
@@ -329,7 +339,8 @@ export function ClassSessionsCalendar() {
 
   async function saveSession(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || sessionSaveLock.current) return;
+    sessionSaveLock.current = true;
     setBusy(true); setError(''); setSuccess('');
     try {
       const body = { sessionDate: form.sessionDate, startTime: form.startTime, endTime: form.endTime, instructorId: form.instructorId, ...(form.ambiguousTimeResolution ? { ambiguousTimeResolution: form.ambiguousTimeResolution } : {}) };
@@ -343,7 +354,7 @@ export function ClassSessionsCalendar() {
       setSuccess(dialog === 'reschedule' ? 'Replacement session created.' : 'Session saved.');
       setDialog(null); setSelected(null); await loadSessions();
     } catch (saveError) { setError(errorText(saveError)); }
-    finally { setBusy(false); }
+    finally { sessionSaveLock.current = false; setBusy(false); }
   }
 
   async function cancelSession(event: React.FormEvent<HTMLFormElement>) {
@@ -380,7 +391,7 @@ export function ClassSessionsCalendar() {
     <section className="sessions-page">
       <div className="welcome-row sessions-welcome">
         <div><div className="eyebrow"><CalendarDays size={13} /> PROVIDER SCHEDULE</div><h1>Class Sessions</h1><p>Manage upcoming classes in your organization’s local time.</p></div>
-        <div className="session-top-actions"><button className="secondary-button" disabled={catalogLoading} onClick={() => { setGenerationResult(null); setError(''); setDialog('generate'); }}><RefreshCw size={15} /> Generate Sessions</button><button className="primary-button" onClick={openCreate}><Plus size={16} /> One-time Session</button></div>
+        <div className="session-top-actions"><button className="secondary-button" disabled={catalogLoading} onClick={() => { setGenerationResult(null); setError(''); setDialog('generate'); }}><RefreshCw size={15} /> Generate Sessions</button><button className="primary-button" onClick={() => openCreate()}><Plus size={16} /> One-time Session</button></div>
       </div>
       {error && <div className="error-banner" role="alert">{error}<button onClick={() => setError('')}>Dismiss</button></div>}
       {success && <div className="session-success" role="status">{success}<button aria-label="Dismiss message" onClick={() => setSuccess('')}><X size={15} /></button></div>}
@@ -411,17 +422,17 @@ export function ClassSessionsCalendar() {
           </li>)}
         </ul>}
       </section>
-      {loading ? <div className="panel session-loading"><LoaderCircle className="spin" size={19} /> Loading calendar…</div> : view === 'week' ? <WeekCalendar dates={dates} sessions={sessions} timeZone={timeZone} onOpen={openEntryDetails} /> : <SessionList sessions={sessions} timeZone={timeZone} onOpen={openEntryDetails} onEdit={(session) => { setSelected(session); setSelectedProjection(null); setDialog('edit'); setForm({ sessionDate: session.sessionDate, startTime: session.startTime, endTime: session.endTime, classGroupId: session.classGroupId, instructorId: session.instructorId, ambiguousTimeResolution: '' }); }} onCancel={(session) => { setSelected(session); setSelectedProjection(null); setCancelReason(''); setError(''); setDialog('cancel'); }} />}
+      {loading ? <div className="panel session-loading"><LoaderCircle className="spin" size={19} /> Loading calendar…</div> : view === 'week' ? <WeekCalendar dates={dates} sessions={sessions} timeZone={timeZone} onOpen={openEntryDetails} onCreate={openCreate} /> : <SessionList sessions={sessions} timeZone={timeZone} onOpen={openEntryDetails} onEdit={(session) => { setSelected(session); setSelectedProjection(null); setDialog('edit'); setForm({ sessionDate: session.sessionDate, startTime: session.startTime, endTime: session.endTime, classGroupId: session.classGroupId, instructorId: session.instructorId, ambiguousTimeResolution: '' }); }} onCancel={(session) => { setSelected(session); setSelectedProjection(null); setCancelReason(''); setError(''); setDialog('cancel'); }} />}
       <footer className="sessions-footer">{sessions.length} timetable entr{sessions.length === 1 ? 'y' : 'ies'} in this week · Organization timezone: {timeZone}</footer>
     </section>
 
     {dialog && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) { setDialog(null); setError(''); } }}>
-      <section className="student-modal session-modal" role="dialog" aria-modal="true" aria-labelledby="session-dialog-title">
+      <section ref={sessionDialog} className="student-modal session-modal" role="dialog" aria-modal="true" aria-labelledby="session-dialog-title">
         <div className="modal-heading"><div className="modal-icon"><CalendarDays size={18} /></div><button className="icon-button" aria-label="Close dialog" disabled={busy} onClick={() => { setDialog(null); setError(''); }}><X size={18} /></button></div>
         {dialog === 'details' && selected && <>
           <div className="modal-intro"><h2 id="session-dialog-title">{selected.classGroup.name}</h2><p>{dateLabel(selected.sessionDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })} · {timeLabel(selected.startTime)}–{timeLabel(selected.endTime)} · {selected.timeZone}</p></div>
           <div className="session-detail-grid"><span>Instructor</span><strong>{selected.instructor.firstName} {selected.instructor.lastName}</strong><span>Status</span><strong><StatusPill status={selected.status} /></strong><span>Session type</span><strong>{selected.recurringSchedule ? 'Recurring schedule' : 'One-time session'}</strong><span>Stored timezone</span><strong>{selected.timeZone}{selected.timeZone !== timeZone ? ` · Calendar timezone: ${timeZone}` : ''}</strong><span>Resolved UTC</span><strong>{new Date(selected.startsAt).toISOString()} – {new Date(selected.endsAt).toISOString()}</strong>{selected.cancellationReason && <><span>Cancellation reason</span><strong>{selected.cancellationReason}</strong></>}{selected.rescheduledFrom && <><span>Rescheduled from</span><strong>{dateLabel(selected.rescheduledFrom.sessionDate)}</strong></>}{selected.rescheduledTo && <><span>Replacement session</span><strong>{dateLabel(selected.rescheduledTo.sessionDate)}</strong></>}</div>
-          <div className="modal-actions"><Link className="secondary-button" href={`/class-sessions/${selected.id}/attendance`}>Attendance</Link>{selected.status === 'SCHEDULED' && <><button className="secondary-button" onClick={() => openSessionForm('edit')}>Edit</button><button className="secondary-button" onClick={() => openSessionForm('reschedule')}>Reschedule</button><button className="secondary-button danger-button" onClick={() => { setCancelReason(''); setDialog('cancel'); }}>Cancel session</button></>}</div>
+          <div className="modal-actions"><Link className="secondary-button session-attendance-link" href={`/class-sessions/${selected.id}/attendance`}>Attendance</Link>{selected.status === 'SCHEDULED' && <><button className="secondary-button" onClick={() => openSessionForm('edit')}>Edit</button><button className="secondary-button" onClick={() => openSessionForm('reschedule')}>Reschedule</button><button className="secondary-button danger-button" onClick={() => { setCancelReason(''); setDialog('cancel'); }}>Cancel session</button></>}</div>
         </>}
         {dialog === 'projection-details' && selectedProjection && <>
           <div className="modal-intro"><h2 id="session-dialog-title">Recurring timetable entry</h2><p>{selectedProjection.classGroup.name} · {dateLabel(selectedProjection.sessionDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })} · {timeLabel(selectedProjection.startTime)}–{timeLabel(selectedProjection.endTime)} local time</p></div>
@@ -465,22 +476,29 @@ function StatusPill({ status }: { status: SessionStatus }) {
   return <span className={`session-status status-${status.toLowerCase()}`}>{label}</span>;
 }
 
-function WeekCalendar({ dates, sessions, timeZone, onOpen }: { dates: string[]; sessions: CalendarEntry[]; timeZone: string; onOpen: (session: CalendarEntry) => void }) {
+function WeekCalendar({ dates, sessions, timeZone, onOpen, onCreate }: { dates: string[]; sessions: CalendarEntry[]; timeZone: string; onOpen: (session: CalendarEntry) => void; onCreate: (date: string, startTime?: string) => void }) {
   const firstHour = Math.max(0, Math.min(7, ...sessions.map((session) => Math.floor(minuteOfDay(session.startTime) / 60))));
   const lastHour = Math.min(24, Math.max(22, ...sessions.map((session) => Math.ceil(minuteOfDay(session.endTime) / 60))));
   const hours = Array.from({ length: Math.max(1, lastHour - firstHour) }, (_, index) => firstHour + index);
   return <div className="panel week-calendar-scroll"><div className="week-calendar" style={{ '--calendar-height': `${hours.length * 64}px` } as React.CSSProperties}>
-    <div className="calendar-corner">Local time</div>{dates.map((date) => <div className="calendar-day-header" key={date}><small>{dateLabel(date, { weekday: 'short' }).toUpperCase()}</small><strong>{dateLabel(date, { day: 'numeric' })}</strong></div>)}
+    <div className="calendar-corner">Local time</div>{dates.map((date) => <button type="button" className="calendar-day-header calendar-create-date" key={date} aria-label={`Create session on ${dateLabel(date, { month: 'long', day: 'numeric', year: 'numeric' })}`} title={`Create session on ${date} · ${timeZone}`} onClick={() => onCreate(date)}><small>{dateLabel(date, { weekday: 'short' }).toUpperCase()}</small><strong>{dateLabel(date, { day: 'numeric' })}</strong><span>+ Add</span></button>)}
     <div className="calendar-time-axis">{hours.map((hour) => <span key={hour}>{timeLabel(`${String(hour).padStart(2, '0')}:00`)}</span>)}</div>
     {dates.map((date) => {
       const daySessions = sessions.filter((session) => session.sessionDate === date);
       const laidOut = layoutOverlaps(daySessions);
       return <div className="calendar-day-column" key={date}>
-        {hours.map((hour) => <div className="calendar-hour-line" key={hour} />)}
+        {hours.map((hour) => {
+          const start = hour * 60;
+          const end = start + minuteOfDay(EMPTY_FORM.endTime) - minuteOfDay(EMPTY_FORM.startTime);
+          const occupied = daySessions.some((session) => minuteOfDay(session.startTime) < end && minuteOfDay(session.endTime) > start);
+          if (occupied || end >= 24 * 60) return <div className="calendar-hour-line" aria-hidden="true" key={hour} />;
+          const startTime = `${String(hour).padStart(2, '0')}:00`;
+          return <button type="button" className="calendar-hour-line calendar-create-slot" key={hour} aria-label={`Create session on ${dateLabel(date, { month: 'long', day: 'numeric', year: 'numeric' })} at ${timeLabel(startTime)} (${timeZone})`} onClick={() => onCreate(date, startTime)}><span>+ Add</span></button>;
+        })}
         {laidOut.map(({ session, lane, laneCount, start, end }) => {
           const top = ((start - firstHour * 60) / 60) * 64;
           const height = Math.max(48, ((end - start) / 60) * 64);
-          return <button key={session.id} className={`calendar-session-card status-${session.status.toLowerCase()}`} style={{ top: `${top}px`, height: `${height}px`, left: `calc(${lane * 100 / laneCount}% + 2px)`, width: `calc(${100 / laneCount}% - 4px)` }} onClick={() => onOpen(session)} title={`${session.classGroup.name}, ${timeLabel(session.startTime)}–${timeLabel(session.endTime)}`}>
+          return <button key={session.id} className={`calendar-session-card status-${session.status.toLowerCase()}`} style={{ top: `${top}px`, height: `${height}px`, left: `calc(${lane * 100 / laneCount}% + 2px)`, width: `calc(${100 / laneCount}% - 4px)` }} onClick={(event) => { event.stopPropagation(); onOpen(session); }} title={`${session.classGroup.name}, ${timeLabel(session.startTime)}–${timeLabel(session.endTime)}`}>
             <strong>{session.classGroup.name}</strong><span>{timeLabel(session.startTime)}–{timeLabel(session.endTime)}</span><small>{session.instructor.firstName} {session.instructor.lastName}</small>{session.timeZone !== timeZone && <small className="calendar-effective-zone">{session.timeZone} local time</small>}<i>{session.entryType === 'PROJECTED' ? session.dstAmbiguous ? 'Recurring projection · DST ambiguous' : 'Recurring projection' : `Saved session · ${session.status === 'SCHEDULED' ? 'Scheduled' : session.status === 'CANCELLED' ? 'Cancelled' : 'Completed'}`}</i>
           </button>;
         })}

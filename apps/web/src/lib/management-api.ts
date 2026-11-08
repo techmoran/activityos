@@ -2,17 +2,19 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1
 
 export class ApiError extends Error {
   fields?: Record<string, string>;
-  constructor(message: string, fields?: Record<string, string>) {
+  status?: number;
+  constructor(message: string, fields?: Record<string, string>, status?: number) {
     super(message);
     this.name = 'ApiError';
     this.fields = fields;
+    this.status = status;
   }
 }
 
 export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, { cache: 'no-store', ...init });
   const body = await response.json();
-  if (!response.ok) throw new ApiError(body?.error?.message ?? 'The request could not be completed.', body?.error?.fields);
+  if (!response.ok) throw new ApiError(body?.error?.message ?? 'The request could not be completed.', body?.error?.fields, response.status);
   return body.data as T;
 }
 
