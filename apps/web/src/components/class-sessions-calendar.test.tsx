@@ -386,3 +386,19 @@ describe('Projected recurring attendance materialization', () => {
     await act(async () => resolve(ok({ session: persisted, created: true }))); expect(navigate).not.toHaveBeenCalled();
   });
 });
+
+describe('Calendar session deep links', () => {
+  it('opens the existing persisted-details dialog and the matching week without a write', async () => {
+    const id = 'd5e72883-3a4a-486b-95eb-43da95a66fb0';
+    window.history.replaceState({}, '', `/class-sessions?sessionId=${id}`);
+    const api = mockCalendar(); const original = api.fetchMock.getMockImplementation()!;
+    api.fetchMock.mockImplementation(async (input, init) => String(input).endsWith(`/class-sessions/${id}`) ? ok({ ...persisted, id, sessionDate: '2030-01-07' }) : original(input, init));
+    try {
+      render(<ClassSessionsCalendar />);
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByRole('link', { name: 'Attendance' }).getAttribute('href')).toBe(`/class-sessions/${id}/attendance`);
+      await waitFor(() => expect(api.requests.some((url) => url.includes('fromDate=2030-01-07'))).toBe(true));
+      expect(api.calls.some((call) => call.init?.method && call.init.method !== 'GET')).toBe(false);
+    } finally { cleanup(); window.history.replaceState({}, '', '/class-sessions'); }
+  });
+});

@@ -114,7 +114,8 @@ export default function DashboardPage() {
           <Link className="nav-link" href="/instructors"><GraduationCap size={18} /><span>Instructors</span></Link>
         </nav>
         <div className="nav-label nav-label-lower">MANAGE</div>
-        <nav className="main-nav" aria-label="Management navigation"><Link className="nav-link" href="/class-sessions"><Clock3 size={18} /><span>Class Sessions</span></Link><a className="nav-link muted-link" href="#settings"><Settings2 size={18} /><span>Settings</span></a></nav>
+        <nav className="main-nav" aria-label="Management navigation"><Link className="nav-link" href="/class-sessions"><Clock3 size={18} /><span>Class Sessions</span></Link>
+              <Link className="nav-link" href="/attendance"><Users size={18} /><span>Attendance</span></Link><a className="nav-link muted-link" href="#settings"><Settings2 size={18} /><span>Settings</span></a></nav>
         <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><CircleHelp size={17} /></div><strong>Need a hand?</strong><p>We’re here to help you get set up.</p><a href="mailto:support@activityos.ai">Visit help center <ArrowRight size={13} /></a></div><button className="profile-row"><span className="profile-avatar">DA</span><span className="profile-copy"><strong>Dance Admin</strong><small>Administrator</small></span><MoreHorizontal size={18} /></button></div>
       </aside>
 
@@ -139,7 +140,7 @@ export default function DashboardPage() {
               {!loading && activityError && <DashboardState label={activityError} error />}
               {!loading && !activityError && attentionEntries.length === 0 && <DashboardState label="No classes are scheduled for today." />}
               {!loading && !activityError && attentionEntries.length > 0 && <div className="attention-list">{attentionEntries.map((entry) => <Link className="attention-item" href="/class-sessions" key={entry.id}><span className="attention-time">{localTime(entry.startTime)}</span><span className="attention-copy"><strong>{entry.classGroupName}</strong><small>{entry.instructorName} · {entry.expectedStudentCount} expected</small></span><ArrowRight size={14} /></Link>)}</div>}
-              <div className="future-capabilities"><strong>Coming later</strong><span>Payments, attendance and make-up tracking aren’t available yet.</span></div>
+              <div className="future-capabilities"><strong>Coming later</strong><span>Payments and make-up tracking aren’t available yet.</span></div>
             </section>
 
             <section className="panel dashboard-panel activity-panel" aria-labelledby="today-title">

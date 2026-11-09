@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useOccurrenceAttendance, OccurrenceAttendanceConfirmation } from './occurrence-attendance-action';
 import { CalendarDays, ChevronLeft, ChevronRight, List, LoaderCircle, Plus, RefreshCw, X } from 'lucide-react';
 import { ManagementShell } from './management-shell';
 import { LookupSelect } from './lookup-select';
@@ -207,10 +208,6 @@ function layoutOverlaps(sessions: CalendarEntry[]) {
 
 export function ClassSessionsCalendar() {
   const router = useRouter();
-  const materializeLock = useRef(false);
-  const materializeRequest = useRef<AbortController | null>(null);
-  const [materializeNeedsRefresh, setMaterializeNeedsRefresh] = useState(false);
-  useEffect(() => () => materializeRequest.current?.abort(), []);
   const [groups, setGroups] = useState<ClassGroup[]>([]);
   const [instructors, setInstructors] = useState<Instructor[]>([]);
   const [timeZone, setTimeZone] = useState('America/Los_Angeles');
@@ -265,6 +262,11 @@ export function ClassSessionsCalendar() {
       setGenerationFrom(today);
       setGenerationTo(shiftDate(today, 55));
       const params = new URLSearchParams(window.location.search);
+      const sessionId = params.get('sessionId');
+      if (sessionId && /^[0-9a-f-]{36}$/i.test(sessionId)) {
+        const session = await apiRequest<Omit<Session, 'entryType'>>(`/class-sessions/${sessionId}`);
+        setWeekStart(mondayOf(session.sessionDate)); setSelected({ ...session, entryType: 'PERSISTED' }); setDialog('details');
+      }
       if (params.get('action') === 'create' && !createActionHandled.current) {
         createActionHandled.current = true;
         const firstResult = await apiRequestPaginated<ClassGroup>('/class-groups/lookup?page=1&pageSize=1&status=ACTIVE');
@@ -335,38 +337,12 @@ export function ClassSessionsCalendar() {
     setSelectedProjection(null);
     await openDetails(entry);
   }
-  async function materializeForAttendance() {
-    if (!selectedProjection || busy || materializeLock.current || materializeNeedsRefresh) return;
-    materializeLock.current = true;
-    const abort = new AbortController(); materializeRequest.current = abort;
-    setBusy(true); setError('');
-    try {
-      const result = await apiRequest<{ session: Omit<Session, 'entryType'>; created: boolean }>(`/class-groups/${selectedProjection.classGroupId}/schedules/${selectedProjection.scheduleId}/materialize`, {
-        method: 'POST', signal: abort.signal, ...jsonBody({
-          sourceOccurrenceDate: selectedProjection.sessionDate,
-          expectedScheduleVersionId: selectedProjection.scheduleVersionId,
-          expectedTimezoneVersionId: selectedProjection.timezoneVersionId,
-          expectedInstructorAssignmentId: selectedProjection.instructorAssignmentId
-        })
-      });
-      if (abort.signal.aborted) return;
-      if (result.session.status === 'CANCELLED') {
-        setSelected({ ...result.session, entryType: 'PERSISTED' }); setSelectedProjection(null); setDialog('details');
-        setSuccess(result.session.rescheduledTo ? 'This occurrence was rescheduled. Open attendance for its linked replacement.' : 'This saved occurrence is cancelled. It was not recreated; new attendance cannot be initialized.');
-      } else {
-        setDialog(null);
-        router.push(`/class-sessions/${result.session.id}/attendance`);
-      }
-    } catch (cause) {
-      if (!abort.signal.aborted) {
-        setError(errorText(cause));
-        setMaterializeNeedsRefresh(cause instanceof ApiError && (cause.status === 409 || cause.status === 404));
-      }
-    } finally {
-      materializeLock.current = false;
-      if (!abort.signal.aborted) setBusy(false);
-    }
-  }
+  const materialization = useOccurrenceAttendance<Omit<Session, 'entryType'>>((session) => {
+    if (session.status === 'CANCELLED') {
+      setSelected({ ...session, entryType: 'PERSISTED' }); setSelectedProjection(null); setDialog('details');
+      setSuccess(session.rescheduledTo ? 'This occurrence was rescheduled. Open attendance for its linked replacement.' : 'This saved occurrence is cancelled. It was not recreated; new attendance cannot be initialized.');
+    } else { setDialog(null); router.push(`/class-sessions/${session.id}/attendance`); }
+  });
 
   function openSessionForm(mode: 'edit' | 'reschedule') {
     if (!selected) return;
@@ -466,9 +442,9 @@ export function ClassSessionsCalendar() {
       <footer className="sessions-footer">{sessions.length} timetable entr{sessions.length === 1 ? 'y' : 'ies'} in this week · Organization timezone: {timeZone}</footer>
     </section>
 
-    {dialog && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) { setDialog(null); setError(''); } }}>
+    {dialog && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy && !materialization.busy) { setDialog(null); setError(''); } }}>
       <section ref={sessionDialog} className="student-modal session-modal" role="dialog" aria-modal="true" aria-labelledby="session-dialog-title">
-        <div className="modal-heading"><div className="modal-icon"><CalendarDays size={18} /></div><button className="icon-button" aria-label="Close dialog" disabled={busy} onClick={() => { setDialog(null); setError(''); }}><X size={18} /></button></div>
+        <div className="modal-heading"><div className="modal-icon"><CalendarDays size={18} /></div><button className="icon-button" aria-label="Close dialog" disabled={busy || materialization.busy} onClick={() => { setDialog(null); setError(''); }}><X size={18} /></button></div>
         {dialog === 'details' && selected && <>
           <div className="modal-intro"><h2 id="session-dialog-title">{selected.classGroup.name}</h2><p>{dateLabel(selected.sessionDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })} · {timeLabel(selected.startTime)}–{timeLabel(selected.endTime)} · {selected.timeZone}</p></div>
           <div className="session-detail-grid"><span>Instructor</span><strong>{selected.instructor.firstName} {selected.instructor.lastName}</strong><span>Status</span><strong><StatusPill status={selected.status} /></strong><span>Session type</span><strong>{selected.recurringSchedule ? 'Recurring schedule' : 'One-time session'}</strong><span>Stored timezone</span><strong>{selected.timeZone}{selected.timeZone !== timeZone ? ` · Calendar timezone: ${timeZone}` : ''}</strong><span>Resolved UTC</span><strong>{new Date(selected.startsAt).toISOString()} – {new Date(selected.endsAt).toISOString()}</strong>{selected.cancellationReason && <><span>Cancellation reason</span><strong>{selected.cancellationReason}</strong></>}{selected.rescheduledFrom && <><span>Rescheduled from</span><strong>{dateLabel(selected.rescheduledFrom.sessionDate)}</strong></>}{selected.rescheduledTo && <><span>Replacement session</span><strong>{dateLabel(selected.rescheduledTo.sessionDate)}</strong></>}</div>
@@ -478,14 +454,13 @@ export function ClassSessionsCalendar() {
           <div className="modal-intro"><h2 id="session-dialog-title">Recurring timetable entry</h2><p>{selectedProjection.classGroup.name} · {dateLabel(selectedProjection.sessionDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })} · {timeLabel(selectedProjection.startTime)}–{timeLabel(selectedProjection.endTime)} local time</p></div>
           <div className="session-detail-grid"><span>Entry</span><strong>Projected from a recurring schedule</strong><span>Effective instructor</span><strong>{selectedProjection.instructor.firstName} {selectedProjection.instructor.lastName}</strong><span>Effective timezone</span><strong>{selectedProjection.timeZone}{selectedProjection.timeZone !== timeZone ? ` · Calendar dates use ${timeZone}` : ''}</strong><span>Resolved UTC</span><strong>{new Date(selectedProjection.startsAt).toISOString()} – {new Date(selectedProjection.endsAt).toISOString()}</strong>{selectedProjection.dstAmbiguous && <><span>Daylight saving</span><strong>This local time occurs twice. Resolution: {selectedProjection.ambiguousTimeResolution ?? 'backend default'}.</strong></>}</div>
           <div className="projection-route-note">This is not a saved ClassSession and cannot be edited or cancelled as a dated session.</div>
-          <div className="modal-actions"><button className="primary-button" onClick={() => { setError(''); setMaterializeNeedsRefresh(false); setDialog('materialize'); }}>Take Attendance</button><Link className="secondary-button" href={`/class-groups/${selectedProjection.classGroupId}#recurring-schedules`}>Manage recurring schedule</Link><button className="secondary-button" onClick={() => setDialog(null)}>Close</button></div>
+          <div className="modal-actions"><button className="primary-button" onClick={() => { setError(''); materialization.reset(); setDialog('materialize'); }}>Take Attendance</button><Link className="secondary-button" href={`/class-groups/${selectedProjection.classGroupId}#recurring-schedules`}>Manage recurring schedule</Link><button className="secondary-button" onClick={() => setDialog(null)}>Close</button></div>
         </>}
-        {dialog === 'materialize' && selectedProjection && <>
-          <div className="modal-intro"><h2 id="session-dialog-title">Save this occurrence for attendance?</h2><p>{selectedProjection.classGroup.name} · {dateLabel(selectedProjection.sessionDate, { month: 'long', day: 'numeric', year: 'numeric' })} · {timeLabel(selectedProjection.startTime)}–{timeLabel(selectedProjection.endTime)} · {selectedProjection.timeZone}</p></div>
-          <p className="projection-route-note">A dated class must be saved before you can record attendance. Confirm to save or open this occurrence. You will initialize its student roster on the Attendance page; no students are marked by this action.</p>
-          {error && <div className="form-error" role="alert">{error}</div>}
-          <div className="modal-actions"><button className="secondary-button" disabled={busy} onClick={() => { setError(''); setDialog('projection-details'); }}>Back</button>{materializeNeedsRefresh ? <button className="primary-button" disabled={busy} onClick={() => { setDialog(null); setSelectedProjection(null); void loadSessions(); }}>Refresh calendar</button> : <button className="primary-button" disabled={busy} onClick={() => void materializeForAttendance()}>{busy ? 'Opening attendance…' : 'Confirm and open attendance'}</button>}</div>
-        </>}
+        {dialog === 'materialize' && selectedProjection && <OccurrenceAttendanceConfirmation
+          description={`${selectedProjection.classGroup.name} · ${selectedProjection.sessionDate} · ${timeLabel(selectedProjection.startTime)}–${timeLabel(selectedProjection.endTime)} · ${selectedProjection.timeZone}`}
+          busy={materialization.busy} error={materialization.error} needsRefresh={materialization.needsRefresh}
+          onBack={() => setDialog('projection-details')} onRefresh={() => { setDialog(null); setSelectedProjection(null); void loadSessions(); }}
+          onConfirm={() => { void materialization.confirm(selectedProjection); }} />}
         {(dialog === 'create' || dialog === 'edit' || dialog === 'reschedule') && <>
           <div className="modal-intro"><h2 id="session-dialog-title">{dialog === 'create' ? 'Create one-time session' : dialog === 'edit' ? 'Edit session' : 'Reschedule session'}</h2><p>Enter local date and time for {timeZone}. The API resolves timezone and daylight-saving rules.</p></div>
           <form className="management-form session-form" onSubmit={saveSession}>

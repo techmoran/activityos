@@ -94,7 +94,7 @@ export function ClassSessionAttendance({ sessionId }: { sessionId: string }) {
   const controlsDisabled = !canEdit || needsRefresh || !['idle', 'saving'].includes(phase) || confirmingSubmit;
   const saveFeedback = phase === 'submitting' ? 'Submitting…' : phase === 'refreshing' ? 'Checking saved attendance…' : failure ? 'Unable to save — Retry' : hasPending || phase === 'saving' ? 'Saving…' : 'All changes saved';
 
-  return <ManagementShell active="sessions" title="Attendance">
+  return <ManagementShell active="attendance" title="Attendance">
     <div className="attendance-page">
       <div className="management-back"><Link href="/class-sessions">← Back to Class Sessions</Link></div>
       {loading && <div className="panel attendance-state" role="status"><LoaderCircle className="spin" size={18} /> Loading attendance…</div>}

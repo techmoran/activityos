@@ -68,3 +68,25 @@ button,input{font:inherit}button,a{-webkit-tap-highlight-color:transparent}butto
 .calendar-create-slot{position:relative;display:block;width:100%;padding:0 9px;border-right:0;border-left:0;border-bottom:0;background:transparent;text-align:right;color:#8068be;font-size:9px}.calendar-create-slot>span{opacity:0}.calendar-create-slot:hover,.calendar-create-slot:focus-visible{background:#faf7ff}.calendar-create-slot:hover>span,.calendar-create-slot:focus-visible>span{opacity:1}.calendar-create-slot:focus-visible{outline:2px solid #9476d3;outline-offset:-3px}.calendar-empty-day{pointer-events:none}
 @media(hover:none){.calendar-create-slot>span{opacity:.65}}
 .session-modal .modal-actions{flex-wrap:wrap}.session-modal .modal-actions>a.secondary-button{display:inline-flex;align-items:center;justify-content:center}
+
+/* Attendance workspace: existing cards and controls, stacked on smaller screens. */
+.attendance-workspace-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; margin:20px 0 8px; }
+.attendance-workspace-summary button { padding:20px; text-align:left; display:flex; flex-direction:column; gap:8px; cursor:pointer; font:inherit; color:inherit; }
+.attendance-workspace-summary strong { font-size:28px; }
+.attendance-workspace-note { color:var(--text-secondary,#64748b); font-size:13px; margin:12px 0; }
+.attendance-workspace-filters { padding:18px; display:flex; gap:14px; flex-wrap:wrap; align-items:end; margin:20px 0; }
+.attendance-workspace-filters label { display:flex; flex-direction:column; gap:6px; font-size:13px; }
+.attendance-workspace-filters input,.attendance-workspace-filters select { padding:10px; border:1px solid #d9e0e8; border-radius:8px; background:white; max-width:100%; }
+.attendance-workspace-filters small { flex-basis:100%; color:#64748b; }
+.attendance-date-presets { display:flex; flex-wrap:wrap; gap:8px; flex-basis:100%; }
+.attendance-workspace-list { display:grid; gap:12px; }
+.attendance-workspace-row { padding:20px; display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto; gap:20px; align-items:center; }
+.attendance-workspace-row p { margin:8px 0; font-size:13px; }
+.attendance-workspace-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; max-width:280px; }
+.attendance-workspace-actions a { display:inline-flex; align-items:center; justify-content:center; }
+.attendance-workspace-attention { color:#9a530b; font-size:13px; }
+.attendance-workspace-dialog { border:0; border-radius:16px; padding:28px; max-width:560px; width:calc(100% - 32px); color:inherit; }
+.attendance-workspace-dialog::backdrop { background:rgba(15,23,42,.45); }
+@media(max-width:800px) { .attendance-workspace-row { padding:20px; grid-template-columns:1fr; gap:12px; } .attendance-workspace-summary { gap:8px; } .attendance-workspace-actions { max-width:none; } }
+
+.attendance-workspace-empty,.attendance-workspace-notices { padding:20px; margin:12px 0; }
