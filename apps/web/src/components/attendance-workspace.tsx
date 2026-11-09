@@ -2,6 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { AttendanceNavigation } from './attendance-navigation';
 import { ManagementShell } from './management-shell';
 import { DirectoryPagination } from './directory-pagination';
 import { LookupSelect } from './lookup-select';
@@ -47,6 +48,7 @@ export function AttendanceWorkspace() {
   }
   const range = { fromDate: query.fromDate || data?.range.fromDate || '', toDate: query.toDate || data?.range.toDate || '' };
   return <ManagementShell active="attendance" title="Attendance">
+    <AttendanceNavigation active="workspace" />
     <div className="welcome-row"><div><h1>Attendance</h1><p>Prepare rosters, continue drafts and review submitted attendance.</p><p>{data?.organization.name} {data && `· Dates use ${data.timeZone}`}</p></div><button className="secondary-button" disabled={loading} onClick={() => setRefresh((n) => n + 1)}>Refresh</button></div>
     {data && !loading && !error && <><div className="attendance-workspace-summary" aria-label="Attendance summary">
       <button className="panel" onClick={() => update({ attention: 'NEEDS_ATTENTION', attendanceState: 'ALL' })}><strong>{data.summary.needsAttentionCount}</strong><span>Needs attention</span></button>

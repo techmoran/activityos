@@ -90,3 +90,26 @@ button,input{font:inherit}button,a{-webkit-tap-highlight-color:transparent}butto
 @media(max-width:800px) { .attendance-workspace-row { padding:20px; grid-template-columns:1fr; gap:12px; } .attendance-workspace-summary { gap:8px; } .attendance-workspace-actions { max-width:none; } }
 
 .attendance-workspace-empty,.attendance-workspace-notices { padding:20px; margin:12px 0; }
+
+.attendance-section-navigation { display:flex; gap:8px; margin:0 0 22px; }
+.attendance-section-navigation a { display:inline-flex; align-items:center; justify-content:center; }
+.attendance-report-kpis { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
+.attendance-report-kpis>.panel { padding:20px; }
+.attendance-report-kpis h2 { font-size:13px; margin:0 0 12px; }
+.attendance-report-kpis strong { font-size:28px; }
+.attendance-report-kpis p { font-size:12px; margin:12px 0; }
+.attendance-report-kpis small { display:block; font-size:11px; color:#767287; margin-top:8px; }
+.report-breakdown { display:flex; gap:28px; flex-wrap:wrap; padding:16px 0; margin:0; }
+.report-breakdown dt { font-size:12px; color:#767287; }
+.report-breakdown dd { font-size:20px; font-weight:700; margin:5px 0 0; }
+.attendance-report-panel { padding:20px; margin:20px 0; }
+.attendance-report-panel h2 { font-size:16px; margin:0 0 16px; }
+.attendance-report-table { overflow-x:auto; }
+.attendance-report-table table { width:100%; border-collapse:collapse; font-size:12px; }
+.attendance-report-table caption { text-align:left; color:#767287; padding:0 0 12px; font-size:11px; }
+.attendance-report-table th,.attendance-report-table td { text-align:left; padding:12px 10px; border-bottom:1px solid #eeedf3; }
+.attendance-report-table th { font-weight:600; }
+.attendance-report-history article { display:flex; justify-content:space-between; align-items:center; gap:16px; border-bottom:1px solid #eeedf3; padding:16px 0; }
+.attendance-report-history p { font-size:12px; }
+.attendance-report-history small { overflow-wrap:anywhere; color:#767287; }
+@media(max-width:800px) { .attendance-report-kpis { grid-template-columns:1fr; } .attendance-report-history article { align-items:flex-start; flex-direction:column; } }

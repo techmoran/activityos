@@ -1,3 +1,5 @@
+import { AttendanceReportingController, StudentAttendanceHistoryController } from './attendance/attendance-reporting.controller';
+import { AttendanceReportingService } from './attendance/attendance-reporting.service';
 import { AttendanceWorkspaceController } from './attendance/attendance-workspace.controller';
 import { AttendanceWorkspaceService } from './attendance/attendance-workspace.service';
 import { Module } from '@nestjs/common';
@@ -26,8 +28,8 @@ import { AttendanceRosterResolverService } from './attendance/attendance-roster-
 
 @Module({
   imports: [PrismaModule],
-  controllers: [AttendanceWorkspaceController, HealthController, DashboardController, StudentsController, InstructorsController, ClassGroupsController, OrganizationController,
+  controllers: [AttendanceReportingController, StudentAttendanceHistoryController, AttendanceWorkspaceController, HealthController, DashboardController, StudentsController, InstructorsController, ClassGroupsController, OrganizationController,
     EnrollmentsController, ClassGroupEnrollmentsController, StudentEnrollmentsController, ClassSessionsController],
-  providers: [AttendanceWorkspaceService, DemoOrganizationService, DashboardService, StudentsService, InstructorsService, ClassGroupsService, RecurringScheduleVersionsService, RecurringSchedulePausesService, ClassGroupInstructorAssignmentsService, OccurrenceResolverService, AttendanceRosterResolverService, EnrollmentsService, ClassSessionsService, OrganizationTimezoneService]
+  providers: [AttendanceReportingService, AttendanceWorkspaceService, DemoOrganizationService, DashboardService, StudentsService, InstructorsService, ClassGroupsService, RecurringScheduleVersionsService, RecurringSchedulePausesService, ClassGroupInstructorAssignmentsService, OccurrenceResolverService, AttendanceRosterResolverService, EnrollmentsService, ClassSessionsService, OrganizationTimezoneService]
 })
 export class AppModule {}
