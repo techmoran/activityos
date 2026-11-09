@@ -70,6 +70,15 @@ describe('StudentsService', () => {
     expect(prisma.student.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ organizationId: 'org-1', status: 'ACTIVE', AND: expect.any(Array) }), skip: 25, take: 25 }));
   });
 
+  it('includes both student statuses when lookup status is omitted without losing tenant scope', async () => {
+    const students = [{ id: 'active', status: 'ACTIVE' }, { id: 'historical', status: 'INACTIVE' }];
+    prisma.student.findMany.mockResolvedValue(students);
+    prisma.student.count.mockResolvedValue(2);
+    await expect(service.lookup()).resolves.toEqual({ data: students, pagination: { page: 1, pageSize: 25, totalRecords: 2, totalPages: 1 } });
+    expect(prisma.student.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { organizationId: 'org-1' }, take: 25 }));
+    expect(prisma.student.count).toHaveBeenCalledWith({ where: { organizationId: 'org-1' } });
+  });
+
   it('creates a student in the server-selected organization and normalizes optional fields', async () => {
     const record = { id: 'student-1', firstName: 'Maya', lastName: 'Patel' };
     prisma.student.create.mockResolvedValue(record);

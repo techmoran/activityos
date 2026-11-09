@@ -113,3 +113,18 @@ button,input{font:inherit}button,a{-webkit-tap-highlight-color:transparent}butto
 .attendance-report-history p { font-size:12px; }
 .attendance-report-history small { overflow-wrap:anywhere; color:#767287; }
 @media(max-width:800px) { .attendance-report-kpis { grid-template-columns:1fr; } .attendance-report-history article { align-items:flex-start; flex-direction:column; } }
+
+.absence-panel { padding:20px; margin:20px 0; }
+.absence-panel h2 { font-size:17px; }
+.absence-panel p { font-size:12px; line-height:1.6; }
+.absence-panel .management-form { max-width:620px; }
+.absence-filters { display:flex; gap:12px; flex-wrap:wrap; align-items:end; }
+.absence-filters label { display:flex; flex-direction:column; gap:6px; font-size:12px; }
+.absence-filters input,.absence-filters select { padding:9px; border:1px solid #e8e7ee; border-radius:7px; background:white; }
+.absence-evidence { display:grid; grid-template-columns:160px minmax(0,1fr); gap:12px; font-size:12px; margin:20px 0; }
+.absence-evidence dd { margin:0; overflow-wrap:anywhere; }
+.absence-override { display:flex!important; align-items:center; gap:10px; }
+.absence-override input { width:auto!important; }
+.absence-audit { padding-left:20px; }
+.absence-audit li { padding:10px 0; border-bottom:1px solid #eeedf3; }
+@media(max-width:600px){.absence-evidence {grid-template-columns:1fr;gap:6px}.absence-evidence dd{margin-bottom:10px}}

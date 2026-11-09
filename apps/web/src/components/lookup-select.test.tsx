@@ -32,14 +32,38 @@ describe('LookupSelect', () => {
     await user.type(screen.getByRole('textbox', { name: 'Class group search' }), 'beyond');
     expect(await screen.findByRole('option', { name: 'Beyond first page' })).toBeTruthy();
     expect(calls.every((url) => new URL(url).searchParams.get('pageSize') === '25')).toBe(true);
+    expect(calls.every((url) => new URL(url).searchParams.get('status') === 'ALL')).toBe(true);
   });
 
   it('loads the next bounded page when requested', async () => {
-    mockLookup();
+    const calls = mockLookup();
     const user = userEvent.setup();
     render(<LookupSelect<Row> endpoint="/students/lookup" label="Student" status="ACTIVE" value="" onChange={vi.fn()} renderOption={(row) => row.name} />);
     await screen.findByRole('option', { name: 'Option 25' });
     await user.click(screen.getByRole('button', { name: 'Load more options (25 of 26)' }));
     await waitFor(() => expect(screen.getByRole('option', { name: 'Beyond first page' })).toBeTruthy());
+    expect(calls.every((url) => new URL(url).searchParams.get('status') === 'ACTIVE')).toBe(true);
+  });
+
+  it('omits the student ALL sentinel on initial, next-page and searched requests', async () => {
+    const calls = mockLookup();
+    const user = userEvent.setup();
+    render(<LookupSelect<Row> endpoint="/students/lookup" label="Student" status="ALL" value="" onChange={vi.fn()} renderOption={(row) => row.name} />);
+    await screen.findByRole('option', { name: 'Option 25' });
+    await user.click(screen.getByRole('button', { name: 'Load more options (25 of 26)' }));
+    await screen.findByRole('option', { name: 'Beyond first page' });
+    expect(calls.some((url) => new URL(url).searchParams.get('page') === '2')).toBe(true);
+    await user.type(screen.getByRole('textbox', { name: 'Student search' }), 'beyond');
+    await waitFor(() => expect(screen.queryByRole('option', { name: 'Option 1' })).toBeNull());
+    expect(calls.some((url) => new URL(url).searchParams.get('search') === 'beyond')).toBe(true);
+    expect(calls.every((url) => !new URL(url).searchParams.has('status'))).toBe(true);
+    expect(calls.every((url) => new URL(url).searchParams.get('pageSize') === '25')).toBe(true);
+  });
+
+  it('preserves an explicit inactive student filter', async () => {
+    const calls = mockLookup();
+    render(<LookupSelect<Row> endpoint="/students/lookup" label="Student" status="INACTIVE" value="" onChange={vi.fn()} renderOption={(row) => row.name} />);
+    await screen.findByRole('option', { name: 'Option 1' });
+    expect(new URL(calls[0]).searchParams.get('status')).toBe('INACTIVE');
   });
 });

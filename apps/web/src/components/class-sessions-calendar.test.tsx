@@ -402,3 +402,20 @@ describe('Calendar session deep links', () => {
     } finally { cleanup(); window.history.replaceState({}, '', '/class-sessions'); }
   });
 });
+
+describe('Calendar absence entry points',()=>{
+ it('passes the exact resolver references for a projection without materialization',async()=>{
+  const api=mockCalendar();render(<ClassSessionsCalendar/>);
+  await waitFor(()=>expect(document.querySelector('.calendar-session-card.status-projected')).toBeTruthy());
+  fireEvent.click(document.querySelector('.calendar-session-card.status-projected')!);
+  const href=screen.getByRole('link',{name:'Record absence'}).getAttribute('href')!;
+  const params=new URL(href,'http://localhost').searchParams;
+  expect(params.get('scheduleId')).toBe(projected.scheduleId);expect(params.get('expectedScheduleVersionId')).toBe(projected.scheduleVersionId);expect(params.get('expectedTimezoneVersionId')).toBe(projected.timezoneVersionId);expect(params.get('expectedInstructorAssignmentId')).toBe(projected.instructorAssignmentId);
+  expect(api.calls.some(call=>call.init?.method==='POST')).toBe(false);
+ });
+ it('links persisted session details to the absence form',async()=>{
+  mockCalendar();render(<ClassSessionsCalendar/>);
+  await waitFor(()=>expect(document.querySelector('.calendar-session-card.status-scheduled')).toBeTruthy());fireEvent.click(document.querySelector('.calendar-session-card.status-scheduled')!);
+  expect(new URL((await screen.findByRole('link',{name:'Record absence'})).getAttribute('href')!,'http://localhost').searchParams.get('sessionId')).toBe(persisted.id);
+ });
+});

@@ -30,6 +30,8 @@ export function LookupSelect<T extends LookupRecord>({
     const timer = window.setTimeout(() => {
       setLoading(true); setError('');
       const params = new URLSearchParams({ page: '1', pageSize: '25', status });
+      // Students use an omitted status for all; other lookups require explicit ALL.
+      if (endpoint === '/students/lookup' && status === 'ALL') params.delete('status');
       if (search.trim()) params.set('search', search.trim());
       apiRequestPaginated<T>(`${endpoint}?${params}`).then((result) => {
         if (active) { setItems(result.data); setPagination(result.pagination); setPage(1); }
@@ -44,6 +46,7 @@ export function LookupSelect<T extends LookupRecord>({
     const nextPage = page + 1;
     setLoading(true); setError('');
     const params = new URLSearchParams({ page: String(nextPage), pageSize: '25', status });
+    if (endpoint === '/students/lookup' && status === 'ALL') params.delete('status');
     if (search.trim()) params.set('search', search.trim());
     try {
       const result = await apiRequestPaginated<T>(`${endpoint}?${params}`);

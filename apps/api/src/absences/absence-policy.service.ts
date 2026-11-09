@@ -1,0 +1,24 @@
+import { ConflictException, Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { CreateAbsencePolicyDto } from './dto/absence.dto';
+@Injectable()
+export class AbsencePolicyService {
+  async current(tx:Prisma.TransactionClient,organizationId:string,now:Date) {
+    const current=await tx.organizationMakeUpPolicyVersion.findFirst({where:{organizationId,effectiveFrom:{lte:now},OR:[{effectiveTo:null},{effectiveTo:{gt:now}}]}});
+    if(current)return current;
+    if(await tx.organizationMakeUpPolicyVersion.count({where:{organizationId}}))throw new ConflictException({message:'No absence policy is effective at the notice timestamp.',reasonCode:'NO_EFFECTIVE_POLICY'});
+    // Only called by the explicit record-absence command, never by GET/startup.
+    return tx.organizationMakeUpPolicyVersion.create({data:{organizationId,version:1,effectiveFrom:now,minimumNoticeHours:24,eligibleAbsenceStatuses:['ABSENT','EXCUSED']}});
+  }
+  async append(tx:Prisma.TransactionClient,organizationId:string,dto:CreateAbsencePolicyDto) {
+    const start=new Date(dto.effectiveFrom);
+    const same=await tx.organizationMakeUpPolicyVersion.findFirst({where:{organizationId,effectiveFrom:start}});
+    if(same){if(same.minimumNoticeHours===dto.minimumNoticeHours&&[...same.eligibleAbsenceStatuses].sort().join()===[...dto.eligibleAbsenceStatuses].sort().join())return same;throw new ConflictException({message:'A different policy already occupies this boundary.',reasonCode:'OVERLAPPING_POLICY'});}
+    if(start.getTime()<Date.now())throw new ConflictException({message:'Policy changes must have an explicit future effective instant.',reasonCode:'INVALID_POLICY_BOUNDARY'});
+    const latest=await tx.organizationMakeUpPolicyVersion.findFirst({where:{organizationId},orderBy:{effectiveFrom:'desc'}});
+    if(latest&&start.getTime()===latest.effectiveFrom.getTime()&&latest.minimumNoticeHours===dto.minimumNoticeHours&&[...latest.eligibleAbsenceStatuses].sort().join()=== [...dto.eligibleAbsenceStatuses].sort().join())return latest;
+    if(latest&&start<=latest.effectiveFrom)throw new ConflictException({message:'Append policy versions after the latest effective boundary.',reasonCode:'OVERLAPPING_POLICY'});
+    if(latest&&latest.effectiveTo===null)await tx.organizationMakeUpPolicyVersion.update({where:{id:latest.id,organizationId},data:{effectiveTo:start}});
+    return tx.organizationMakeUpPolicyVersion.create({data:{organizationId,version:(latest?.version??0)+1,effectiveFrom:start,minimumNoticeHours:dto.minimumNoticeHours,eligibleAbsenceStatuses:dto.eligibleAbsenceStatuses}});
+  }
+}
