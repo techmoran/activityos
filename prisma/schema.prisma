@@ -8,44 +8,48 @@ datasource db {
 }
 
 model Organization {
+  makeUpCredits MakeUpCredit[]
+
   absencePolicies OrganizationMakeUpPolicyVersion[]
   absenceRequests AbsenceRequest[]
-  absenceEvents AbsenceMakeUpEvent[]
+  absenceEvents   AbsenceMakeUpEvent[]
 
-  id                 String              @id @default(uuid()) @db.Uuid
-  name               String
-  slug               String              @unique
-  timezone           String              @default("America/Los_Angeles") @db.VarChar(64)
-  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
-  students           Student[]
-  instructors        Instructor[]
-  classGroups        ClassGroup[]
-  enrollments        Enrollment[]
-  recurringSchedules RecurringSchedule[]
-  classSessions      ClassSession[]
+  id                  String                        @id @default(uuid()) @db.Uuid
+  name                String
+  slug                String                        @unique
+  timezone            String                        @default("America/Los_Angeles") @db.VarChar(64)
+  createdAt           DateTime                      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime                      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  students            Student[]
+  instructors         Instructor[]
+  classGroups         ClassGroup[]
+  enrollments         Enrollment[]
+  recurringSchedules  RecurringSchedule[]
+  classSessions       ClassSession[]
   classSessionHistory ClassSessionHistory[]
-  timezoneVersions   OrganizationTimezoneVersion[]
-  attendanceSheets   AttendanceSheet[]
-  attendanceRecords  AttendanceRecord[]
-  attendanceEvents   AttendanceEvent[]
+  timezoneVersions    OrganizationTimezoneVersion[]
+  attendanceSheets    AttendanceSheet[]
+  attendanceRecords   AttendanceRecord[]
+  attendanceEvents    AttendanceEvent[]
 
   @@map("organizations")
 }
 
 model Student {
+  makeUpCredits MakeUpCredit[]
+
   absenceRequests AbsenceRequest[]
 
-  id             String        @id @default(uuid()) @db.Uuid
-  organizationId String        @map("organization_id") @db.Uuid
-  firstName      String        @map("first_name")
-  lastName       String        @map("last_name")
-  email          String?
-  phone          String?
-  status         StudentStatus @default(ACTIVE)
-  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
-  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  id                String             @id @default(uuid()) @db.Uuid
+  organizationId    String             @map("organization_id") @db.Uuid
+  firstName         String             @map("first_name")
+  lastName          String             @map("last_name")
+  email             String?
+  phone             String?
+  status            StudentStatus      @default(ACTIVE)
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization      Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   enrollments       Enrollment[]
   attendanceRecords AttendanceRecord[]
 
@@ -58,18 +62,18 @@ model Student {
 model Instructor {
   absenceRequests AbsenceRequest[]
 
-  id             String           @id @default(uuid()) @db.Uuid
-  organizationId String           @map("organization_id") @db.Uuid
-  firstName      String           @map("first_name")
-  lastName       String           @map("last_name")
-  email          String?
-  phone          String?
-  status         InstructorStatus @default(ACTIVE)
-  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
-  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  classGroups    ClassGroup[]
-  classSessions  ClassSession[]
+  id                  String                           @id @default(uuid()) @db.Uuid
+  organizationId      String                           @map("organization_id") @db.Uuid
+  firstName           String                           @map("first_name")
+  lastName            String                           @map("last_name")
+  email               String?
+  phone               String?
+  status              InstructorStatus                 @default(ACTIVE)
+  createdAt           DateTime                         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime                         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization        Organization                     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  classGroups         ClassGroup[]
+  classSessions       ClassSession[]
   scheduleAssignments ClassGroupInstructorAssignment[]
 
   @@unique([id, organizationId])
@@ -80,20 +84,20 @@ model Instructor {
 model ClassGroup {
   absenceRequests AbsenceRequest[]
 
-  id                 String              @id @default(uuid()) @db.Uuid
-  organizationId     String              @map("organization_id") @db.Uuid
-  instructorId       String              @map("instructor_id") @db.Uuid
-  name               String
-  description        String?
-  capacity           Int                 @default(20)
-  status             ClassGroupStatus    @default(ACTIVE)
-  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
-  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  instructor         Instructor          @relation(fields: [instructorId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  enrollments        Enrollment[]
-  recurringSchedules RecurringSchedule[]
-  classSessions      ClassSession[]
+  id                    String                           @id @default(uuid()) @db.Uuid
+  organizationId        String                           @map("organization_id") @db.Uuid
+  instructorId          String                           @map("instructor_id") @db.Uuid
+  name                  String
+  description           String?
+  capacity              Int                              @default(20)
+  status                ClassGroupStatus                 @default(ACTIVE)
+  createdAt             DateTime                         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime                         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization          Organization                     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  instructor            Instructor                       @relation(fields: [instructorId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  enrollments           Enrollment[]
+  recurringSchedules    RecurringSchedule[]
+  classSessions         ClassSession[]
   instructorAssignments ClassGroupInstructorAssignment[]
   attendanceSheets      AttendanceSheet[]
   attendanceRecords     AttendanceRecord[]
@@ -107,17 +111,17 @@ model ClassGroup {
 model RecurringSchedule {
   absenceRequests AbsenceRequest[]
 
-  id             String       @id @default(uuid()) @db.Uuid
-  organizationId String       @map("organization_id") @db.Uuid
-  classGroupId   String       @map("class_group_id") @db.Uuid
-  dayOfWeek      Int          @map("day_of_week")
-  startTime      String       @map("start_time") @db.VarChar(5)
-  endTime        String       @map("end_time") @db.VarChar(5)
-  archivedAt     DateTime?    @map("archived_at") @db.Timestamptz(6)
-  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  classGroup     ClassGroup   @relation(fields: [classGroupId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  id             String                     @id @default(uuid()) @db.Uuid
+  organizationId String                     @map("organization_id") @db.Uuid
+  classGroupId   String                     @map("class_group_id") @db.Uuid
+  dayOfWeek      Int                        @map("day_of_week")
+  startTime      String                     @map("start_time") @db.VarChar(5)
+  endTime        String                     @map("end_time") @db.VarChar(5)
+  archivedAt     DateTime?                  @map("archived_at") @db.Timestamptz(6)
+  createdAt      DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization   Organization               @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  classGroup     ClassGroup                 @relation(fields: [classGroupId, organizationId], references: [id, organizationId], onDelete: Restrict)
   classSessions  ClassSession[]
   versions       RecurringScheduleVersion[]
   pauses         RecurringSchedulePause[]
@@ -206,14 +210,14 @@ enum AmbiguousTimeResolution {
 model OrganizationTimezoneVersion {
   absenceRequests AbsenceRequest[]
 
-  id               String                    @id @default(uuid()) @db.Uuid
-  organizationId   String                    @map("organization_id") @db.Uuid
-  timezone         String                    @db.VarChar(64)
-  effectiveFrom    DateTime                  @map("effective_from") @db.Timestamptz(6)
-  effectiveTo      DateTime?                 @map("effective_to") @db.Timestamptz(6)
-  provenance       TimezoneVersionProvenance @default(MIGRATION_BASELINE)
-  createdAt        DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
-  organization     Organization              @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  id               String                     @id @default(uuid()) @db.Uuid
+  organizationId   String                     @map("organization_id") @db.Uuid
+  timezone         String                     @db.VarChar(64)
+  effectiveFrom    DateTime                   @map("effective_from") @db.Timestamptz(6)
+  effectiveTo      DateTime?                  @map("effective_to") @db.Timestamptz(6)
+  provenance       TimezoneVersionProvenance  @default(MIGRATION_BASELINE)
+  createdAt        DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+  organization     Organization               @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   scheduleVersions RecurringScheduleVersion[]
 
   @@unique([id, organizationId], map: "organization_timezone_versions_id_organization_key")
@@ -292,42 +296,42 @@ model RecurringSchedulePause {
 }
 
 model ClassSession {
-  rootAbsences AbsenceRequest[] @relation("AbsenceRoot")
+  rootAbsences     AbsenceRequest[] @relation("AbsenceRoot")
   resolvedAbsences AbsenceRequest[] @relation("AbsenceResolved")
 
-  id                       String             @id @default(uuid()) @db.Uuid
-  organizationId           String             @map("organization_id") @db.Uuid
-  classGroupId             String             @map("class_group_id") @db.Uuid
-  instructorId             String             @map("instructor_id") @db.Uuid
-  recurringScheduleId      String?            @map("recurring_schedule_id") @db.Uuid
-  recurringScheduleVersionId String?          @map("recurring_schedule_version_id") @db.Uuid
-  instructorAssignmentId   String?            @map("instructor_assignment_id") @db.Uuid
-  origin                   SessionOrigin      @default(LEGACY_UNCLASSIFIED)
-  manuallyModifiedAt       DateTime?           @map("manually_modified_at") @db.Timestamptz(6)
-  sessionDate              DateTime           @map("session_date") @db.Date
+  id                         String                          @id @default(uuid()) @db.Uuid
+  organizationId             String                          @map("organization_id") @db.Uuid
+  classGroupId               String                          @map("class_group_id") @db.Uuid
+  instructorId               String                          @map("instructor_id") @db.Uuid
+  recurringScheduleId        String?                         @map("recurring_schedule_id") @db.Uuid
+  recurringScheduleVersionId String?                         @map("recurring_schedule_version_id") @db.Uuid
+  instructorAssignmentId     String?                         @map("instructor_assignment_id") @db.Uuid
+  origin                     SessionOrigin                   @default(LEGACY_UNCLASSIFIED)
+  manuallyModifiedAt         DateTime?                       @map("manually_modified_at") @db.Timestamptz(6)
+  sessionDate                DateTime                        @map("session_date") @db.Date
   // The migration manages this partial unique index; Prisma 6.19 does not model its predicate.
-  sourceOccurrenceDate     DateTime?          @map("source_occurrence_date") @db.Date
-  startTime                String             @map("start_time") @db.VarChar(5)
-  endTime                  String             @map("end_time") @db.VarChar(5)
-  timeZone                 String             @map("time_zone") @db.VarChar(64)
-  startsAt                 DateTime           @map("starts_at") @db.Timestamptz(6)
-  endsAt                   DateTime           @map("ends_at") @db.Timestamptz(6)
-  status                   ClassSessionStatus @default(SCHEDULED)
-  cancellationReason       String?            @map("cancellation_reason")
-  rescheduledFromSessionId String?            @map("rescheduled_from_session_id") @db.Uuid
-  createdAt                DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt                DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
-  organization             Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  classGroup               ClassGroup         @relation(fields: [classGroupId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  instructor               Instructor         @relation(fields: [instructorId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  recurringSchedule        RecurringSchedule? @relation(fields: [recurringScheduleId, organizationId, classGroupId], references: [id, organizationId, classGroupId], onDelete: Restrict, map: "class_sessions_recurring_schedule_id_organization_id_class_grou")
-  recurringScheduleVersion RecurringScheduleVersion? @relation(fields: [recurringScheduleVersionId, recurringScheduleId, organizationId, classGroupId], references: [id, scheduleId, organizationId, classGroupId], onDelete: Restrict, map: "class_sessions_schedule_version_scope_fkey")
-  instructorAssignment     ClassGroupInstructorAssignment? @relation(fields: [instructorAssignmentId, organizationId, classGroupId, instructorId], references: [id, organizationId, classGroupId, instructorId], onDelete: Restrict, map: "class_sessions_instructor_assignment_scope_fkey")
-  rescheduledFrom          ClassSession?      @relation("ClassSessionReschedule", fields: [rescheduledFromSessionId, organizationId, classGroupId], references: [id, organizationId, classGroupId], onDelete: Restrict, map: "class_sessions_rescheduled_from_session_id_organization_id_clas")
-  rescheduledTo            ClassSession?      @relation("ClassSessionReschedule")
-  history                  ClassSessionHistory[]
-  attendanceSheet          AttendanceSheet?
-  attendanceRecords        AttendanceRecord[]
+  sourceOccurrenceDate       DateTime?                       @map("source_occurrence_date") @db.Date
+  startTime                  String                          @map("start_time") @db.VarChar(5)
+  endTime                    String                          @map("end_time") @db.VarChar(5)
+  timeZone                   String                          @map("time_zone") @db.VarChar(64)
+  startsAt                   DateTime                        @map("starts_at") @db.Timestamptz(6)
+  endsAt                     DateTime                        @map("ends_at") @db.Timestamptz(6)
+  status                     ClassSessionStatus              @default(SCHEDULED)
+  cancellationReason         String?                         @map("cancellation_reason")
+  rescheduledFromSessionId   String?                         @map("rescheduled_from_session_id") @db.Uuid
+  createdAt                  DateTime                        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                  DateTime                        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization               Organization                    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  classGroup                 ClassGroup                      @relation(fields: [classGroupId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  instructor                 Instructor                      @relation(fields: [instructorId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  recurringSchedule          RecurringSchedule?              @relation(fields: [recurringScheduleId, organizationId, classGroupId], references: [id, organizationId, classGroupId], onDelete: Restrict, map: "class_sessions_recurring_schedule_id_organization_id_class_grou")
+  recurringScheduleVersion   RecurringScheduleVersion?       @relation(fields: [recurringScheduleVersionId, recurringScheduleId, organizationId, classGroupId], references: [id, scheduleId, organizationId, classGroupId], onDelete: Restrict, map: "class_sessions_schedule_version_scope_fkey")
+  instructorAssignment       ClassGroupInstructorAssignment? @relation(fields: [instructorAssignmentId, organizationId, classGroupId, instructorId], references: [id, organizationId, classGroupId, instructorId], onDelete: Restrict, map: "class_sessions_instructor_assignment_scope_fkey")
+  rescheduledFrom            ClassSession?                   @relation("ClassSessionReschedule", fields: [rescheduledFromSessionId, organizationId, classGroupId], references: [id, organizationId, classGroupId], onDelete: Restrict, map: "class_sessions_rescheduled_from_session_id_organization_id_clas")
+  rescheduledTo              ClassSession?                   @relation("ClassSessionReschedule")
+  history                    ClassSessionHistory[]
+  attendanceSheet            AttendanceSheet?
+  attendanceRecords          AttendanceRecord[]
 
   @@unique([id, organizationId], map: "class_sessions_id_organization_key")
   @@unique([id, organizationId, classGroupId], map: "class_sessions_id_organization_class_group_key")
@@ -419,6 +423,8 @@ model AttendanceSheet {
 }
 
 model AttendanceRecord {
+  makeUpCredits MakeUpCredit[]
+
   id                String            @id @default(uuid()) @db.Uuid
   organizationId    String            @map("organization_id") @db.Uuid
   attendanceSheetId String            @map("attendance_sheet_id") @db.Uuid
@@ -438,6 +444,7 @@ model AttendanceRecord {
   enrollment        Enrollment        @relation(fields: [enrollmentId, organizationId, studentId, classGroupId], references: [id, organizationId, studentId, classGroupId], onDelete: Restrict, map: "attendance_records_enrollment_scope_fkey")
   events            AttendanceEvent[] @relation("AttendanceRecordEvents")
 
+  @@unique([id, organizationId, studentId, enrollmentId, classGroupId, classSessionId], map: "attendance_credit_source_key")
   @@unique([id, organizationId, attendanceSheetId], map: "attendance_records_id_scope_key")
   @@unique([organizationId, classSessionId, studentId], map: "attendance_records_org_session_student_key")
   @@index([attendanceSheetId, status])
@@ -452,8 +459,8 @@ model AttendanceEvent {
   attendanceSheetId  String              @map("attendance_sheet_id") @db.Uuid
   attendanceRecordId String?             @map("attendance_record_id") @db.Uuid
   eventType          AttendanceEventType @map("event_type")
-  previousStatus     AttendanceStatus?  @map("previous_status")
-  newStatus          AttendanceStatus?  @map("new_status")
+  previousStatus     AttendanceStatus?   @map("previous_status")
+  newStatus          AttendanceStatus?   @map("new_status")
   reason             String?
   actorId            String?             @map("actor_id") @db.Uuid
   occurredAt         DateTime            @default(now()) @map("occurred_at") @db.Timestamptz(6)
@@ -518,6 +525,12 @@ enum AbsenceEventType {
 }
 
 model OrganizationMakeUpPolicyVersion {
+  creditsEnabled       Boolean?                    @map("credits_enabled")
+  creditQuantity       Int?                        @map("credit_quantity")
+  creditLifetimeDays   Int?                        @map("credit_lifetime_days")
+  legacyCreditApproval LegacyCreditPolicyApproval?
+  makeUpCredits        MakeUpCredit[]
+
   id                      String             @id @default(uuid()) @db.Uuid
   organizationId          String             @map("organization_id") @db.Uuid
   version                 Int
@@ -538,6 +551,8 @@ model OrganizationMakeUpPolicyVersion {
 }
 
 model AbsenceRequest {
+  makeUpCredits MakeUpCredit[]
+
   id                     String                          @id @default(uuid()) @db.Uuid
   organizationId         String                          @map("organization_id") @db.Uuid
   studentId              String                          @map("student_id") @db.Uuid
@@ -583,6 +598,7 @@ model AbsenceRequest {
   policyVersion          OrganizationMakeUpPolicyVersion @relation(fields: [policyVersionId, organizationId], references: [id, organizationId], onDelete: Restrict)
   events                 AbsenceMakeUpEvent[]
 
+  @@unique([id, organizationId, studentId, policyVersionId, enrollmentId, classGroupId], map: "absence_credit_source_key")
   @@unique([id, organizationId], map: "absence_request_id_org_key")
   @@index([organizationId, startsAt, id])
   @@index([organizationId, studentId, startsAt])
@@ -606,4 +622,76 @@ model AbsenceMakeUpEvent {
 
   @@index([organizationId, absenceRequestId, occurredAt, id])
   @@map("absence_make_up_events")
+}
+
+enum CreditTransactionType {
+  ISSUE
+  EXPIRE
+  REVOKE
+}
+
+model LegacyCreditPolicyApproval {
+  id                 String                          @id @default(uuid()) @db.Uuid
+  organizationId     String                          @map("organization_id") @db.Uuid
+  policyVersionId    String                          @map("policy_version_id") @db.Uuid
+  creditQuantity     Int                             @default(1) @map("credit_quantity")
+  creditLifetimeDays Int                             @default(30) @map("credit_lifetime_days")
+  approvedAt         DateTime                        @default(dbgenerated()) @map("approved_at") @db.Timestamptz(6)
+  createdByActorId   String?                         @map("created_by_actor_id") @db.Uuid
+  reason             String
+  policyVersion      OrganizationMakeUpPolicyVersion @relation(fields: [policyVersionId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  credits            MakeUpCredit[]
+
+  @@unique([policyVersionId, organizationId], map: "legacy_credit_approval_policy_key")
+  @@unique([id, organizationId, policyVersionId], map: "legacy_credit_approval_scope_key")
+  @@map("legacy_credit_policy_approvals")
+}
+
+model MakeUpCredit {
+  id                           String                          @id @default(uuid()) @db.Uuid
+  organizationId               String                          @map("organization_id") @db.Uuid
+  studentId                    String                          @map("student_id") @db.Uuid
+  absenceRequestId             String                          @map("absence_request_id") @db.Uuid
+  policyVersionId              String                          @map("policy_version_id") @db.Uuid
+  enrollmentId                 String                          @map("enrollment_id") @db.Uuid
+  classGroupId                 String                          @map("class_group_id") @db.Uuid
+  qualifyingAttendanceRecordId String                          @map("qualifying_attendance_record_id") @db.Uuid
+  qualifyingSessionId          String                          @map("qualifying_session_id") @db.Uuid
+  legacyApprovalId             String?                         @map("legacy_approval_id") @db.Uuid
+  issuedAt                     DateTime                        @default(dbgenerated()) @map("issued_at") @db.Timestamptz(6)
+  expiresAt                    DateTime                        @default(dbgenerated()) @map("expires_at") @db.Timestamptz(6)
+  issuanceEvidence             Json                            @map("issuance_evidence") @db.JsonB
+  createdByActorId             String?                         @map("created_by_actor_id") @db.Uuid
+  organization                 Organization                    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  student                      Student                         @relation(fields: [studentId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  absenceRequest               AbsenceRequest                  @relation(fields: [absenceRequestId, organizationId, studentId, policyVersionId, enrollmentId, classGroupId], references: [id, organizationId, studentId, policyVersionId, enrollmentId, classGroupId], onDelete: Restrict)
+  policyVersion                OrganizationMakeUpPolicyVersion @relation(fields: [policyVersionId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  qualifyingAttendanceRecord   AttendanceRecord                @relation(fields: [qualifyingAttendanceRecordId, organizationId, studentId, enrollmentId, classGroupId, qualifyingSessionId], references: [id, organizationId, studentId, enrollmentId, classGroupId, classSessionId], onDelete: Restrict)
+  legacyApproval               LegacyCreditPolicyApproval?     @relation(fields: [legacyApprovalId, organizationId, policyVersionId], references: [id, organizationId, policyVersionId], onDelete: Restrict)
+  transactions                 CreditTransaction[]
+
+  @@unique([organizationId, absenceRequestId], map: "make_up_credit_absence_key")
+  @@unique([id, organizationId, studentId], map: "make_up_credit_scope_key")
+  @@index([organizationId, studentId, issuedAt, id], map: "make_up_credit_student_history_idx")
+  @@index([organizationId, expiresAt, id], map: "make_up_credit_expiry_idx")
+  @@map("make_up_credits")
+}
+
+model CreditTransaction {
+  id                 String                @id @default(uuid()) @db.Uuid
+  organizationId     String                @map("organization_id") @db.Uuid
+  studentId          String                @map("student_id") @db.Uuid
+  creditId           String                @map("credit_id") @db.Uuid
+  transactionType    CreditTransactionType @map("transaction_type")
+  quantity           Int
+  occurredAt         DateTime              @default(dbgenerated()) @map("occurred_at") @db.Timestamptz(6)
+  createdByActorId   String?               @map("created_by_actor_id") @db.Uuid
+  reason             String?
+  idempotencyKey     String                @map("idempotency_key") @db.Uuid
+  commandFingerprint String                @map("command_fingerprint") @db.VarChar(64)
+  credit             MakeUpCredit          @relation(fields: [creditId, organizationId, studentId], references: [id, organizationId, studentId], onDelete: Restrict)
+
+  @@unique([organizationId, idempotencyKey], map: "credit_transaction_idempotency_key")
+  @@index([organizationId, creditId, occurredAt, id], map: "credit_transaction_history_idx")
+  @@map("credit_transactions")
 }

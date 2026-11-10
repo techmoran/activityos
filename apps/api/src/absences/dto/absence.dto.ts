@@ -32,6 +32,9 @@ export class ListAbsencesDto {
   @Type(()=>Number) @IsIn([10,25,50]) pageSize=25;
 }
 export class CreateAbsencePolicyDto {
+  @ValidateIf((_o,v)=>v!==undefined) @IsBoolean() creditsEnabled?: boolean;
+  @ValidateIf((_o,v)=>v!==undefined) @IsInt() @IsIn([1]) creditQuantity?: number;
+  @ValidateIf((_o,v)=>v!==undefined) @IsInt() @IsIn([30]) creditLifetimeDays?: number;
   @IsDateString({ strict:true }) @Matches(/T.*(?:Z|[+-]\d{2}:\d{2})$/) effectiveFrom!: string;
   @Type(()=>Number) @IsInt() @Min(0) @Max(8760) minimumNoticeHours=24;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(2) @ArrayUnique() @IsIn(['ABSENT','EXCUSED'],{each:true}) eligibleAbsenceStatuses: Array<'ABSENT'|'EXCUSED'>=['ABSENT','EXCUSED'];

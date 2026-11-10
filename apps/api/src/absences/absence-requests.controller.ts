@@ -1,4 +1,5 @@
-import { Body,Controller,Get,Param,ParseUUIDPipe,Post,Query } from '@nestjs/common';
+import { DevelopmentCreditAdminGuard } from '../credits/development-credit-admin.guard';
+import { Body,Controller,Get,Param,ParseUUIDPipe,Post,Query,UseGuards } from '@nestjs/common';
 import { AbsenceRequestsService } from './absence-requests.service';
 import { CreateAbsencePolicyDto,PolicyPageDto,ListAbsencesDto,RecordAbsenceDto,ReviewAbsenceDto,WithdrawAbsenceDto } from './dto/absence.dto';
 @Controller('absence-requests')
@@ -14,5 +15,5 @@ export class AbsenceRequestsController {
 export class AbsencePolicyController {
  constructor(private readonly absences:AbsenceRequestsService){}
  @Get() async list(@Query() query:PolicyPageDto){return {data:await this.absences.listPolicies(query)};}
- @Post() async create(@Body() dto:CreateAbsencePolicyDto){return {data:await this.absences.createPolicy(dto)};}
+ @Post() @UseGuards(DevelopmentCreditAdminGuard) async create(@Body() dto:CreateAbsencePolicyDto){return {data:await this.absences.createPolicy(dto)};}
 }

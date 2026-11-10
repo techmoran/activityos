@@ -84,10 +84,12 @@ export class AbsenceRequestsService {
   withdraw(id:string,dto:WithdrawAbsenceDto){return this.run(true,async(tx,org)=>{
     const old=await this.detail(tx,org.id,id);if(old.state==='WITHDRAWN'&&old.withdrawalReason===dto.reason)return old;
     if(old.state!=='RECORDED'&&old.state!=='ACKNOWLEDGED')throw new ConflictException({message:'This request cannot be withdrawn.',reasonCode:'INVALID_TRANSITION'});
-    // No credit issuance exists in Stage 7A. Stage 7B must add its issuance guard here before enabling credits.
+    // Same organization lock as ISSUE. Raw reads also preserve the pinned Stage 7A runtime.
+    const [foundation]=await tx.$queryRaw<Array<{ready:boolean}>>`SELECT to_regclass('public.make_up_credits') IS NOT NULL AS ready`;
+    if(foundation.ready){const credit=await tx.$queryRaw<Array<{id:string}>>`SELECT id FROM make_up_credits WHERE organization_id=${org.id}::uuid AND absence_request_id=${id}::uuid LIMIT 1`;if(credit.length)throw new ConflictException({message:'An issued credit prevents withdrawal, including after expiry or revocation.',reasonCode:'CREDIT_ALREADY_ISSUED'});}
     const row=await tx.absenceRequest.update({where:{id,organizationId:org.id},data:{state:'WITHDRAWN',withdrawalReason:dto.reason,withdrawnAt:new Date()}});
     await this.event(tx,row,'WITHDRAWN',old.state,dto.reason,{previousEligibility:old.eligibility,creditIssued:false});return this.detail(tx,org.id,id);
   });}
   listPolicies(query:PolicyPageDto){return this.run(false,async(tx,org)=>{const where={organizationId:org.id};const totalRecords=await tx.organizationMakeUpPolicyVersion.count({where}),totalPages=Math.ceil(totalRecords/query.pageSize),page=Math.min(query.page,Math.max(1,totalPages));const items=await tx.organizationMakeUpPolicyVersion.findMany({where,orderBy:[{effectiveFrom:'desc'},{id:'asc'}],take:query.pageSize,skip:(page-1)*query.pageSize});return {items,pagination:{page,pageSize:query.pageSize,totalRecords,totalPages}};});}
-  createPolicy(dto:CreateAbsencePolicyDto){return this.run(true,async(tx,org)=>{await this.policies.current(tx,org.id,new Date());return this.policies.append(tx,org.id,dto);});}
+  createPolicy(dto:CreateAbsencePolicyDto){return this.run(true,async(tx,org)=>{if(dto.creditsEnabled!==undefined||dto.creditQuantity!==undefined||dto.creditLifetimeDays!==undefined){const [foundation]=await tx.$queryRaw<Array<{ready:boolean}>>`SELECT to_regclass('public.make_up_credits') IS NOT NULL AS ready`;if(!foundation.ready)throw new ServiceUnavailableException({message:'Credit policy changes require the approved credit database foundation.',reasonCode:'CREDIT_FOUNDATION_PENDING'});}await this.policies.current(tx,org.id,new Date());return this.policies.append(tx,org.id,dto);});}
 }
