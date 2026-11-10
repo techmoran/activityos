@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation';
 import { LoaderCircle } from 'lucide-react';
 import { ApiError, apiRequest } from '@/lib/management-api';
 import { ManagementShell } from './management-shell';
+import { StudentCreditBalance } from './student-credit-balance';
 import { EnrollmentManagement } from './enrollment-management';
 
 type Student = { id: string; firstName: string; lastName: string; email: string | null; phone: string | null; status: 'ACTIVE' | 'INACTIVE'; createdAt: string };
@@ -36,6 +37,7 @@ export function StudentDetails() {
     {!loading && student && <>
       <section className="welcome-row"><div><div className="eyebrow">STUDENT DETAILS</div><h1>{student.firstName} {student.lastName}</h1><p>{student.email ?? 'No email added'}{student.phone ? ` · ${student.phone}` : ''}</p></div><span className={`status-pill ${student.status === 'ACTIVE' ? 'status-active' : 'status-inactive'}`}>{student.status}</span></section>
       <div className="detail-stats"><div className="stat-card"><div className="stat-label">Student status</div><div className="stat-value small-value">{student.status}</div><div className="stat-note">Enrollment depends on an active student record.</div></div><div className="stat-card"><div className="stat-label">Student since</div><div className="stat-value small-value">{new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(student.createdAt))}</div><div className="stat-note">Profile created date</div></div></div>
+      <StudentCreditBalance key={student.id} studentId={student.id} />
       <EnrollmentManagement studentId={student.id} />
     </>}
   </ManagementShell>;

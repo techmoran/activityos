@@ -115,7 +115,7 @@ export default function DashboardPage() {
         </nav>
         <div className="nav-label nav-label-lower">MANAGE</div>
         <nav className="main-nav" aria-label="Management navigation"><Link className="nav-link" href="/class-sessions"><Clock3 size={18} /><span>Class Sessions</span></Link>
-              <Link className="nav-link" href="/attendance"><Users size={18} /><span>Attendance</span></Link><a className="nav-link muted-link" href="#settings"><Settings2 size={18} /><span>Settings</span></a></nav>
+              <Link className="nav-link" href="/attendance"><Users size={18} /><span>Attendance</span></Link><Link className="nav-link" href="/make-up-credits"><GraduationCap size={18} /><span>Make-up credits</span></Link><a className="nav-link muted-link" href="#settings"><Settings2 size={18} /><span>Settings</span></a></nav>
         <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><CircleHelp size={17} /></div><strong>Need a hand?</strong><p>We’re here to help you get set up.</p><a href="mailto:support@activityos.ai">Visit help center <ArrowRight size={13} /></a></div><button className="profile-row"><span className="profile-avatar">DA</span><span className="profile-copy"><strong>Dance Admin</strong><small>Administrator</small></span><MoreHorizontal size={18} /></button></div>
       </aside>
 

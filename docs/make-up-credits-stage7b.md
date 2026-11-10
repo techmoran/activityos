@@ -587,3 +587,146 @@ expiration currently requires an explicit command to post the ledger entry; effe
 availability already enforces expiry without that posting. Booking/reservations and
 Stage 7C are not implemented. No browser changes/tests were necessary for this
 backend-only milestone; the existing full web unit suite and production build passed.
+
+## Stage 7B.4 — Provider Admin credit management
+
+Completed frontend-only. The repository began clean on main at `aaf9951`
+(`7B.3 — Balances, expiration, revocation`), rather than the request's older
+`fcf78ed` expectation. The existing committed Stage 7B.1–3 checkpoint was preserved;
+no commits, resets or pushes were performed in this milestone.
+
+### Navigation and workflows
+
+- Overview and the shared Provider Admin sidebar now link to **Make-up credits**.
+- `/make-up-credits` uses the existing paginated history endpoint. It displays student,
+  source absence, issued/expiration dates, server-derived status, available quantity,
+  pending posting and detail navigation. It reuses DirectoryPagination and the bounded
+  searchable student LookupSelect, including historical/inactive students. Student,
+  page, page size and issued sort direction survive URL refresh; changing filters or
+  page size resets page one and preserves unrelated query parameters.
+- `/make-up-credits/[id]` displays the immutable grant, student/source class and session,
+  source absence, recorded policy version, qualifying attendance, readable issuance
+  evidence, timestamps, as-of time, status, availability and ordered ledger history.
+  Internal command fingerprints, actor IDs and raw evidence JSON are not displayed.
+  Existing calendar/attendance links open the source session's established workflows.
+- Student profiles contain a credit-balance section: available, total issued/expired/
+  revoked, as-of timestamp, pending-posting explanation and filtered history link.
+  Zero issued credits has an explicit empty state. Error states never invent zeroes.
+- **Expire Credit** appears only when the API reports expiryPostingPending.
+  **Revoke Credit** appears only for API-reported AVAILABLE and positive availability.
+  Both require explicit confirmation. Revocation additionally validates a trimmed
+  1–1000-character reason. Buttons lock during writes and successful read refresh.
+  A command key is preserved across retries of the same action/normalized reason;
+  a different reason or explicitly cancelled/new action obtains a new key.
+- Successful postings refresh detail and dispatch a credit-change notification to
+  mounted balance/history panels. Balance panels also refresh when the window gains
+  focus. No frontend balance, expiration or eligibility calculation was introduced.
+- Absence issuance retains structured eligibility blockers and same-key retry,
+  links an existing/newly issued credit to its detail, and refreshes the absence
+  after success. Issuance remains explicit; no navigation/load automatically issues.
+- Existing policy administration remains on Absences, reachable from credit history.
+  It displays policy history, enabled/disabled/unconfirmed/approved states, explicit
+  version-specific legacy approval and future version creation. New policy forms
+  start/reset to credits disabled. Rules remain one credit, 720 elapsed hours.
+
+The history API supplies student IDs rather than names. The frontend resolves only
+unique students on the bounded page (maximum 50 plus a selected filter) through
+existing student detail reads and caches names for that mounted view. It never
+fetches the entire student directory. A future name-enriched/batch read contract
+could reduce this bounded request overhead; no backend contract was expanded here.
+
+### Error and environment behavior
+
+Shared credit error presentation preserves safe 400 field/409 business feedback,
+uses an understandable 503 foundation-pending message, hides raw 5xx/internal or
+network errors, and explains 403 authorization restrictions. Pagination requests now
+retain HTTP status in the existing ApiError, matching ordinary detail requests.
+Migration-gated issuance offers no Issue action; migration-gated policy controls
+are disabled before loading or after failure. Detail mutations are hidden after
+403/503. There is no client-side role assumption or bypass of server authorization.
+
+The original database remains intentionally unmigrated. Its new credit views show
+unavailable states; existing student and absence functionality continues. Deployment
+and real production authorization still require a separately approved milestone.
+
+### Verification and evidence
+
+Evidence directory:
+`/Users/rrishiraj/ActivityOS-backups/stage7b4-ui-20261110T054056Z/`.
+
+- Full web suite: **149 passed**, including **14 new** credit-management cases plus
+  the existing six issuance/policy tests. Coverage includes balance loading/empty/
+  pending/refresh, server pagination/filter URL state, empty history, detail/ledger,
+  hidden internal evidence, confirmations, blank reason, duplicate-click prevention,
+  retry keys, refresh after mutation, disabled/legacy policies, eligibility blockers,
+  already-issued links, 409 refresh, 503 gating and 403 restrictions.
+- Focused mocked Playwright: **5 passed**: new credit lifecycle at desktop/mobile,
+  migration gating, and existing desktop/mobile absence workflows.
+- API regressions: **20 lifecycle + 29 issuance + 32 foundation + 24 Stage 7A passed**.
+- API units: **133 passed**. API/web TypeScript and lint, external-output API build,
+  web production build, Prisma validation and git diff --check passed.
+- Real-browser acceptance used the actual separate API on port **4104**, with every
+  browser API request redirected there, without response mocks. Passed overview
+  navigation, student filtering, detail/ledger, explicit issuance and reload,
+  student balance, revocation/reason validation, expired-pending state and explicit
+  expiration posting, persistence, terminal-action removal and desktop/mobile readback.
+  An actual expired-credit revocation request returned 409 CREDIT_EXPIRED.
+- A separate read-only browser check against the original API verified its actual
+  migration-gated history and disabled policy controls. No original browser POST ran.
+
+Exact isolated PostgreSQL 17.11 database identity:
+`activityos_stage7b1_test_stage7b2_stage7b3_stage7b4_20261110t05`.
+It is a new clone of the retained isolated Stage 7B.3 database, not activityos or the
+recovery database. PostgreSQL shortened the initially requested long name; the first
+API regression run stopped at its strict identity guard. The external test-only
+connection configuration was corrected to the read-only-confirmed actual name, then
+all 49 credit tests passed without changing the guards or application configuration.
+
+The browser's synthetic source fixtures were prepared through the existing session,
+attendance and absence APIs, including explicit late-notice review. The expired grant
+used a test-only database clock override in that isolated database, restored before
+acceptance. No triggers were disabled. Across fixture preparation and acceptance,
+exactly two credits/four ledger entries were added in the browser organization;
+previous rows, enrollments, schedules, assignments and policies stayed unchanged.
+Real browser writes were only one ISSUE, one REVOKE and one EXPIRE. Other integration
+fixtures used separate synthetic organizations. Append-only audit fixtures and the
+isolated database are retained; only the separate verification API is stopped.
+
+Original activityos.public preservation: complete before/after snapshots show all
+**18 application datasets**, every ID/value/hash, schema/constraints/indexes/functions/
+triggers and migration-history rows unchanged. Counts remain sessions **31**, history
+**35**, enrollments **42**, students **27**, groups **6**, instructors **6**, organization
+**1**; absence request/event/policy counts remain **0**. All **14** applied migration
+checksums match; Stage 7B.1 is still the only pending migration. Existing attendance
+and absence audit protections remain enabled. Original health, absence and policy
+GETs return 200; credit routes return the intended 503. The Stage 7A Prisma runtime
+pin remains intact; no incompatible client generation or original API restart ran.
+All API source files, tests, Prisma schema and migration bytes are unchanged.
+
+### Exact implementation files
+
+Modified:
+- `apps/web/src/app/globals.css`
+- `apps/web/src/app/page.tsx`
+- `apps/web/src/components/absence-management.tsx`
+- `apps/web/src/components/credit-issuance-panel.tsx`
+- `apps/web/src/components/credit-issuance-panel.test.tsx`
+- `apps/web/src/components/credit-policy-panel.tsx`
+- `apps/web/src/components/management-shell.tsx`
+- `apps/web/src/components/student-details.tsx`
+- `apps/web/src/lib/directory-query-state.ts`
+- `apps/web/src/lib/management-api.ts`
+- `docs/make-up-credits-stage7b.md`
+
+Added:
+- `apps/web/src/app/make-up-credits/page.tsx`
+- `apps/web/src/app/make-up-credits/[id]/page.tsx`
+- `apps/web/src/components/credit-management.tsx`
+- `apps/web/src/components/credit-management.test.tsx`
+- `apps/web/src/components/student-credit-balance.tsx`
+- `apps/web/src/lib/credit-api.ts`
+- `apps/web/e2e/credit-management.spec.ts`
+
+No schema, backend business rules, migrations, bookings, reservations, scheduled
+expiration worker, Stage 7B.5 or Stage 7C work was introduced. No original migration
+was applied. Nothing was committed or pushed.

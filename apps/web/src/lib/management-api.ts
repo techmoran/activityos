@@ -24,7 +24,7 @@ export type PaginatedResult<T> = { data: T[]; pagination: PaginationMetadata };
 export async function apiRequestPaginated<T>(path: string, init?: RequestInit): Promise<PaginatedResult<T>> {
   const response = await fetch(`${API_URL}${path}`, { cache: 'no-store', ...init });
   const body = await response.json();
-  if (!response.ok) throw new ApiError(body?.error?.message ?? 'The request could not be completed.', body?.error?.fields);
+  if (!response.ok) throw new ApiError(body?.error?.message ?? 'The request could not be completed.', body?.error?.fields, response.status);
   const data = Array.isArray(body?.data) ? body.data as T[] : [];
   const pagination = body?.pagination as PaginationMetadata | undefined;
   return {

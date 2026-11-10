@@ -8,6 +8,7 @@ export type DirectoryQueryState = {
   search: string;
   status: string;
   instructorId: string;
+  studentId: string;
   sortBy: string;
   sortOrder: 'asc' | 'desc';
 };
@@ -35,6 +36,7 @@ function parse(search: string, defaults: Partial<DirectoryQueryState>): Director
     search: params.get('search') ?? '',
     status: params.get('status') ?? defaults.status ?? '',
     instructorId: params.get('instructorId') ?? '',
+    studentId: params.get('studentId') ?? '',
     sortBy: params.get('sortBy') ?? defaults.sortBy ?? '',
     sortOrder: params.get('sortOrder') === 'desc' ? 'desc' : 'asc',
   };

@@ -1,0 +1,23 @@
+import { expect, test } from '@playwright/test';
+for (const width of [1280,390]) test(`provider credit lifecycle with mocked API (${width}px)`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  let revoked = false; const commands: Array<{ path: string; body: unknown }> = [];
+  const student = { id: 'student', firstName: 'Maya', lastName: 'Shah' };
+  const entry = () => ({ id: 'credit', studentId: 'student', absenceRequestId: 'absence', classGroupId: 'group', issuedAt: '2030-01-01T00:00:00Z', expiresAt: '2030-01-31T00:00:00Z', status: revoked ? 'REVOKED' : 'AVAILABLE', availableQuantity: revoked ? 0 : 1, expiryPostingPending: false });
+  await page.route('**/api/v1/**', async route => {
+    const req=route.request(), url=new URL(req.url()), path=url.pathname;
+    if(req.method()==='POST') { commands.push({path,body:req.postDataJSON()}); expect(path).toBe('/api/v1/make-up-credits/credit/revoke'); revoked=true; return route.fulfill({status:201,json:{data:{duplicate:false}}}); }
+    if(path.endsWith('/lookup')) return route.fulfill({json:{data:[student],pagination:{page:1,pageSize:25,totalRecords:1,totalPages:1}}});
+    if(path.endsWith('/make-up-credit-balance')) return route.fulfill({json:{data:{studentId:'student',organizationId:'org',asOf:'2030-01-02T00:00:00Z',totalIssued:1,totalExpired:0,totalRevoked:revoked?1:0,availableQuantity:revoked?0:1,expiryPostingPendingCount:0}}});
+    if(path.endsWith('/students/student')) return route.fulfill({json:{data:student}});
+    if(path.endsWith('/absence-requests/absence')) return route.fulfill({json:{data:{student,classGroup:{name:'Synthetic Dance'}}}});
+    if(path==='/api/v1/make-up-credits') return route.fulfill({json:{data:[entry()],pagination:{page:Number(url.searchParams.get('page')||1),pageSize:25,totalRecords:26,totalPages:2}}});
+    if(path.endsWith('/make-up-credits/credit')) return route.fulfill({json:{data:{...entry(),asOf:'2030-01-02T00:00:00Z',qualifyingSessionId:'session',qualifyingAttendanceRecordId:'mark',enrollmentId:'enrollment',policyVersion:{id:'policy',version:1,minimumNoticeHours:24},issuanceEvidence:{quantity:1,lifetimeHours:720,attendanceStatus:'ABSENT'},transactions:[{id:'issue',transactionType:'ISSUE',quantity:1,occurredAt:'2030-01-01T00:00:00Z',reason:null},...(revoked?[{id:'revoke',transactionType:'REVOKE',quantity:1,occurredAt:'2030-01-02T00:00:00Z',reason:'Reviewed by provider'}]:[])]}}});
+    return route.fulfill({status:404,json:{error:{message:'Unexpected test request'}}});
+  });
+  await page.goto('/make-up-credits?keep=yes');await page.getByRole('button',{name:'Next',exact:true}).click();await expect(page).toHaveURL(/page=2/);await page.getByRole('combobox',{name:'Student filter',exact:true}).selectOption('student');await expect(page).toHaveURL(/studentId=student/);expect(new URL(page.url()).searchParams.get('page')).toBe('1');expect(new URL(page.url()).searchParams.get('keep')).toBe('yes');
+  await page.getByRole('link',{name:'View credit',exact:true}).click();await expect(page.getByRole('heading',{name:'Immutable ledger'})).toBeVisible();await page.getByRole('button',{name:'Revoke Credit',exact:true}).click();await page.getByRole('button',{name:'Confirm revocation',exact:true}).click();await expect(page.getByText('Enter a revocation reason (1–1000 characters).',{exact:true})).toBeVisible();expect(commands).toHaveLength(0);
+  await page.getByLabel('Revocation reason').fill('Reviewed by provider');await page.getByRole('button',{name:'Confirm revocation',exact:true}).click();await expect(page.getByText('Credit revoked.',{exact:true})).toBeVisible();await expect(page.getByText('REVOKE',{exact:true})).toBeVisible();expect(commands).toHaveLength(1);expect(commands[0].body).toEqual({idempotencyKey:expect.any(String),reason:'Reviewed by provider'});
+  await page.reload();await expect(page.getByText('REVOKE',{exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Revoke Credit',exact:true})).toHaveCount(0);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+});
+test('migration-gated credits show a useful unavailable state',async({page})=>{await page.route('**/api/v1/**',r=>r.fulfill({status:503,json:{error:{message:'Internal SQL details must not be displayed'}}}));await page.goto('/make-up-credits');await expect(page.getByText(/Credit management is unavailable until/)).toBeVisible();await expect(page.getByRole('button',{name:'Revoke Credit',exact:true})).toHaveCount(0);await expect(page.getByText('Internal SQL details must not be displayed')).toHaveCount(0);});

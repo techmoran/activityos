@@ -41,7 +41,7 @@ describe('Focused credit issuance and policy administration', () => {
   });
   it('keeps the existing detail usable when the foundation is not deployed', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { message: 'Credit foundation is pending.' } }), { status: 503 })));
-    render(<CreditIssuancePanel absenceId="absence" onCreditPresent={vi.fn()} />); await screen.findByText('Credit foundation is pending.'); expect(screen.queryByRole('button', { name: 'Issue Credit' })).toBeNull();
+    render(<CreditIssuancePanel absenceId="absence" onCreditPresent={vi.fn()} />); await screen.findByText(/Credit management is unavailable until the approved database migration/); expect(screen.queryByRole('button', { name: 'Issue Credit' })).toBeNull();
   });
   it('loads policies only on request and explicitly approves a selected legacy version', async () => {
     const fetcher = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => init?.method === 'POST' ? response({ approval: { id: 'approval' }, duplicate: false }) : response({ items: [{ id: 'legacy', version: 1, effectiveFrom: '2020-01-01', effectiveTo: null, creditsEnabled: null, minimumNoticeHours: 24, legacyCreditApproval: null }], pagination: { page: 1, pageSize: 25, totalRecords: 1, totalPages: 1 } })); vi.stubGlobal('fetch', fetcher);
