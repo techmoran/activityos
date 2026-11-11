@@ -136,7 +136,7 @@ describe('Enrollment API (PostgreSQL integration)', () => {
     await request(app.getHttpServer()).get(`/api/v1/enrollments/${enrollmentId}`).expect(200).expect(({ body }) => expect(body.data.student.id).toBe(student.id));
     await request(app.getHttpServer()).get(`/api/v1/class-groups/${group.id}/enrollments`).expect(200).expect(({ body }) => expect(body.data.map((row: { id: string }) => row.id)).toContain(enrollmentId));
     await request(app.getHttpServer()).get(`/api/v1/students/${student.id}/enrollments`).expect(200).expect(({ body }) => expect(body.data.map((row: { id: string }) => row.id)).toContain(enrollmentId));
-    await request(app.getHttpServer()).post('/api/v1/enrollments').send({ studentId: student.id, classGroupId: group.id }).expect(400);
+    await request(app.getHttpServer()).post('/api/v1/enrollments').send({ studentId: student.id, classGroupId: group.id }).expect(409).expect(({body})=>expect(body.error.reasonCode).toBe('ENROLLMENT_ALREADY_ACTIVE'));
     await request(app.getHttpServer()).get('/api/v1/enrollments/not-a-uuid').expect(400);
   });
 
@@ -313,7 +313,7 @@ describe('Enrollment API (PostgreSQL integration)', () => {
     const alreadyEnrolledDestination = await request(app.getHttpServer()).post('/api/v1/enrollments').send({ studentId: alreadyEnrolledStudent.id, classGroupId: alreadyEnrolledDestinationGroup.id }).expect(201);
     enrollmentIds.push(alreadyEnrolledDestination.body.data.id);
     const existingPairCount = await prisma.enrollment.count({ where: { organizationId, studentId: alreadyEnrolledStudent.id } });
-    await request(app.getHttpServer()).post('/api/v1/enrollments/' + alreadyEnrolledSource.body.data.id + '/transfer').send({ destinationClassGroupId: alreadyEnrolledDestinationGroup.id }).expect(400);
+    await request(app.getHttpServer()).post('/api/v1/enrollments/' + alreadyEnrolledSource.body.data.id + '/transfer').send({ destinationClassGroupId: alreadyEnrolledDestinationGroup.id }).expect(409).expect(({body})=>expect(body.error.reasonCode).toBe('ENROLLMENT_ALREADY_ACTIVE'));
     expect(await prisma.enrollment.count({ where: { organizationId, studentId: alreadyEnrolledStudent.id } })).toBe(existingPairCount);
     expect(await prisma.enrollment.findUniqueOrThrow({ where: { id: alreadyEnrolledSource.body.data.id } })).toMatchObject({ status: 'ACTIVE', transferToEnrollmentId: null });
     expect(await prisma.enrollment.findUniqueOrThrow({ where: { id: alreadyEnrolledDestination.body.data.id } })).toMatchObject({ status: 'ACTIVE' });

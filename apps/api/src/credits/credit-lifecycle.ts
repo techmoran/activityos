@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 
 export type TerminalCreditOperation = 'EXPIRE' | 'REVOKE';
-export type CreditLifecycleStatus = 'AVAILABLE' | 'EXPIRED' | 'REVOKED' | 'NOT_YET_AVAILABLE';
+export type CreditLifecycleStatus = 'AVAILABLE' | 'EXPIRED' | 'REVOKED' | 'NOT_YET_AVAILABLE' | 'CONSUMED' | 'FORFEITED';
 export interface CreditLifecycleState {
   status: CreditLifecycleStatus;
   availableQuantity: number;
@@ -25,18 +25,21 @@ export const terminalFingerprint = (operation: TerminalCreditOperation, organiza
 export function creditStateSql(organizationId: string, asOf: string, studentId?: string) {
   return Prisma.sql`WITH ledger AS (
     SELECT c.id, c.issued_at, c.expires_at,
-      COALESCE(sum(t.quantity) FILTER (WHERE t.transaction_type='ISSUE'),0)::int issued,
-      COALESCE(sum(t.quantity) FILTER (WHERE t.transaction_type='EXPIRE'),0)::int expired,
-      COALESCE(sum(t.quantity) FILTER (WHERE t.transaction_type='REVOKE'),0)::int revoked
+      COALESCE(sum(t.quantity) FILTER (WHERE t.transaction_type::text='ISSUE'),0)::int issued,
+      COALESCE(sum(t.quantity) FILTER (WHERE t.transaction_type::text='EXPIRE'),0)::int expired,
+      COALESCE(sum(t.quantity) FILTER (WHERE t.transaction_type::text='REVOKE'),0)::int revoked,
+      COALESCE(sum(t.quantity) FILTER (WHERE t.transaction_type::text='RESTORE'),0)::int restored,
+      COALESCE(sum(t.quantity) FILTER (WHERE t.transaction_type::text='CONSUME'),0)::int consumed,
+      COALESCE(sum(t.quantity) FILTER (WHERE t.transaction_type::text='FORFEIT'),0)::int forfeited
     FROM make_up_credits c LEFT JOIN credit_transactions t
       ON t.credit_id=c.id AND t.organization_id=c.organization_id AND t.occurred_at<=${asOf}::timestamptz
     WHERE c.organization_id=${organizationId}::uuid ${studentId ? Prisma.sql`AND c.student_id=${studentId}::uuid` : Prisma.empty}
     GROUP BY c.id
   ), credit_state AS (
-    SELECT *, CASE WHEN revoked>0 THEN 'REVOKED' WHEN expired>0 OR ${asOf}::timestamptz>=expires_at THEN 'EXPIRED'
+    SELECT *, CASE WHEN forfeited>0 THEN 'FORFEITED' WHEN consumed-restored-forfeited>0 THEN 'CONSUMED' WHEN revoked>0 THEN 'REVOKED' WHEN expired>0 OR ${asOf}::timestamptz>=expires_at THEN 'EXPIRED'
       WHEN ${asOf}::timestamptz<issued_at THEN 'NOT_YET_AVAILABLE' ELSE 'AVAILABLE' END AS status,
-      CASE WHEN ${asOf}::timestamptz>=issued_at AND ${asOf}::timestamptz<expires_at THEN issued-expired-revoked ELSE 0 END AS available,
-      (${asOf}::timestamptz>=expires_at AND expired=0 AND revoked=0 AND issued>0) AS pending
+      CASE WHEN ${asOf}::timestamptz>=issued_at AND ${asOf}::timestamptz<expires_at THEN issued+restored-consumed-expired-revoked ELSE 0 END AS available,
+      (${asOf}::timestamptz>=expires_at AND expired=0 AND revoked=0 AND issued+restored-consumed>0) AS pending
     FROM ledger
   )`;
 }

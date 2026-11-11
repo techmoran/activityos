@@ -89,11 +89,11 @@ export class CreditsService {
       const student = await tx.student.findFirst({ where: { id: studentId, organizationId: org }, select: { id: true } });
       if (!student) throw new NotFoundException('Student not found');
       const asOf = await this.clock(tx);
-      const [totals] = await tx.$queryRaw<Array<{ totalIssued: number; totalExpired: number; totalRevoked: number; availableQuantity: number; expiryPostingPendingCount: number }>>(Prisma.sql`${creditStateSql(org, asOf, student.id)}
+      const [totals] = await tx.$queryRaw<Array<{ totalIssued: number; totalExpired: number; totalRevoked: number; availableQuantity: number; expiryPostingPendingCount: number; totalConsumed: number; totalForfeited: number }>>(Prisma.sql`${creditStateSql(org, asOf, student.id)}
         SELECT COALESCE(sum(issued),0)::int AS "totalIssued",
           COALESCE(sum(CASE WHEN status='EXPIRED' THEN issued-revoked ELSE 0 END),0)::int AS "totalExpired",
           COALESCE(sum(revoked),0)::int AS "totalRevoked", COALESCE(sum(available),0)::int AS "availableQuantity",
-          count(*) FILTER (WHERE pending)::int AS "expiryPostingPendingCount" FROM credit_state`);
+          count(*) FILTER (WHERE pending)::int AS "expiryPostingPendingCount", COALESCE(sum(consumed-restored-forfeited),0)::int AS "totalConsumed", COALESCE(sum(forfeited),0)::int AS "totalForfeited" FROM credit_state`);
       return { studentId: student.id, organizationId: org, asOf, ...totals };
     });
   }
@@ -155,9 +155,11 @@ export class CreditsService {
       if (operation === 'REVOKE' && boundary.expired) throw conflict('CREDIT_EXPIRED', 'Expired credit cannot be revoked.');
       if (operation === 'EXPIRE' && !boundary.expired) throw conflict('CREDIT_NOT_EXPIRED', 'Credit cannot be expired before its expiration instant.');
       if (boundary.beforeIssue) throw conflict('CREDIT_CLOCK_CONFLICT', 'The database command time precedes credit issuance.');
-      const terminal = credit.transactions.find(t => t.transactionType !== 'ISSUE');
-      if (terminal) throw conflict(terminal.transactionType === 'EXPIRE' ? 'CREDIT_ALREADY_EXPIRED' : 'CREDIT_ALREADY_REVOKED', 'This credit already has a terminal ledger entry.');
-      const quantity = credit.transactions.reduce((balance, t) => balance + (t.transactionType === 'ISSUE' ? t.quantity : -t.quantity), 0);
+      const outstanding = credit.transactions.reduce((n,t) => n + (String(t.transactionType) === 'CONSUME' ? t.quantity : ['RESTORE','FORFEIT'].includes(String(t.transactionType)) ? -t.quantity : 0), 0);
+      if (outstanding > 0) throw conflict('CREDIT_CONSUMED', 'This credit funds a confirmed booking and cannot be expired or revoked.');
+      const terminal = credit.transactions.find(t => ['EXPIRE','REVOKE','FORFEIT'].includes(String(t.transactionType)));
+      if (terminal) throw conflict(terminal.transactionType === 'EXPIRE' ? 'CREDIT_ALREADY_EXPIRED' : String(terminal.transactionType) === 'FORFEIT' ? 'CREDIT_FORFEITED' : 'CREDIT_ALREADY_REVOKED', 'This credit already has a terminal ledger entry.');
+      const quantity = credit.transactions.reduce((balance, t) => balance + (['ISSUE','RESTORE'].includes(String(t.transactionType)) ? t.quantity : String(t.transactionType) === 'FORFEIT' ? 0 : -t.quantity), 0);
       if (quantity <= 0) throw conflict('CREDIT_NOT_AVAILABLE', 'No unused credit quantity remains.');
       let transaction;
       try {

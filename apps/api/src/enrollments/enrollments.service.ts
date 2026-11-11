@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { EnrollmentStatus, Prisma } from '@prisma/client';
 import { DemoOrganizationService } from '../common/demo-organization.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -7,6 +7,7 @@ import { ListEnrollmentsQueryDto } from './dto/list-enrollments-query.dto';
 import { TransferEnrollmentDto } from './dto/transfer-enrollment.dto';
 import { UpdateEnrollmentDto } from './dto/update-enrollment.dto';
 import { lockOrganizationStudent } from '../common/student-row-lock';
+import { lockOrganizationRow } from '../common/organization-row-lock';
 
 const enrollmentSelect = {
   id: true, status: true, enrolledAt: true, endedAt: true, endReason: true,
@@ -32,6 +33,7 @@ export class EnrollmentsService {
     const organizationId = await this.demoOrganization.getId();
     try {
       const enrollment = await this.prisma.$transaction(async (tx) => {
+        await lockOrganizationRow(tx, organizationId);
         await lockOrganizationStudent(tx, organizationId, dto.studentId);
         await this.lockClassGroup(tx, organizationId, dto.classGroupId);
         const [student, group] = await Promise.all([
@@ -92,8 +94,10 @@ export class EnrollmentsService {
       throw new BadRequestException({ message: 'Use a new enrollment period to re-enroll', fields: { status: 'Create a new enrollment to preserve the previous period.' } });
     }
     const enrollment = await this.prisma.$transaction(async (tx) => {
-      const current = await tx.enrollment.findFirst({ where: { id, organizationId }, select: { id: true, classGroupId: true, status: true } });
+      await lockOrganizationRow(tx, organizationId);
+      const current = await tx.enrollment.findFirst({ where: { id, organizationId }, select: { id: true, studentId: true, classGroupId: true, status: true } });
       if (!current) throw new NotFoundException('Enrollment not found');
+      await lockOrganizationStudent(tx, organizationId, current.studentId);
       await this.lockClassGroup(tx, organizationId, current.classGroupId);
       const locked = await tx.enrollment.findFirst({ where: { id, organizationId }, select: { id: true, classGroupId: true, status: true } });
       if (!locked) throw new NotFoundException('Enrollment not found');
@@ -108,12 +112,14 @@ export class EnrollmentsService {
     const organizationId = await this.demoOrganization.getId();
     const sourceSnapshot = await this.prisma.enrollment.findFirst({ where: { id, organizationId }, select: { id: true, studentId: true, classGroupId: true } });
     if (!sourceSnapshot) throw new NotFoundException('Enrollment not found');
-    if (sourceSnapshot.classGroupId === dto.destinationClassGroupId) {
+    const destinationId = dto.destinationClassGroupId.toLowerCase();
+    if (sourceSnapshot.classGroupId === destinationId) {
       throw new BadRequestException({ message: 'Choose a different destination class group', fields: { destinationClassGroupId: 'A student cannot transfer to the same class group.' } });
     }
-    const lockIds = [sourceSnapshot.classGroupId, dto.destinationClassGroupId].sort();
+    const lockIds = [sourceSnapshot.classGroupId, destinationId].sort();
     try {
       const result = await this.prisma.$transaction(async (tx) => {
+        await lockOrganizationRow(tx, organizationId);
         await lockOrganizationStudent(tx, organizationId, sourceSnapshot.studentId);
         for (const groupId of lockIds) await this.lockClassGroup(tx, organizationId, groupId);
         const source = await tx.enrollment.findFirst({ where: { id, organizationId }, select: { id: true, studentId: true, classGroupId: true, status: true } });
@@ -128,7 +134,7 @@ export class EnrollmentsService {
         this.requireActiveStudent(student.status);
         this.requireActiveGroup(destination.status);
         const duplicate = await tx.enrollment.findFirst({ where: { organizationId, studentId: source.studentId, classGroupId: destination.id, status: 'ACTIVE' }, select: { id: true } });
-        if (duplicate) throw new BadRequestException({ message: 'Student is already active in the destination group', fields: { destinationClassGroupId: 'This student already has an active enrollment in that group.' } });
+        if (duplicate) throw new ConflictException({ reasonCode: 'ENROLLMENT_ALREADY_ACTIVE', message: 'Student is already active in the destination group', fields: { destinationClassGroupId: 'This student already has an active enrollment in that group.' } });
         await this.assertCapacity(tx, organizationId, destination.id, destination.capacity);
         const next = await tx.enrollment.create({ data: { organizationId, studentId: source.studentId, classGroupId: destination.id }, select: { id: true } });
         const ended = await tx.enrollment.updateMany({ where: { id: source.id, organizationId }, data: { status: 'INACTIVE', endedAt: new Date(), endReason: 'TRANSFERRED', transferToEnrollmentId: next.id } });
@@ -162,7 +168,7 @@ export class EnrollmentsService {
     if (status !== 'ACTIVE') throw new BadRequestException({ message: 'Inactive class groups cannot accept enrollments', fields: { classGroupId: 'Choose an active class group.' } });
   }
   private duplicateActiveError() {
-    return new BadRequestException({ message: 'Student already has an active enrollment in this class group', fields: { classGroupId: 'This student is already enrolled in the selected group.' } });
+    return new ConflictException({ reasonCode: 'ENROLLMENT_ALREADY_ACTIVE', message: 'Student already has an active enrollment in this class group', fields: { classGroupId: 'This student is already enrolled in the selected group.' } });
   }
   private rethrowUnique(error: unknown): never {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw this.duplicateActiveError();

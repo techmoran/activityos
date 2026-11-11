@@ -1,4 +1,6 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import type { Request } from 'express';
+import { DevelopmentBookingAdminGuard } from '../bookings/development-booking-admin.guard';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common';
 import { ClassSessionsService } from './class-sessions.service';
 import { ListClassSessionsDto } from './dto/list-class-sessions.dto';
 import { CreateClassSessionDto } from './dto/create-class-session.dto';
@@ -10,7 +12,7 @@ import { UpdateAttendanceDto } from '../attendance/dto/update-attendance.dto';
 
 @Controller('class-sessions')
 export class ClassSessionsController {
-  constructor(private readonly classSessionsService: ClassSessionsService) {}
+  constructor(private readonly classSessionsService: ClassSessionsService,private readonly bookingAdmin:DevelopmentBookingAdminGuard) {}
 
   @Get()
   list(@Query() query: ListClassSessionsDto) {
@@ -58,8 +60,8 @@ export class ClassSessionsController {
   }
 
   @Post(':id/cancel')
-  cancel(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: CancelClassSessionDto) {
-    return this.classSessionsService.cancelSession(id, dto);
+  cancel(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: CancelClassSessionDto,@Req() req:Request) {
+    return this.classSessionsService.cancelSession(id, dto,this.bookingAdmin.permits(req));
   }
 
   @Post(':id/reschedule')

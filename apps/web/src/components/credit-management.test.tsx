@@ -20,6 +20,18 @@ function base(url: RequestInfo | URL) { const path = String(url); if (path.inclu
 beforeEach(() => window.history.replaceState({}, '', '/make-up-credits'));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe('Provider credit management', () => {
+  it.each(['CONSUMED', 'FORFEITED'])('displays %s credit state without offering terminal mutations', async status => {
+    vi.stubGlobal('fetch', vi.fn(async url => String(url).includes('/make-up-credit-balance')
+      ? response({ ...balance, availableQuantity: 0, totalConsumed: status === 'CONSUMED' ? 1 : 0, totalForfeited: status === 'FORFEITED' ? 1 : 0 })
+      : String(url).endsWith('/make-up-credits/credit')
+        ? response({ ...detail, status, availableQuantity: 0, transactions: [...detail.transactions, { id: 'consume', transactionType: 'CONSUME', quantity: 1, occurredAt: balance.asOf, reason: null }] })
+        : base(url)));
+    render(<CreditDetails id="credit" />);
+    await screen.findByText('CONSUME');
+    await screen.findByText(status === 'CONSUMED' ? 'Consumed' : 'Forfeited');
+    expect(screen.queryByRole('button', { name: 'Revoke Credit' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Expire Credit' })).toBeNull();
+  });
   it('shows balance loading, empty state and as-of timestamp', async () => {
     let finish!: (r: Response) => void; vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(resolve => { finish = resolve; })));
     render(<StudentCreditBalance studentId="student" />); expect(screen.getByText('Loading credit balance…')).toBeTruthy();

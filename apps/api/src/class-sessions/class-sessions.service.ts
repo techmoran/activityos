@@ -1,5 +1,6 @@
+import { BookingCancellationService } from '../bookings/booking-cancellation.service';
 import { MaterializeOccurrenceDto } from './dto/materialize-occurrence.dto';
-import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { UpdateAttendanceDto } from '../attendance/dto/update-attendance.dto';
 import { DemoOrganizationService } from '../common/demo-organization.service';
@@ -78,7 +79,8 @@ export class ClassSessionsService {
     private readonly demoOrganization: DemoOrganizationService,
     private readonly occurrenceResolver: OccurrenceResolverService,
     private readonly attendanceRosterResolver: AttendanceRosterResolverService,
-    @Optional() private readonly instructorAssignments?: ClassGroupInstructorAssignmentsService
+    @Optional() private readonly instructorAssignments?: ClassGroupInstructorAssignmentsService,
+    @Optional() private readonly bookingCancellation?: BookingCancellationService
   ) {}
 
   async list(query: ListClassSessionsDto) {
@@ -459,23 +461,33 @@ export class ClassSessionsService {
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
   }
 
-  async cancelSession(id: string, dto: CancelClassSessionDto) {
+  async cancelSession(id: string, dto: CancelClassSessionDto,providerBookingCancellationAuthorized=false) {
+    if(process.env.NODE_ENV==='production')throw new ForbiddenException({reasonCode:'BOOKING_ADMIN_AUTHORIZATION_REQUIRED',message:'Session cancellation requires authenticated administration in production.'});
     const organizationId = await this.demoOrganization.getId();
     return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe("SET LOCAL TIME ZONE 'UTC'");
+      await tx.$executeRawUnsafe("SET LOCAL lock_timeout='5s'");
+      await tx.$executeRawUnsafe("SET LOCAL statement_timeout='15s'");
       await this.lockOrganization(tx, organizationId);
       const initial = await tx.classSession.findFirst({ where: { id, organizationId }, select: { classGroupId: true } });
       if (!initial) throw new NotFoundException('Class session not found');
+      const prepared=await this.bookingCancellation?.prepareProvider(tx,organizationId,id,initial.classGroupId,dto.reason,dto.idempotencyKey,providerBookingCancellationAuthorized);
+      if(prepared?.duplicate)return {data:await this.getSessionDetail(tx,organizationId,id),makeUpCancellation:{...prepared.receipt,duplicate:true}};
       await this.lockClassGroupSchedule(tx, organizationId, initial.classGroupId);
       await this.lockClassGroupRow(tx, organizationId, initial.classGroupId);
       const session = await this.lockSessionRow(tx, organizationId, id);
       await this.assertNoAttendanceSheet(tx, organizationId, id);
+      if(prepared&&session.status==='COMPLETED')throw new ConflictException({reasonCode:'COMPLETED_SESSION_CANCELLATION_FORBIDDEN',message:'Completed sessions require an audited correction workflow.'});
+      if(prepared&&session.status!=='SCHEDULED')throw new ConflictException({reasonCode:'SESSION_CANCELLATION_CONFLICT',message:'This session cannot accept another cancellation.'});
       this.assertScheduled(session.status);
+      if(!this.bookingCancellation)await this.assertNoConfirmedMakeUpBookings(tx,organizationId,id);
+      const receipt=prepared?await this.bookingCancellation!.cancelProviderBatch(tx,organizationId,prepared):undefined;
       const updated = await this.updateLockedSession(tx, organizationId, session.id, {
         status: 'CANCELLED', cancellationReason: dto.reason, updatedAt: new Date()
       });
-      await this.writeHistory(tx, organizationId, session.id, 'CANCELLED', this.sessionSnapshot(session), this.sessionSnapshot(updated));
-      return { data: await this.getSessionDetail(tx, organizationId, session.id) };
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
+      await this.writeHistory(tx, organizationId, session.id, 'CANCELLED', this.sessionSnapshot(session), {...this.sessionSnapshot(updated),...(receipt?{makeUpProviderCancellation:receipt}:{})});
+      return { data: await this.getSessionDetail(tx, organizationId, session.id),...(receipt?{makeUpCancellation:{...receipt,duplicate:false}}:{}) };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout:20000 });
   }
 
   async rescheduleSession(id: string, dto: RescheduleClassSessionDto) {
@@ -1199,6 +1211,20 @@ export class ClassSessionsService {
         fields: { sessionId: 'Attendance has been initialized. Session time, cancellation, and rescheduling are locked.' }
       });
     }
+  }
+
+  private async assertNoConfirmedMakeUpBookings(tx: Prisma.TransactionClient, organizationId: string, sessionId: string) {
+    // Compatible with Stage 7B: the original database intentionally lacks C1 tables.
+    // Organization/group/session locks are already held by cancelSession.
+    const [schema] = await tx.$queryRaw<Array<{ ready: boolean }>>`SELECT to_regclass('public.make_up_bookings') IS NOT NULL AS ready`;
+    if (!schema.ready) return;
+    const [result] = await tx.$queryRaw<Array<{ booked: boolean }>>`
+      SELECT EXISTS(SELECT 1 FROM make_up_bookings b
+        WHERE b.organization_id=${organizationId}::uuid AND b.status='CONFIRMED'
+        AND b.occurrence_root_session_id=(SELECT make_up_root_session(s.id,s.organization_id,s.class_group_id)
+          FROM class_sessions s WHERE s.id=${sessionId}::uuid AND s.organization_id=${organizationId}::uuid)) AS booked
+    `;
+    if (result.booked) throw new ConflictException({ reasonCode: 'SESSION_HAS_BOOKINGS', message: 'This class session has confirmed make-up bookings. Resolve those bookings before cancelling the session.' });
   }
 
   private async lockAttendanceSheetContext(tx: Prisma.TransactionClient, organizationId: string, sessionId: string) {

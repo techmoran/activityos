@@ -14,7 +14,7 @@ export function StudentCreditBalance({ studentId }: { studentId: string }) {
   return <section className="panel absence-panel" aria-label="Student credit balance"><h2>Make-up credits</h2>
     {!data && !error && <p role="status">Loading credit balance…</p>}
     {error ? <p role="alert">{error} <button className="secondary-button" onClick={() => setRefresh(n => n + 1)}>Retry balance</button></p> : data && <>
-      <div className="credit-balance-grid">{[['Available', data.availableQuantity], ['Total issued', data.totalIssued], ['Total expired', data.totalExpired], ['Total revoked', data.totalRevoked]].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
+      <div className="credit-balance-grid">{[['Available', data.availableQuantity], ['Total issued', data.totalIssued], ['Total expired', data.totalExpired], ['Total revoked', data.totalRevoked], ...(data.totalConsumed ? [['Consumed', data.totalConsumed]] : []), ...(data.totalForfeited ? [['Forfeited', data.totalForfeited]] : [])].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
       {data.totalIssued === 0 && <p>No make-up credits have been issued to this student.</p>}
       {data.expiryPostingPendingCount > 0 && <p>{data.expiryPostingPendingCount} expired credit(s) await ledger posting. They are already unavailable.</p>}
       <p>As of {creditDate(data.asOf)} · Expired totals include credits awaiting posting.</p>

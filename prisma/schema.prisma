@@ -8,7 +8,10 @@ datasource db {
 }
 
 model Organization {
-  makeUpCredits MakeUpCredit[]
+  makeUpCompatibilities ClassGroupMakeUpCompatibility[]
+  makeUpBookings        MakeUpBooking[]
+  makeUpBookingEvents   MakeUpBookingEvent[]
+  makeUpCredits         MakeUpCredit[]
 
   absencePolicies OrganizationMakeUpPolicyVersion[]
   absenceRequests AbsenceRequest[]
@@ -36,7 +39,8 @@ model Organization {
 }
 
 model Student {
-  makeUpCredits MakeUpCredit[]
+  makeUpBookings MakeUpBooking[]
+  makeUpCredits  MakeUpCredit[]
 
   absenceRequests AbsenceRequest[]
 
@@ -82,7 +86,10 @@ model Instructor {
 }
 
 model ClassGroup {
-  absenceRequests AbsenceRequest[]
+  makeUpCompatibilitySources      ClassGroupMakeUpCompatibility[] @relation("MakeUpCompatibilitySource")
+  makeUpCompatibilityDestinations ClassGroupMakeUpCompatibility[] @relation("MakeUpCompatibilityDestination")
+  makeUpBookings                  MakeUpBooking[]
+  absenceRequests                 AbsenceRequest[]
 
   id                    String                           @id @default(uuid()) @db.Uuid
   organizationId        String                           @map("organization_id") @db.Uuid
@@ -296,8 +303,10 @@ model RecurringSchedulePause {
 }
 
 model ClassSession {
-  rootAbsences     AbsenceRequest[] @relation("AbsenceRoot")
-  resolvedAbsences AbsenceRequest[] @relation("AbsenceResolved")
+  confirmedMakeUpBookings MakeUpBooking[]  @relation("MakeUpConfirmedSession")
+  rootMakeUpBookings      MakeUpBooking[]  @relation("MakeUpRootSession")
+  rootAbsences            AbsenceRequest[] @relation("AbsenceRoot")
+  resolvedAbsences        AbsenceRequest[] @relation("AbsenceResolved")
 
   id                         String                          @id @default(uuid()) @db.Uuid
   organizationId             String                          @map("organization_id") @db.Uuid
@@ -628,6 +637,9 @@ enum CreditTransactionType {
   ISSUE
   EXPIRE
   REVOKE
+  CONSUME
+  RESTORE
+  FORFEIT
 }
 
 model LegacyCreditPolicyApproval {
@@ -648,6 +660,7 @@ model LegacyCreditPolicyApproval {
 }
 
 model MakeUpCredit {
+  bookings                     MakeUpBooking[]
   id                           String                          @id @default(uuid()) @db.Uuid
   organizationId               String                          @map("organization_id") @db.Uuid
   studentId                    String                          @map("student_id") @db.Uuid
@@ -670,6 +683,7 @@ model MakeUpCredit {
   legacyApproval               LegacyCreditPolicyApproval?     @relation(fields: [legacyApprovalId, organizationId, policyVersionId], references: [id, organizationId, policyVersionId], onDelete: Restrict)
   transactions                 CreditTransaction[]
 
+  @@unique([id, organizationId, studentId, classGroupId], map: "make_up_credit_booking_scope_key")
   @@unique([organizationId, absenceRequestId], map: "make_up_credit_absence_key")
   @@unique([id, organizationId, studentId], map: "make_up_credit_scope_key")
   @@index([organizationId, studentId, issuedAt, id], map: "make_up_credit_student_history_idx")
@@ -678,6 +692,13 @@ model MakeUpCredit {
 }
 
 model CreditTransaction {
+  bookingId          String?               @map("booking_id") @db.Uuid
+  bookingEventId     String?               @map("booking_event_id") @db.Uuid
+  consumptionId      String?               @map("consumption_id") @db.Uuid
+  booking            MakeUpBooking?        @relation(fields: [bookingId, organizationId, studentId, creditId], references: [id, organizationId, studentId, creditId], onDelete: Restrict)
+  bookingEvent       MakeUpBookingEvent?   @relation(fields: [bookingEventId, organizationId, bookingId, studentId, creditId], references: [id, organizationId, bookingId, studentId, creditId], onDelete: Restrict)
+  consumption        CreditTransaction?    @relation("CreditConsumptionReversal", fields: [consumptionId, organizationId, studentId, creditId, bookingId], references: [id, organizationId, studentId, creditId, bookingId], onDelete: Restrict)
+  reversals          CreditTransaction[]   @relation("CreditConsumptionReversal")
   id                 String                @id @default(uuid()) @db.Uuid
   organizationId     String                @map("organization_id") @db.Uuid
   studentId          String                @map("student_id") @db.Uuid
@@ -691,7 +712,99 @@ model CreditTransaction {
   commandFingerprint String                @map("command_fingerprint") @db.VarChar(64)
   credit             MakeUpCredit          @relation(fields: [creditId, organizationId, studentId], references: [id, organizationId, studentId], onDelete: Restrict)
 
+  @@unique([id, organizationId, studentId, creditId, bookingId], map: "credit_transaction_booking_scope_key")
   @@unique([organizationId, idempotencyKey], map: "credit_transaction_idempotency_key")
   @@index([organizationId, creditId, occurredAt, id], map: "credit_transaction_history_idx")
   @@map("credit_transactions")
+}
+
+enum MakeUpBookingStatus {
+  CONFIRMED
+  CANCELLED_RESTORED
+  CANCELLED_FORFEITED
+  PROVIDER_CANCELLED
+}
+
+enum MakeUpBookingEventType {
+  CONFIRMED
+  STUDENT_CANCELLED_RESTORED
+  STUDENT_CANCELLED_FORFEITED
+  PROVIDER_CANCELLED
+}
+
+model ClassGroupMakeUpCompatibility {
+  id                      String          @id @default(uuid()) @db.Uuid
+  organizationId          String          @map("organization_id") @db.Uuid
+  sourceClassGroupId      String          @map("source_class_group_id") @db.Uuid
+  destinationClassGroupId String          @map("destination_class_group_id") @db.Uuid
+  enabled                 Boolean         @default(true)
+  createdAt               DateTime        @default(dbgenerated()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime        @default(dbgenerated()) @map("updated_at") @db.Timestamptz(6)
+  organization            Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  sourceClassGroup        ClassGroup      @relation("MakeUpCompatibilitySource", fields: [sourceClassGroupId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  destinationClassGroup   ClassGroup      @relation("MakeUpCompatibilityDestination", fields: [destinationClassGroupId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  bookings                MakeUpBooking[]
+
+  @@unique([organizationId, sourceClassGroupId, destinationClassGroupId], map: "make_up_compatibility_direction_key")
+  @@unique([id, organizationId, sourceClassGroupId, destinationClassGroupId], map: "make_up_compatibility_scope_key")
+  @@map("class_group_make_up_compatibilities")
+}
+
+model MakeUpBooking {
+  id                      String                        @id @default(uuid()) @db.Uuid
+  organizationId          String                        @map("organization_id") @db.Uuid
+  studentId               String                        @map("student_id") @db.Uuid
+  creditId                String                        @map("credit_id") @db.Uuid
+  sourceClassGroupId      String                        @map("source_class_group_id") @db.Uuid
+  destinationClassGroupId String                        @map("destination_class_group_id") @db.Uuid
+  compatibilityId         String                        @map("compatibility_id") @db.Uuid
+  confirmedSessionId      String                        @map("confirmed_session_id") @db.Uuid
+  occurrenceRootSessionId String                        @default(dbgenerated()) @map("occurrence_root_session_id") @db.Uuid
+  recurringScheduleId     String?                       @map("recurring_schedule_id") @db.Uuid
+  sourceOccurrenceDate    DateTime?                     @map("source_occurrence_date") @db.Date
+  status                  MakeUpBookingStatus           @default(CONFIRMED)
+  confirmedAt             DateTime                      @default(dbgenerated()) @map("confirmed_at") @db.Timestamptz(6)
+  cancelledAt             DateTime?                     @map("cancelled_at") @db.Timestamptz(6)
+  cancellationStartsAt    DateTime?                     @map("cancellation_starts_at") @db.Timestamptz(6)
+  cancellationReason      String?                       @map("cancellation_reason")
+  idempotencyKey          String                        @map("idempotency_key") @db.Uuid
+  commandFingerprint      String                        @map("command_fingerprint") @db.VarChar(64)
+  organization            Organization                  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  student                 Student                       @relation(fields: [studentId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  credit                  MakeUpCredit                  @relation(fields: [creditId, organizationId, studentId, sourceClassGroupId], references: [id, organizationId, studentId, classGroupId], onDelete: Restrict)
+  destinationClassGroup   ClassGroup                    @relation(fields: [destinationClassGroupId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  compatibility           ClassGroupMakeUpCompatibility @relation(fields: [compatibilityId, organizationId, sourceClassGroupId, destinationClassGroupId], references: [id, organizationId, sourceClassGroupId, destinationClassGroupId], onDelete: Restrict)
+  confirmedSession        ClassSession                  @relation("MakeUpConfirmedSession", fields: [confirmedSessionId, organizationId, destinationClassGroupId], references: [id, organizationId, classGroupId], onDelete: Restrict)
+  occurrenceRootSession   ClassSession                  @relation("MakeUpRootSession", fields: [occurrenceRootSessionId, organizationId, destinationClassGroupId], references: [id, organizationId, classGroupId], onDelete: Restrict)
+  events                  MakeUpBookingEvent[]
+  transactions            CreditTransaction[]
+
+  @@unique([organizationId, idempotencyKey], map: "make_up_booking_idempotency_key")
+  @@unique([id, organizationId, studentId, creditId], map: "make_up_booking_credit_scope_key")
+  @@index([organizationId, destinationClassGroupId, status])
+  @@index([organizationId, occurrenceRootSessionId, status])
+  @@map("make_up_bookings")
+}
+
+model MakeUpBookingEvent {
+  id                 String                 @id @default(uuid()) @db.Uuid
+  organizationId     String                 @map("organization_id") @db.Uuid
+  bookingId          String                 @map("booking_id") @db.Uuid
+  studentId          String                 @map("student_id") @db.Uuid
+  creditId           String                 @map("credit_id") @db.Uuid
+  eventType          MakeUpBookingEventType @map("event_type")
+  occurredAt         DateTime               @default(dbgenerated()) @map("occurred_at") @db.Timestamptz(6)
+  reason             String?
+  idempotencyKey     String                 @map("idempotency_key") @db.Uuid
+  commandFingerprint String                 @map("command_fingerprint") @db.VarChar(64)
+  evidence           Json                   @default(dbgenerated()) @db.JsonB
+  actorId            String?                @map("actor_id") @db.Uuid
+  organization       Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  booking            MakeUpBooking          @relation(fields: [bookingId, organizationId, studentId, creditId], references: [id, organizationId, studentId, creditId], onDelete: Restrict)
+  transactions       CreditTransaction[]
+
+  @@unique([organizationId, idempotencyKey], map: "make_up_booking_event_command_key")
+  @@unique([id, organizationId, bookingId, studentId, creditId], map: "make_up_booking_event_scope_key")
+  @@index([organizationId, bookingId, occurredAt])
+  @@map("make_up_booking_events")
 }

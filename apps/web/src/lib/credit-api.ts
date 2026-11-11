@@ -1,7 +1,7 @@
 import { ApiError, type PaginationMetadata } from './management-api';
-export type CreditBalance = { studentId: string; organizationId: string; asOf: string; totalIssued: number; totalExpired: number; totalRevoked: number; availableQuantity: number; expiryPostingPendingCount: number };
-export type CreditEntry = { id: string; studentId: string; absenceRequestId: string; classGroupId: string; issuedAt: string; expiresAt: string; status: 'AVAILABLE' | 'EXPIRED' | 'REVOKED' | 'NOT_YET_AVAILABLE'; availableQuantity: number; expiryPostingPending: boolean };
-export type CreditLedgerEntry = { id: string; transactionType: 'ISSUE' | 'EXPIRE' | 'REVOKE'; quantity: number; occurredAt: string; reason: string | null };
+export type CreditBalance = { studentId: string; organizationId: string; asOf: string; totalIssued: number; totalExpired: number; totalRevoked: number; availableQuantity: number; expiryPostingPendingCount: number; totalConsumed?: number; totalForfeited?: number };
+export type CreditEntry = { id: string; studentId: string; absenceRequestId: string; classGroupId: string; issuedAt: string; expiresAt: string; status: 'AVAILABLE' | 'EXPIRED' | 'REVOKED' | 'NOT_YET_AVAILABLE' | 'CONSUMED' | 'FORFEITED'; availableQuantity: number; expiryPostingPending: boolean };
+export type CreditLedgerEntry = { id: string; transactionType: 'ISSUE' | 'EXPIRE' | 'REVOKE' | 'CONSUME' | 'RESTORE' | 'FORFEIT'; quantity: number; occurredAt: string; reason: string | null };
 export type CreditDetail = CreditEntry & { asOf: string; qualifyingSessionId: string; qualifyingAttendanceRecordId: string; enrollmentId: string; policyVersion: { id: string; version: number; minimumNoticeHours: number }; transactions: CreditLedgerEntry[]; issuanceEvidence: { attendanceStatus?: string; sheetRevision?: number; quantity?: number; lifetimeHours?: number; noticeOverride?: boolean; startsAt?: string; endsAt?: string } };
 export type CreditHistory = { data: CreditEntry[]; pagination: PaginationMetadata };
 export type CreditStudent = { id: string; firstName: string; lastName: string };
