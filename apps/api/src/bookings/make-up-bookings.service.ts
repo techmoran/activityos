@@ -77,6 +77,7 @@ export class MakeUpBookingsService {
       JOIN class_group_make_up_compatibilities c ON c.organization_id=s.organization_id AND c.source_class_group_id=${sourceGroup}::uuid AND c.destination_class_group_id=g.id AND c.enabled
       WHERE s.organization_id=${org}::uuid AND s.status='SCHEDULED' AND s.starts_at>${asOf}::timestamptz
         AND s.session_date BETWEEN ${from}::date AND ${to}::date
+        AND NOT EXISTS(SELECT 1 FROM attendance_sheets a WHERE a.organization_id=${org}::uuid AND a.class_session_id=s.id AND a.status='SUBMITTED')
         AND NOT EXISTS(SELECT 1 FROM class_sessions child WHERE child.organization_id=${org}::uuid AND child.rescheduled_from_session_id=s.id)
     ), evaluated AS MATERIALIZED (
       SELECT c.*,root.recurring_schedule_id root_schedule_id,root.source_occurrence_date root_date,

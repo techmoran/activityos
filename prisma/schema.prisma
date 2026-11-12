@@ -406,20 +406,21 @@ model Enrollment {
 }
 
 model AttendanceSheet {
-  id                  String                @id @default(uuid()) @db.Uuid
-  organizationId      String                @map("organization_id") @db.Uuid
-  classSessionId      String                @map("class_session_id") @db.Uuid
-  classGroupId        String                @map("class_group_id") @db.Uuid
-  status              AttendanceSheetStatus @default(DRAFT)
-  rosterSnapshottedAt DateTime              @map("roster_snapshotted_at") @db.Timestamptz(6)
-  revision            Int                   @default(0)
-  submittedAt         DateTime?             @map("submitted_at") @db.Timestamptz(6)
-  submittedByActorId  String?               @map("submitted_by_actor_id") @db.Uuid
-  createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt           DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
-  organization        Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  classSession        ClassSession          @relation(fields: [classSessionId, organizationId, classGroupId], references: [id, organizationId, classGroupId], onDelete: Restrict, map: "attendance_sheets_session_scope_fkey")
-  classGroup          ClassGroup            @relation(fields: [classGroupId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  id                  String                   @id @default(uuid()) @db.Uuid
+  organizationId      String                   @map("organization_id") @db.Uuid
+  classSessionId      String                   @map("class_session_id") @db.Uuid
+  classGroupId        String                   @map("class_group_id") @db.Uuid
+  status              AttendanceSheetStatus    @default(DRAFT)
+  rosterSnapshottedAt DateTime                 @map("roster_snapshotted_at") @db.Timestamptz(6)
+  revision            Int                      @default(0)
+  submittedAt         DateTime?                @map("submitted_at") @db.Timestamptz(6)
+  submittedByActorId  String?                  @map("submitted_by_actor_id") @db.Uuid
+  createdAt           DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization        Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  classSession        ClassSession             @relation(fields: [classSessionId, organizationId, classGroupId], references: [id, organizationId, classGroupId], onDelete: Restrict, map: "attendance_sheets_session_scope_fkey")
+  classGroup          ClassGroup               @relation(fields: [classGroupId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  makeUpRecords       MakeUpAttendanceRecord[]
   records             AttendanceRecord[]
   events              AttendanceEvent[]
 
@@ -779,6 +780,9 @@ model MakeUpBooking {
   events                  MakeUpBookingEvent[]
   transactions            CreditTransaction[]
 
+  attendanceRecords MakeUpAttendanceRecord[]
+
+  @@unique([id, organizationId, studentId, destinationClassGroupId], map: "make_up_booking_attendance_scope_key")
   @@unique([organizationId, idempotencyKey], map: "make_up_booking_idempotency_key")
   @@unique([id, organizationId, studentId, creditId], map: "make_up_booking_credit_scope_key")
   @@index([organizationId, destinationClassGroupId, status])
@@ -807,4 +811,42 @@ model MakeUpBookingEvent {
   @@unique([id, organizationId, bookingId, studentId, creditId], map: "make_up_booking_event_scope_key")
   @@index([organizationId, bookingId, occurredAt])
   @@map("make_up_booking_events")
+}
+
+// Booking participation is additive: regular AttendanceRecord enrollment identities never change.
+model MakeUpAttendanceRecord {
+  id                String                  @id @default(uuid()) @db.Uuid
+  organizationId    String                  @map("organization_id") @db.Uuid
+  attendanceSheetId String                  @map("attendance_sheet_id") @db.Uuid
+  classSessionId    String                  @map("class_session_id") @db.Uuid
+  classGroupId      String                  @map("class_group_id") @db.Uuid
+  studentId         String                  @map("student_id") @db.Uuid
+  bookingId         String                  @map("booking_id") @db.Uuid
+  status            AttendanceStatus?
+  active            Boolean                 @default(true)
+  createdAt         DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  sheet             AttendanceSheet         @relation(fields: [attendanceSheetId, organizationId, classSessionId, classGroupId], references: [id, organizationId, classSessionId, classGroupId], onDelete: Restrict, onUpdate: NoAction, map: "makeup_attendance_sheet_fkey")
+  booking           MakeUpBooking           @relation(fields: [bookingId, organizationId, studentId, classGroupId], references: [id, organizationId, studentId, destinationClassGroupId], onDelete: Restrict, onUpdate: NoAction, map: "makeup_attendance_booking_fkey")
+  events            MakeUpAttendanceEvent[]
+
+  @@unique([attendanceSheetId, bookingId])
+  @@unique([id, organizationId, attendanceSheetId])
+  @@index([organizationId, studentId, classSessionId], map: "makeup_attendance_student_idx")
+  @@map("make_up_attendance_records")
+}
+
+model MakeUpAttendanceEvent {
+  id                 String                 @id @default(uuid()) @db.Uuid
+  organizationId     String                 @map("organization_id") @db.Uuid
+  attendanceSheetId  String                 @map("attendance_sheet_id") @db.Uuid
+  attendanceRecordId String                 @map("attendance_record_id") @db.Uuid
+  eventType          String                 @map("event_type")
+  previousStatus     AttendanceStatus?      @map("previous_status")
+  newStatus          AttendanceStatus?      @map("new_status")
+  occurredAt         DateTime               @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  record             MakeUpAttendanceRecord @relation(fields: [attendanceRecordId, organizationId, attendanceSheetId], references: [id, organizationId, attendanceSheetId], onDelete: Restrict, onUpdate: NoAction, map: "makeup_attendance_event_record_fkey")
+
+  @@index([organizationId, attendanceSheetId, occurredAt], map: "makeup_attendance_event_sheet_idx")
+  @@map("make_up_attendance_events")
 }

@@ -700,3 +700,212 @@ NO-GO for original database deployment in this task: fresh verified recovery bac
 explicit migration authorization, coordinated Prisma/API cutover and an authorized
 plan for the paused watcher are still required. No commit, push, original migration,
 original-record write, booking UI or Stage 7C.4 implementation occurred.
+
+## Stage 7C.4 — History-preserving attendance participation
+
+### Approved boundary and invariants
+
+The narrower historical-roster policy is implemented. Existing regular
+`AttendanceRecord` rows retain their exact non-null Enrollment ID, unique
+organization/session/student key, and scoped historical foreign keys. No saved
+record is deleted, recreated or reassigned to another enrollment period. No
+attendance or session backfill is included. Existing credit eligibility still
+requires the exact regular attendance/enrollment identity; make-up attendance
+cannot qualify as a new regular credit source.
+
+The two participant identities returned in `records` are:
+
+- `REGULAR_ENROLLMENT:<enrollmentId>` (existing attendance-record UUID).
+- `MAKE_UP_BOOKING:<bookingId>` (new booking-attendance-record UUID).
+
+The organization comes from server context. Regular eligibility uses persisted
+session `startsAt` and historical `[enrolledAt, endedAt)` intervals, independently
+of current student/enrollment status. New records use the currently eligible
+period. A saved draft identity that is no longer eligible produces a sanitized
+`HISTORICAL_ROSTER_CONFLICT` HTTP 409 on synchronization, marking or submission.
+GET retains the saved record and exposes conflict information; it never repairs
+anything. Submitted snapshots do not re-resolve or reinterpret enrollment history.
+Manual correction/reconciliation remains a separately designed workflow.
+
+### Additive database foundation
+
+Migration: `20261111120000_make_up_attendance_participation`.
+SHA-256: `00be4538d9ad294389e1d5831a3b0c9ebfe479df2fe9a8a8ab2ec5a5d71f3f30`.
+
+New models/tables:
+
+- `MakeUpAttendanceRecord` / `make_up_attendance_records`: sheet, destination
+  session/group, organization, student, exact booking, nullable attendance status,
+  active flag and timestamps. No Enrollment ID exists on this new source.
+- `MakeUpAttendanceEvent` / `make_up_attendance_events`: append-only initialized,
+  marked, corrected, removed and submitted events, with prior/new status.
+
+The booking gets an additive `(id, organization_id, student_id,
+ destination_class_group_id)` candidate key. Composite foreign keys enforce the
+booking/student/group/tenant identity and the sheet/session/group/tenant identity.
+There is one record per sheet/booking and a partial unique active student/session
+index. Shared sheet-row locking triggers reject regular/make-up duplicates in both
+directions. Source identity and submitted make-up records are immutable; records
+cannot be deleted. Event update/delete and post-submission event insertion are
+blocked. Submitted rosters also reject new booking insertion. No existing
+constraint, index, enum value or audit trigger is weakened or replaced.
+
+The SQL runs in one transaction and performs no backfill or existing-row updates.
+It depends on the pending C1 booking foundation. Adding its candidate key and
+triggers briefly locks existing booking/attendance tables; plan a separately
+approved deployment window. No migration was applied to the original database.
+The complete migration was applied successfully on a fresh isolated PostgreSQL
+17.11 clone; all pre-existing row snapshots matched immediately before/after.
+Prisma validation and external-client generation passed. The original generated
+Stage 7B client was never replaced; test/build artifacts remain outside the repo.
+
+### Existing API and workspace integration
+
+The attendance GET, initialize, PATCH and submit routes remain in place. GET uses
+one repeatable-read, explicitly read-only transaction. The response adds
+`participantType`, `participantKey`, booking identity, `participationCounts`,
+`rosterVersion`, `rosterChanged`, `rosterConflicts` and retained inactive make-up
+records. Regular records preserve their existing fields; make-up records have
+`enrollmentId: null` in the unified response only, not in the historical table.
+
+Initialize is also the explicit draft synchronization operation. It adds missing
+eligible sources and marks cancelled booking participation inactive, recording
+immutable removal history and retaining its saved mark. It never removes saved
+regular records. Cancelled bookings are excluded from the active response even
+before synchronization. Submitted initialization remains a no-op/read.
+
+PATCH/submit accept optional `expectedRevision` and SHA-256 `rosterVersion`.
+The fingerprint deterministically covers session identity/start instant and sorted
+eligible source identities. Revision checks protect saved marks; the roster hash
+protects source changes. The current workspace sends both tokens. Booking-linked
+writes require both. Legacy regular-only callers may omit them for backward
+compatibility; authoritative eligibility/conflict checks still apply, but those
+older callers do not gain revision-based mark CAS until upgraded.
+
+Submission revalidates the authoritative roster under lock, rejects stale or
+unsynchronized rosters and historical conflicts, requires every active regular
+and make-up participant to be marked, and atomically writes submission events and
+sheet status/revision. Marking or submission never writes the credit ledger or
+creates enrollments. New make-up attendance mutations require the existing
+server-derived, explicit local-development booking-admin capability; production
+requests are forbidden. No client actor or trusted capability is accepted.
+
+The web coordinator preserves 250ms batched autosave, serialization and newer
+local choices. It labels make-up rows, displays regular/make-up totals, exposes an
+explicit Synchronize roster action, and blocks conflicts/submission appropriately.
+Removed-participant unsaved choices survive refresh; only an explicit provider
+Discard removed participant choices action clears those local choices. Saved
+attendance/history is not deleted by that action. No booking-management UI was
+introduced.
+
+### Cancellation, rescheduling and lock protocol
+
+Supported mutation writers all acquire the organization row first. Attendance
+then takes class-group advisory/row, session row, sheet row, and record locks.
+Enrollment/booking writers retain student -> sorted groups -> sessions -> credits
+-> bookings ordering after that same organization lock. Attendance never acquires
+student/credit/booking locks after a session lock, so it adds no reverse lock path.
+Organization serialization is intentionally conservative and remains a throughput
+limitation. Direct SQL writers bypassing the supported writer protocol cannot be
+assumed safe merely because they satisfy structural foreign keys.
+
+Cancellation before submission invalidates the roster token and requires explicit
+synchronization; its prior marks/events survive. Submission first causes ordinary
+booking cancellation to return 409. Session edits/cancellation/rescheduling retain
+the existing attendance-sheet protections. Before sheet initialization, a booking
+follows the canonical persisted occurrence's rescheduled leaf; stable booking
+participant identity is preserved. No session snapshot is automatically rewritten.
+Eligibility reads exclude submitted sessions; new confirmation rejects them under
+the same organization lock. Existing receipt retries remain idempotent.
+
+### Reporting compatibility
+
+Existing official counts/rates, group/trend metrics and student regular-history
+entries remain regular-enrollment-only under `ENDED_SUBMITTED_NONCANCELLED_V1`.
+Responses explicitly label this scope. Summary/student reporting add separate
+`makeUpAttendance` counts using the same ended/submitted/noncancelled boundary;
+there is no silent combined rate. Attendance workspace counts include active saved
+make-up records in a bounded batch query. A dedicated make-up reporting UI and
+paginated make-up history detail are deferred to a separately approved milestone;
+current per-session attendance already displays both sources.
+
+### Executed verification
+
+| Verification | Final result |
+|---|---|
+| Focused C4 PostgreSQL/API suite | 27 passed |
+| Stage 7B and C1 foundation/credit suites | 107 passed, four suites |
+| C3 cancellation, enrollment and session API suites | 58 passed, three suites |
+| C2A cross-writer concurrency | 20 passed |
+| C2B booking API | 36 passed |
+| Stage 7A absence APIs | 24 passed |
+| Attendance foundation/workspace | 28 passed, two suites |
+| Attendance reporting | 15 passed |
+| API unit tests | 168 passed, 20 suites |
+| Full web unit suite | 155 passed, 16 files |
+| Prisma validation and isolated client generation | Passed |
+| API/web lint, TypeScript checks and production builds | Passed |
+| Git whitespace checks, including new files | Passed |
+
+Total: 415 PostgreSQL integration cases across 14 suites, plus 168 API unit and
+155 web tests (738 distinct cases). Reruns are not counted again. Controlled
+transaction barriers and observed PostgreSQL blocking prove both orderings of
+cancellation/submission and transfer/submission. An injected failure after the
+make-up submission-event insertion proves sheet, marks, events and ledger rollback.
+Tests cover all four statuses, unchanged exact enrollment/credit identities,
+tenant constraints, duplicate participation, source changes, stale tokens,
+submitted immutability, rescheduling, production guard and separate metrics.
+
+Two draft defects were found and corrected before acceptance: booking-trigger
+ordering originally depended on a root field initialized by a later trigger, and
+the conflict UI hid its Submit control. The old attendance foundation setup also
+used parallel direct enrollment/session inserts, which deadlocked with C1 occupancy
+locks. Setup now uses one transaction; its concurrent API tests and every existing
+assertion remain intact. All final suites pass. No real-browser acceptance was
+run; the original runtime intentionally continues serving pre-task code.
+
+Isolated audit fixtures/databases are retained; no audit triggers were bypassed
+for the new C4 tests. The older foundation suite retains its existing narrowly
+scoped, transactional synthetic-fixture cleanup on its isolated database only.
+No protected or recovery database was used for test writes.
+
+### Original environment preservation and next gate
+
+Evidence directory:
+`/Users/rrishiraj/ActivityOS-backups/stage7c4-implementation-20261111T082436Z`.
+Canonical before/after row snapshots, per-table SHA-256 manifests, complete schema
+inventories, migration checksums, client/backup hashes and test logs are retained
+there. The original 21 application datasets, including 32 sessions, 36 session
+history rows, 42 enrollments and all saved attendance, match exactly. All 15
+successful migration checksums match; C1 and C4 are the only pending migrations.
+The original 21 protection triggers remain enabled and unchanged. All 18 default
+client file hashes and all 15 pre-existing backup archives match. API PID 34259
+remains healthy; watcher PID 12355 remains paused. No original restart, migration,
+record update, reconciliation, commit or push was performed.
+
+GO for separately approved Stage 7C.5 development. NO-GO for applying this directly
+to the original database without separate migration/deployment authorization,
+backup/restore verification and controlled client/runtime cutover. Local guards
+are not production authentication/RBAC. Historical draft identity conflicts remain
+manual-review cases; no automated repair workflow is part of C4. No C5 work began.
+
+### Stage 7C.4 exact changed-file inventory
+
+- `apps/api/src/app.module.ts`
+- `apps/api/src/attendance/attendance-reporting.service.spec.ts`
+- `apps/api/src/attendance/attendance-reporting.service.ts`
+- `apps/api/src/attendance/attendance-workspace.service.ts`
+- `apps/api/src/attendance/dto/update-attendance.dto.ts`
+- `apps/api/src/bookings/make-up-booking.domain.ts`
+- `apps/api/src/bookings/make-up-bookings.service.ts`
+- `apps/api/src/class-sessions/class-sessions.controller.ts`
+- `apps/api/src/class-sessions/class-sessions.service.ts`
+- `apps/api/test/attendance-foundation.e2e-spec.ts`
+- `apps/web/src/components/class-session-attendance.test.tsx`
+- `apps/web/src/components/class-session-attendance.tsx`
+- `apps/web/src/lib/use-attendance.ts`
+- `docs/make-up-booking-stage7c.md`
+- `prisma/schema.prisma`
+- `apps/api/src/attendance/attendance-participation.service.ts`
+- `apps/api/test/make-up-attendance.e2e-spec.ts`
+- `prisma/migrations/20261111120000_make_up_attendance_participation/migration.sql`

@@ -64,6 +64,16 @@ export class AttendanceWorkspaceService {
       const counts = await tx.attendanceRecord.groupBy({ by: ['attendanceSheetId'], where: { organizationId, attendanceSheetId: { in: sheets.map((sheet) => sheet.id) } }, _count: { _all: true, status: true } });
       const sheetMap = new Map(sheets.map((sheet) => [sheet.classSessionId, sheet]));
       const countMap = new Map(counts.map((count) => [count.attendanceSheetId, count._count]));
+      const [schema] = await tx.$queryRaw<Array<{ ready: boolean }>>`SELECT to_regclass('public.make_up_attendance_records') IS NOT NULL ready`;
+      if (schema?.ready && sheets.length) {
+        const makeUpCounts = await tx.$queryRaw<Array<{ sheet: string; total: number; marked: number }>>`SELECT attendance_sheet_id sheet,count(*)::int total,count(status)::int marked
+          FROM make_up_attendance_records WHERE organization_id=${organizationId}::uuid AND active
+          AND attendance_sheet_id IN (${Prisma.join(sheets.map(s => Prisma.sql`${s.id}::uuid`))}) GROUP BY attendance_sheet_id`;
+        for (const row of makeUpCounts) {
+          const current = countMap.get(row.sheet) ?? { _all: 0, status: 0 };
+          countMap.set(row.sheet, { _all: current._all + row.total, status: current.status + row.marked });
+        }
+      }
       const entries: WorkspaceEntry[] = visible.map((item) => {
         const sheet = sheetMap.get(item.id), count = sheet ? countMap.get(sheet.id) : null;
         return this.decorate({ id: `session:${item.id}`, entryType: 'PERSISTED', sessionId: item.id, classGroup: item.classGroup,

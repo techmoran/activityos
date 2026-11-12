@@ -93,10 +93,26 @@ export class AttendanceReportingService {
     )`;
   }
 
+  /** Separate scope: legacy official metrics above remain regular-enrollment-only. */
+  private async makeUpMetrics(tx: Prisma.TransactionClient, context: Context, groupId?: string, studentId?: string) {
+    const [schema] = await tx.$queryRaw<Array<{ ready: boolean }>>`SELECT to_regclass('public.make_up_attendance_records') IS NOT NULL ready`;
+    if (!schema?.ready) return { scope: 'MAKE_UP_BOOKING', presentCount: 0, lateCount: 0, absentCount: 0, excusedCount: 0, totalAttendanceRecords: 0 };
+    const [counts] = await tx.$queryRaw<Array<{ presentCount: number; lateCount: number; absentCount: number; excusedCount: number; totalAttendanceRecords: number }>>`SELECT
+      count(*) FILTER(WHERE m.status='PRESENT')::int AS "presentCount",count(*) FILTER(WHERE m.status='LATE')::int AS "lateCount",
+      count(*) FILTER(WHERE m.status='ABSENT')::int AS "absentCount",count(*) FILTER(WHERE m.status='EXCUSED')::int AS "excusedCount",count(*)::int AS "totalAttendanceRecords"
+      FROM make_up_attendance_records m JOIN attendance_sheets sh ON sh.id=m.attendance_sheet_id AND sh.organization_id=m.organization_id
+      JOIN class_sessions s ON s.id=m.class_session_id AND s.organization_id=m.organization_id
+      WHERE m.organization_id=${context.organization.id}::uuid AND m.active AND sh.status='SUBMITTED' AND s.status<>'CANCELLED'
+      AND s.ends_at<=${new Date(context.asOf)} AND s.starts_at>=${new Date(context.range.startsAt)} AND s.starts_at<${new Date(context.range.endsBefore)}
+      ${groupId ? Prisma.sql`AND m.class_group_id=${groupId}::uuid` : Prisma.empty}
+      ${studentId ? Prisma.sql`AND m.student_id=${studentId}::uuid` : Prisma.empty}`;
+    return { scope: 'MAKE_UP_BOOKING', ...counts };
+  }
+
   summary(query: AttendanceReportQueryDto) {
     return this.snapshot(query, async (tx, context) => {
       const [counts] = await tx.$queryRaw<ReportCounts[]>(Prisma.sql`${this.cohort(context, query)} SELECT ${aggregateCounts} FROM cohort`);
-      return { ...context, ...attendanceReportMetrics(counts) };
+      return { ...context, regularAttendanceScope: 'REGULAR_ENROLLMENT', ...attendanceReportMetrics(counts), makeUpAttendance: await this.makeUpMetrics(tx, context, query.classGroupId) };
     });
   }
 
@@ -106,7 +122,7 @@ export class AttendanceReportingService {
       const [count] = await tx.$queryRaw<Array<{ total: number }>>(Prisma.sql`${sql} SELECT COUNT(DISTINCT class_group_id)::int AS total FROM sessions`);
       const pagination = this.pagination(count.total, query);
       const rows = await tx.$queryRaw<Array<ReportCounts & { id: string; name: string }>>(Prisma.sql`${sql} SELECT class_group_id AS id,group_name AS name,${aggregateCounts} FROM cohort GROUP BY class_group_id,group_name ORDER BY group_name,class_group_id LIMIT ${pagination.pageSize} OFFSET ${(pagination.page - 1) * pagination.pageSize}`);
-      return { ...context, items: rows.map((row) => ({ id: row.id, name: row.name, ...attendanceReportMetrics(row) })), pagination };
+      return { ...context, regularAttendanceScope: 'REGULAR_ENROLLMENT', items: rows.map((row) => ({ id: row.id, name: row.name, ...attendanceReportMetrics(row) })), pagination };
     });
   }
 
@@ -130,7 +146,7 @@ export class AttendanceReportingService {
         FROM cohort c JOIN attendance_records r ON r.attendance_sheet_id=c.sheet_id AND r.organization_id=c.organization_id AND r.student_id=${studentId}::uuid
         LEFT JOIN class_sessions replacement ON replacement.rescheduled_from_session_id=c.id AND replacement.organization_id=c.organization_id
         ORDER BY c.starts_at DESC,c.id,r.id LIMIT ${pagination.pageSize} OFFSET ${(pagination.page-1)*pagination.pageSize}`);
-      return { ...context, student, summary: attendanceReportMetrics(counts), summaryScope: 'SAVED_ROSTER_HISTORY', entries, pagination };
+      return { ...context, student, regularAttendanceScope: 'REGULAR_ENROLLMENT', makeUpAttendance: await this.makeUpMetrics(tx, context, query.classGroupId, studentId), summary: attendanceReportMetrics(counts), summaryScope: 'SAVED_ROSTER_HISTORY', entries: entries.map(e => ({ ...e, participantType: 'REGULAR_ENROLLMENT' })), pagination };
     });
   }
 
@@ -146,7 +162,7 @@ export class AttendanceReportingService {
         GREATEST(b.bucket,${query.fromDate}::date)::text AS "rangeStart",LEAST((b.bucket+${interval}::interval-interval '1 day')::date,${query.toDate}::date)::text AS "rangeEnd",
         ${Prisma.join(columns.map((column) => Prisma.sql`COALESCE(${Prisma.raw(`t."${column}"`)},0)::int AS ${Prisma.raw(`"${column}"`)}`))}
       FROM buckets b LEFT JOIN totals t ON t.bucket=b.bucket ORDER BY b.bucket`);
-      return { ...context, grouping: query.grouping, buckets: buckets.map((bucket) => ({ ...bucket, ...attendanceReportMetrics(bucket) })) };
+      return { ...context, regularAttendanceScope: 'REGULAR_ENROLLMENT', grouping: query.grouping, buckets: buckets.map((bucket) => ({ ...bucket, ...attendanceReportMetrics(bucket) })) };
     });
   }
 

@@ -88,7 +88,9 @@ describe('Attendance database foundation (isolated PostgreSQL integration)', () 
     otherStudentId = otherStudent.id;
     arrivalStudentId = arrivalStudent.id;
     foreignStudentId = foreignStudent.id;
-    const [enrollment, otherEnrollment, arrivalEnrollment, foreignEnrollment] = await Promise.all([
+    // Fixture writes share the C1 occupancy locks; serialize setup in one transaction.
+    // The explicit concurrent API scenarios below remain concurrent.
+    const [enrollment, otherEnrollment, arrivalEnrollment, foreignEnrollment] = await prisma.$transaction([
       prisma.enrollment.create({ data: { organizationId, studentId, classGroupId: groupId } }),
       prisma.enrollment.create({ data: { organizationId, studentId: otherStudentId, classGroupId: otherGroupId } }),
       prisma.enrollment.create({ data: { organizationId, studentId: arrivalStudentId, classGroupId: groupId } }),
@@ -98,7 +100,7 @@ describe('Attendance database foundation (isolated PostgreSQL integration)', () 
     otherEnrollmentId = otherEnrollment.id;
     arrivalEnrollmentId = arrivalEnrollment.id;
     foreignEnrollmentId = foreignEnrollment.id;
-    const [session, integritySession, lifecycleSession, instructorEditSession, foreignSession] = await Promise.all([
+    const [session, integritySession, lifecycleSession, instructorEditSession, foreignSession] = await prisma.$transaction([
       ...['2030-01-07', '2030-01-14', '2030-01-21', '2030-01-28'].map((date) => prisma.classSession.create({ data: {
         organizationId, classGroupId: groupId, instructorId: instructor.id, sessionDate: new Date(`${date}T00:00:00.000Z`),
         startTime: '17:00', endTime: '18:00', timeZone: 'America/Los_Angeles',
@@ -152,7 +154,7 @@ describe('Attendance database foundation (isolated PostgreSQL integration)', () 
       anchorProvenance: 'PROVIDER_CONFIRMED', provenance: 'PROVIDER_CREATED', frequency: 'WEEKLY', interval: 1,
       pattern: 'WEEKLY_DAYS', weekdayMask: 1, startTime: '17:00', endTime: '18:00'
     } });
-    const [historicalRosterSession, emptyRosterSession, cancelledRosterSession, ambiguousRosterSession, legacyRosterSession, manualRosterSession, recurringRosterSession] = await Promise.all([
+    const [historicalRosterSession, emptyRosterSession, cancelledRosterSession, ambiguousRosterSession, legacyRosterSession, manualRosterSession, recurringRosterSession] = await prisma.$transaction([
       prisma.classSession.create({ data: { organizationId, classGroupId: groupId, instructorId: instructor.id, sessionDate: new Date('2030-02-04T00:00:00.000Z'), startTime: '17:00', endTime: '18:00', timeZone: 'America/Los_Angeles', startsAt: boundaryStart, endsAt: new Date('2030-02-04T18:00:00.000Z') } }),
       prisma.classSession.create({ data: { organizationId, classGroupId: groupId, instructorId: instructor.id, sessionDate: new Date('2020-02-04T00:00:00.000Z'), startTime: '17:00', endTime: '18:00', timeZone: 'America/Los_Angeles', startsAt: new Date('2020-02-04T17:00:00.000Z'), endsAt: new Date('2020-02-04T18:00:00.000Z') } }),
       prisma.classSession.create({ data: { organizationId, classGroupId: groupId, instructorId: instructor.id, sessionDate: new Date('2030-02-05T00:00:00.000Z'), startTime: '17:00', endTime: '18:00', timeZone: 'America/Los_Angeles', startsAt: new Date('2030-02-05T17:00:00.000Z'), endsAt: new Date('2030-02-05T18:00:00.000Z'), status: 'CANCELLED' } }),

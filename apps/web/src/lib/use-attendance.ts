@@ -8,7 +8,10 @@ export type AttendanceRecord = {
   id: string;
   studentId: string;
   student: { id: string; firstName: string; lastName: string };
-  enrollmentId: string;
+  enrollmentId: string | null;
+  participantType?: 'REGULAR_ENROLLMENT' | 'MAKE_UP_BOOKING';
+  participantKey?: string;
+  bookingId?: string;
   status: AttendanceStatus;
   arrivalAt: string | null;
 };
@@ -38,6 +41,10 @@ export type AttendanceSnapshot = {
     submittedAt: string | null;
     submittedByActorId: string | null;
   };
+  rosterVersion?: string;
+  rosterChanged?: boolean;
+  rosterConflicts?: { reasonCode: string; studentId: string; message: string }[];
+  participationCounts?: { regular: number; makeUp: number };
   records: AttendanceRecord[];
   summary: { total: number; marked: number; unmarked: number };
 };
@@ -59,7 +66,7 @@ const failureFor = (action: Failure['action'], error: unknown): Failure => ({
   message: error instanceof Error ? error.message : 'The attendance request failed. Please try again.',
   details: error instanceof ApiError ? Object.values(error.fields ?? {}) : []
 });
-const editable = (model: Model) => model.snapshot?.sheet?.status === 'DRAFT' && model.snapshot.session.status !== 'CANCELLED';
+const editable = (model: Model) => model.snapshot?.sheet?.status === 'DRAFT' && model.snapshot.session.status !== 'CANCELLED' && !model.snapshot.rosterChanged && !model.snapshot.rosterConflicts?.length;
 const pending = (model: Model) => Object.keys(model.edits).length > 0;
 function canSubmit(model: Model) {
   return editable(model) && model.phase === 'idle' && !pending(model) && !model.failure && !model.needsRefresh && model.snapshot!.records.every((record) => record.status !== null);
@@ -152,7 +159,7 @@ function coordinator(sessionId: string, notify: (model: Model) => void) {
     cancelTimer();
     emit({ phase: 'saving', notice: '' });
     try {
-      const snapshot = await request(path, { method: 'PATCH', ...jsonBody({ updates }) });
+      const snapshot = await request(path, { method: 'PATCH', ...jsonBody({ updates, ...(model.snapshot?.rosterVersion ? { rosterVersion: model.snapshot.rosterVersion, expectedRevision: model.snapshot.sheet?.revision } : {}) }) });
       if (!active) return;
       accept(snapshot);
       emit({ phase: 'idle' });
@@ -178,12 +185,13 @@ function coordinator(sessionId: string, notify: (model: Model) => void) {
   }
 
   async function initialize() {
-    if (!active || model.phase !== 'idle' || !model.snapshot || model.snapshot.initialized || model.snapshot.session.status === 'CANCELLED') return;
+    if (!active || model.phase !== 'idle' || !model.snapshot || (model.snapshot.initialized && !model.snapshot.rosterChanged) || model.snapshot.session.status === 'CANCELLED') return;
     emit({ phase: 'initializing', failure: null, notice: '' });
     try {
       const snapshot = await request(path + '/initialize', { method: 'POST', ...jsonBody({}) });
       if (!active) return;
-      emit({ snapshot, edits: {}, phase: 'idle', notice: 'Attendance roster initialized from enrollment history for this session.' });
+      accept(snapshot);
+      emit({ phase: 'idle', notice: 'Attendance roster synchronized. Saved enrollment identities are preserved.' });
     } catch (error) { emit({ phase: 'idle', failure: failureFor('initialize', error) }); }
   }
 
@@ -193,7 +201,7 @@ function coordinator(sessionId: string, notify: (model: Model) => void) {
     cancelTimer();
     emit({ phase: 'submitting', failure: null, notice: '' });
     try {
-      const snapshot = await request(path + '/submit', { method: 'POST', ...jsonBody({}) });
+      const snapshot = await request(path + '/submit', { method: 'POST', ...jsonBody({ ...(model.snapshot?.rosterVersion ? { rosterVersion: model.snapshot.rosterVersion, expectedRevision: model.snapshot.sheet?.revision } : {}) }) });
       if (!active) return;
       accept(snapshot);
       emit({ phase: 'idle', notice: 'Attendance submitted. The roster is now read-only.' });
@@ -208,7 +216,13 @@ function coordinator(sessionId: string, notify: (model: Model) => void) {
     await refresh();
   }
 
-  return { load, select, initialize, submit, retry, dispose: () => { active = false; cancelTimer(); abort.abort(); } };
+  function discardRemovedChoices() {
+    if (!active || model.phase !== 'idle' || !model.snapshot) return;
+    const edits = Object.fromEntries(Object.entries(model.edits).filter(([id]) => model.snapshot!.records.some(r => r.id === id)));
+    emit({ edits, failure: null, needsRefresh: false, notice: 'Unsaved choices for removed participants discarded. Saved attendance history is unchanged.' });
+    schedule();
+  }
+  return { load, select, initialize, submit, retry, discardRemovedChoices, dispose: () => { active = false; cancelTimer(); abort.abort(); } };
 }
 
 export function useAttendance(sessionId: string) {
@@ -224,5 +238,6 @@ export function useAttendance(sessionId: string) {
   const initialize = useCallback(() => controller.current?.initialize(), []);
   const retry = useCallback(() => controller.current?.retry(), []);
   const submit = useCallback(() => controller.current?.submit(), []);
-  return { ...model, select, initialize, retry, submit, canSubmit: canSubmit(model), hasPending: pending(model) };
+  const discardRemovedChoices = useCallback(() => controller.current?.discardRemovedChoices(), []);
+  return { ...model, select, initialize, retry, submit, discardRemovedChoices, canSubmit: canSubmit(model), hasPending: pending(model) };
 }

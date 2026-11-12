@@ -1,8 +1,9 @@
+import { AttendanceParticipationService } from '../attendance/attendance-participation.service';
 import { BookingCancellationService } from '../bookings/booking-cancellation.service';
 import { MaterializeOccurrenceDto } from './dto/materialize-occurrence.dto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { UpdateAttendanceDto } from '../attendance/dto/update-attendance.dto';
+import { AttendanceVersionDto, UpdateAttendanceDto } from '../attendance/dto/update-attendance.dto';
 import { DemoOrganizationService } from '../common/demo-organization.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ClassGroupInstructorAssignmentsService } from '../class-groups/class-group-instructor-assignments.service';
@@ -80,7 +81,8 @@ export class ClassSessionsService {
     private readonly occurrenceResolver: OccurrenceResolverService,
     private readonly attendanceRosterResolver: AttendanceRosterResolverService,
     @Optional() private readonly instructorAssignments?: ClassGroupInstructorAssignmentsService,
-    @Optional() private readonly bookingCancellation?: BookingCancellationService
+    @Optional() private readonly bookingCancellation?: BookingCancellationService,
+    @Optional() private readonly attendanceParticipation?: AttendanceParticipationService
   ) {}
 
   async list(query: ListClassSessionsDto) {
@@ -235,13 +237,14 @@ export class ClassSessionsService {
   /** Strictly read-only attendance view. A GET never creates a sheet or roster. */
   async getAttendance(id: string) {
     const organizationId = await this.demoOrganization.getId();
-    const session = await this.prisma.classSession.findFirst({ where: { id, organizationId } });
-    if (!session) throw new NotFoundException('Class session not found');
-    return { data: await this.getAttendanceSnapshot(this.prisma, organizationId, id) };
+    return this.prisma.$transaction(async tx => {
+      await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');
+      return { data: await this.getAttendanceSnapshot(tx, organizationId, id) };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
 
   /** Explicit, idempotent roster snapshot initialization for a persisted session. */
-  async initializeAttendance(id: string) {
+  async initializeAttendance(id: string, authorized = false) {
     const organizationId = await this.demoOrganization.getId();
     return this.prisma.$transaction(async (tx) => {
       // Keep the same lock ordering used by session edit/cancel/reschedule:
@@ -253,8 +256,9 @@ export class ClassSessionsService {
       await this.lockClassGroupRow(tx, organizationId, initial.classGroupId);
       const session = await this.lockSessionRow(tx, organizationId, id);
 
-      const existingSheet = await tx.attendanceSheet.findFirst({ where: { organizationId, classSessionId: id }, select: { id: true } });
+      const existingSheet = await tx.attendanceSheet.findFirst({ where: { organizationId, classSessionId: id } });
       if (existingSheet) {
+        if (this.attendanceParticipation && existingSheet.status === 'DRAFT') await this.attendanceParticipation.synchronize(tx, organizationId, session, existingSheet, authorized);
         return { data: await this.getAttendanceSnapshot(tx, organizationId, id), alreadyInitialized: true };
       }
       if (session.status === 'CANCELLED') {
@@ -283,6 +287,7 @@ export class ClassSessionsService {
           }))
         });
       }
+      if (this.attendanceParticipation) await this.attendanceParticipation.synchronize(tx, organizationId, session, sheet, authorized);
       await tx.attendanceEvent.create({
         data: { organizationId, attendanceSheetId: sheet.id, eventType: 'ROSTER_INITIALIZED', actorId: null }
       });
@@ -290,7 +295,7 @@ export class ClassSessionsService {
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
   }
 
-  async updateAttendance(id: string, dto: UpdateAttendanceDto) {
+  async updateAttendance(id: string, dto: UpdateAttendanceDto, authorized = false) {
     const duplicateRecordIds = dto.updates.map((item) => item.recordId).filter((value, index, all) => all.indexOf(value) !== index);
     if (duplicateRecordIds.length) {
       throw new BadRequestException({
@@ -305,7 +310,14 @@ export class ClassSessionsService {
         throw new ConflictException({ message: 'Submitted attendance cannot be edited.', fields: { status: 'Only draft attendance can be changed.' } });
       }
 
-      const sortedUpdates = [...dto.updates].sort((a, b) => a.recordId.localeCompare(b.recordId));
+      const session = await tx.classSession.findFirstOrThrow({ where: { id, organizationId } });
+      const participation = this.attendanceParticipation ? await this.attendanceParticipation.inspect(tx, organizationId, session, sheet) : null;
+      if (participation) {
+        this.attendanceParticipation!.assertGuard(participation, authorized);
+        this.attendanceParticipation!.assertCurrent(participation, sheet, dto.rosterVersion, dto.expectedRevision);
+      }
+      const makeUpUpdates = participation ? dto.updates.filter(u => participation.makeUp.some(m => m.id === u.recordId)) : [];
+      const sortedUpdates = dto.updates.filter(u => !makeUpUpdates.includes(u)).sort((a, b) => a.recordId.localeCompare(b.recordId));
       for (const item of sortedUpdates) {
         await tx.$queryRaw`SELECT "id" FROM "attendance_records" WHERE "id" = ${item.recordId}::uuid AND "organization_id" = ${organizationId}::uuid AND "attendance_sheet_id" = ${sheet.id}::uuid FOR UPDATE`;
       }
@@ -321,7 +333,7 @@ export class ClassSessionsService {
       }
 
       const recordsById = new Map(currentRecords.map((record) => [record.id, record]));
-      let changedCount = 0;
+      let changedCount = participation ? await this.attendanceParticipation!.update(tx, organizationId, sheet, participation, makeUpUpdates) : 0;
       for (const item of sortedUpdates) {
         const current = recordsById.get(item.recordId)!;
         if (current.status === item.status) continue;
@@ -349,12 +361,19 @@ export class ClassSessionsService {
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
   }
 
-  async submitAttendance(id: string) {
+  async submitAttendance(id: string, dto: AttendanceVersionDto = {}, authorized = false) {
     const organizationId = await this.demoOrganization.getId();
     return this.prisma.$transaction(async (tx) => {
       const { sheet } = await this.lockAttendanceSheetContext(tx, organizationId, id);
       if (sheet.status !== 'DRAFT') {
         throw new ConflictException({ message: 'Attendance has already been submitted.', fields: { status: 'This attendance sheet is already submitted.' } });
+      }
+      const session = await tx.classSession.findFirstOrThrow({ where: { id, organizationId } });
+      const participation = this.attendanceParticipation ? await this.attendanceParticipation.inspect(tx, organizationId, session, sheet) : null;
+      if (participation) {
+        this.attendanceParticipation!.assertGuard(participation, authorized);
+        this.attendanceParticipation!.assertCurrent(participation, sheet, dto.rosterVersion, dto.expectedRevision);
+        await this.attendanceParticipation!.submitEvents(tx, organizationId, sheet, participation);
       }
       await tx.$queryRaw`SELECT "id" FROM "attendance_records" WHERE "organization_id" = ${organizationId}::uuid AND "attendance_sheet_id" = ${sheet.id}::uuid ORDER BY "id" FOR UPDATE`;
       const unmarkedCount = await tx.attendanceRecord.count({ where: { organizationId, attendanceSheetId: sheet.id, status: null } });
@@ -999,7 +1018,9 @@ export class ClassSessionsService {
         }
       }
     });
-    const records = (sheet?.records ?? []).map((record) => ({
+    const regularRecords = (sheet?.records ?? []).map((record) => ({
+      participantType: 'REGULAR_ENROLLMENT' as const,
+      participantKey: 'REGULAR_ENROLLMENT:' + record.enrollmentId,
       id: record.id,
       studentId: record.studentId,
       student: record.student,
@@ -1007,6 +1028,12 @@ export class ClassSessionsService {
       status: record.status,
       arrivalAt: record.arrivalAt
     }));
+    const participation = sheet && this.attendanceParticipation ? await this.attendanceParticipation.inspect(client, organizationId, session, sheet) : null;
+    const makeUpRecords = (participation?.makeUp ?? []).filter(r => r.active && (sheet?.status === 'SUBMITTED' || participation?.bookings.some(b => b.id === r.bookingId))).map(r => ({
+      id: r.id, participantType: 'MAKE_UP_BOOKING' as const, participantKey: 'MAKE_UP_BOOKING:' + r.bookingId,
+      studentId: r.studentId, student: r.student, bookingId: r.bookingId, enrollmentId: null, status: r.status, arrivalAt: null
+    }));
+    const records = [...regularRecords, ...makeUpRecords];
     const marked = records.filter((record) => record.status !== null).length;
     return {
       initialized: Boolean(sheet),
@@ -1036,6 +1063,11 @@ export class ClassSessionsService {
         submittedByActorId: sheet.submittedByActorId
       } : null,
       records,
+      rosterVersion: participation?.rosterVersion,
+      rosterChanged: sheet?.status === 'DRAFT' && (participation?.rosterChanged ?? false),
+      rosterConflicts: sheet?.status === 'DRAFT' ? participation?.conflicts ?? [] : [],
+      inactiveMakeUpRecords: participation?.makeUp.filter(r => !r.active) ?? [],
+      participationCounts: { regular: regularRecords.length, makeUp: makeUpRecords.length },
       summary: { total: records.length, marked, unmarked: records.length - marked }
     };
   }

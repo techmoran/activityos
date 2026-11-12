@@ -8,7 +8,7 @@ import { UpdateClassSessionDto } from './dto/update-class-session.dto';
 import { CancelClassSessionDto } from './dto/cancel-class-session.dto';
 import { RescheduleClassSessionDto } from './dto/reschedule-class-session.dto';
 import { ClassSessionsCalendarDto } from './dto/class-sessions-calendar.dto';
-import { UpdateAttendanceDto } from '../attendance/dto/update-attendance.dto';
+import { AttendanceVersionDto, UpdateAttendanceDto } from '../attendance/dto/update-attendance.dto';
 
 @Controller('class-sessions')
 export class ClassSessionsController {
@@ -35,18 +35,18 @@ export class ClassSessionsController {
   }
 
   @Post(':id/attendance/initialize')
-  initializeAttendance(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.classSessionsService.initializeAttendance(id);
+  initializeAttendance(@Param('id', new ParseUUIDPipe()) id: string, @Req() req: Request) {
+    return this.classSessionsService.initializeAttendance(id, this.bookingAdmin.permits(req));
   }
 
   @Patch(':id/attendance')
-  updateAttendance(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: UpdateAttendanceDto) {
-    return this.classSessionsService.updateAttendance(id, dto);
+  updateAttendance(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: UpdateAttendanceDto, @Req() req: Request) {
+    return this.classSessionsService.updateAttendance(id, dto, this.bookingAdmin.permits(req));
   }
 
   @Post(':id/attendance/submit')
-  submitAttendance(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.classSessionsService.submitAttendance(id);
+  submitAttendance(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: AttendanceVersionDto, @Req() req: Request) {
+    return this.classSessionsService.submitAttendance(id, dto, this.bookingAdmin.permits(req));
   }
 
   @Post()

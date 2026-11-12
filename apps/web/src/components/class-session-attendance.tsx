@@ -33,7 +33,7 @@ function statusClass(status: AttendanceStatus) {
 
 export function ClassSessionAttendance({ sessionId }: { sessionId: string }) {
   const attendance = useAttendance(sessionId);
-  const { snapshot, edits, phase, failure, notice, hasPending, canSubmit, select, initialize, submit, retry, needsRefresh } = attendance;
+  const { snapshot, edits, phase, failure, notice, hasPending, canSubmit, select, initialize, submit, retry, needsRefresh, discardRemovedChoices } = attendance;
   const [confirmingSubmit, setConfirmingSubmit] = useState(false);
   const confirmCancel = useRef<HTMLButtonElement>(null);
   const loading = phase === 'loading';
@@ -91,12 +91,16 @@ export function ClassSessionAttendance({ sessionId }: { sessionId: string }) {
   const submitted = sheet?.status === 'SUBMITTED';
   const cancelled = session?.status === 'CANCELLED';
   const canEdit = sheet?.status === 'DRAFT' && !cancelled;
-  const controlsDisabled = !canEdit || needsRefresh || !['idle', 'saving'].includes(phase) || confirmingSubmit;
+  const controlsDisabled = !canEdit || snapshot?.rosterChanged || !!snapshot?.rosterConflicts?.length || needsRefresh || !['idle', 'saving'].includes(phase) || confirmingSubmit;
   const saveFeedback = phase === 'submitting' ? 'Submitting…' : phase === 'refreshing' ? 'Checking saved attendance…' : failure ? 'Unable to save — Retry' : hasPending || phase === 'saving' ? 'Saving…' : 'All changes saved';
 
   return <ManagementShell active="attendance" title="Attendance">
     <div className="attendance-page">
       <div className="management-back"><Link href="/class-sessions">← Back to Class Sessions</Link></div>
+      {snapshot && Object.keys(edits).some(id => !snapshot.records.some(r => r.id === id)) && <div className="panel attendance-state" role="alert"><p>Some unsaved choices belong to participants removed from the current roster. They have not been discarded or saved.</p><button type="button" className="secondary-button" disabled={busy} onClick={discardRemovedChoices}>Discard removed participant choices</button></div>}
+      {!!snapshot?.rosterConflicts?.length && <div className="panel attendance-state" role="alert"><strong>Roster needs manual review.</strong><p>{snapshot.rosterConflicts[0].message}</p><p>Saved enrollment identities and marks have been preserved. Submission is blocked.</p></div>}
+      {snapshot?.rosterChanged && !snapshot.rosterConflicts?.length && <div className="panel attendance-state" role="alert"><p>The roster changed. Synchronize to include eligible participants and exclude cancelled bookings. Saved marks remain preserved.</p><button type="button" className="secondary-button" disabled={busy} onClick={() => void initialize()}>Synchronize roster</button></div>}
+      {snapshot?.participationCounts && <p>{snapshot.participationCounts.regular} regular · {snapshot.participationCounts.makeUp} make-up participants</p>}
       {loading && <div className="panel attendance-state" role="status"><LoaderCircle className="spin" size={18} /> Loading attendance…</div>}
       {failure && <div className="error-banner" role="alert"><div><strong>{failure.action === 'save' ? 'Unable to save attendance.' : 'Attendance could not be completed.'}</strong><span>{failure.message}</span>{failure.details.length > 0 && <ul>{failure.details.map((detail, index) => <li key={`${detail}-${index}`}>{detail}</li>)}</ul>}</div><button type="button" disabled={busy} onClick={() => void retry()}>{failure.action === 'save' ? 'Retry' : failure.action === 'initialize' ? 'Retry initialization' : failure.action === 'submit' ? 'Refresh attendance' : 'Try again'}</button></div>}
       {notice && <div className="attendance-notice" role="status"><Check size={16} />{notice}</div>}
@@ -131,7 +135,7 @@ export function ClassSessionAttendance({ sessionId }: { sessionId: string }) {
                 const status = currentStatus(record);
                 const name = `${record.student.firstName} ${record.student.lastName}`;
                 return <article className="attendance-roster-row" key={record.id}>
-                  <Link className="attendance-student" href={`/students/${record.student.id}`}><span className="attendance-student-avatar">{record.student.firstName.slice(0, 1)}{record.student.lastName.slice(0, 1)}</span><span><strong>{name}</strong><small>Enrollment record preserved</small></span></Link>
+                  <Link className="attendance-student" href={`/students/${record.student.id}`}><span className="attendance-student-avatar">{record.student.firstName.slice(0, 1)}{record.student.lastName.slice(0, 1)}</span><span><strong>{name}</strong><small>{record.participantType === 'MAKE_UP_BOOKING' ? 'Make-up booking' : 'Enrollment record preserved'}</small></span></Link>
                   <span className={`attendance-status-badge ${statusClass(status)}`}>{statusLabel(status)}</span>
                   <div className="attendance-marking">
                     <div className="attendance-status-controls" role="radiogroup" aria-label={`Attendance for ${name}`}>

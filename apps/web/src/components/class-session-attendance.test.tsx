@@ -3,6 +3,7 @@ import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { AttendanceSnapshot } from '@/lib/use-attendance';
 import { ClassSessionAttendance } from './class-session-attendance';
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => <a href={href} {...props}>{children}</a> }));
@@ -36,13 +37,13 @@ function createSnapshot(options: { initialized?: boolean; status?: 'SCHEDULED' |
     summary: { total: roster.length, marked: roster.filter((record) => record.status !== null).length, unmarked: roster.filter((record) => record.status === null).length }
   };
 }
-type Snapshot = ReturnType<typeof createSnapshot>;
+type Snapshot = AttendanceSnapshot;
 type Updates = { updates: { recordId: string; status: Status }[] };
 function ok(data: unknown) { const copy = JSON.parse(JSON.stringify(data)); return { ok: true, status: 200, json: async () => ({ data: copy }) }; }
 function fail(message: string, status = 400, fields?: Record<string, string>) { return { ok: false, status, json: async () => ({ error: { message, fields } }) }; }
 type Response = ReturnType<typeof ok> | ReturnType<typeof fail>;
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>((done) => { resolve = done; }); return { promise, resolve }; }
-function mockApi(initial = createSnapshot(), options: {
+function mockApi(initial: Snapshot = createSnapshot(), options: {
   initialize?: Snapshot;
   patch?: (body: Updates, call: number) => Response | Promise<Response>;
   submit?: () => Response | Promise<Response>;
@@ -331,4 +332,45 @@ describe('Provider attendance autosave', () => {
     expect(await screen.findByText('Class session not found')).toBeTruthy(); expect(screen.queryByRole('radiogroup')).toBeNull(); expect(api.requests).toHaveLength(0);
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
+});
+
+
+describe('Booking-linked attendance workspace', () => {
+  it('labels make-up participants and sends server roster/revision tokens while autosaving', async () => {
+    const base=createSnapshot({records:[null]});
+    const snapshot: Snapshot={...base,rosterVersion:'a'.repeat(64),participationCounts:{regular:0,makeUp:1},records:base.records.map(r=>({...r,enrollmentId:null,bookingId:'booking-1',participantType:'MAKE_UP_BOOKING',participantKey:'MAKE_UP_BOOKING:booking-1'}))};
+    const api=mockApi(snapshot);render(<ClassSessionAttendance sessionId="session-1" />);await ready();
+    expect(screen.getByText('Make-up booking')).toBeTruthy();expect(screen.getByText('0 regular · 1 make-up participants')).toBeTruthy();
+    mark('Present');await saved();
+    expect(JSON.parse(String(api.patches()[0].init?.body))).toEqual({updates:[{recordId:'record-1',status:'PRESENT'}],rosterVersion:'a'.repeat(64),expectedRevision:0});
+  });
+  it('shows historical identity conflicts without permitting marking or submission',async()=>{
+    const snapshot:Snapshot={...createSnapshot({records:['PRESENT']}),rosterChanged:true,rosterConflicts:[{reasonCode:'HISTORICAL_ENROLLMENT_CONFLICT',studentId:'student-1',message:'Saved enrollment needs manual review.'}]};
+    const api=mockApi(snapshot);render(<ClassSessionAttendance sessionId="session-1" />);await ready();
+    expect(screen.getByText('Saved enrollment needs manual review.')).toBeTruthy();expect(submitButton()).toHaveProperty('disabled',true);
+    expect(within(groupFor()).getByRole('radio',{name:'Absent'})).toHaveProperty('disabled',true);expect(api.patches()).toHaveLength(0);
+  });
+  it('requires explicit roster synchronization and retains saved regular marks',async()=>{
+    const snapshot:Snapshot={...createSnapshot({records:['PRESENT']}),rosterChanged:true,rosterVersion:'a'.repeat(64)};
+    const next:Snapshot={...snapshot,rosterChanged:false,rosterVersion:'b'.repeat(64)};
+    const api=mockApi(snapshot,{initialize:next});render(<ClassSessionAttendance sessionId="session-1" />);await ready();
+    expect(submitButton()).toHaveProperty('disabled',true);fireEvent.click(screen.getByRole('button',{name:'Synchronize roster'}));
+    await waitFor(()=>expect(screen.queryByRole('button',{name:'Synchronize roster'})).toBeNull());
+    expect(within(groupFor()).getByRole('radio',{name:'Present'}).getAttribute('aria-checked')).toBe('true');
+    expect(api.requests.filter(r=>r.url.endsWith('/initialize'))).toHaveLength(1);expect(api.patches()).toHaveLength(0);
+  });
+});
+
+
+describe('Roster changes while attendance is saving', () => {
+ it('preserves an unsaved removed participant choice until explicitly discarded',async()=>{
+  const initial:Snapshot={...createSnapshot({records:[null]}),rosterVersion:'a'.repeat(64)};
+  const removed:Snapshot={...initial,records:[],summary:{total:0,marked:0,unmarked:0},rosterChanged:false,rosterVersion:'b'.repeat(64)};
+  const api=mockApi(initial,{patch:()=>{api.setSaved(removed);return fail('The roster changed.',409);}});
+  render(<ClassSessionAttendance sessionId="session-1" />);await ready();mark('Present');
+  const discard=await screen.findByRole('button',{name:'Discard removed participant choices'});
+  expect(screen.getByText(/Some unsaved choices belong to participants removed/)).toBeTruthy();expect(submitButton()).toHaveProperty('disabled',true);
+  fireEvent.click(discard);await waitFor(()=>expect(screen.queryByRole('button',{name:'Discard removed participant choices'})).toBeNull());
+  expect(screen.getByText('Unsaved choices for removed participants discarded. Saved attendance history is unchanged.')).toBeTruthy();expect(api.patches()).toHaveLength(1);
+ });
 });

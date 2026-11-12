@@ -36,6 +36,11 @@ export async function confirmMakeUpBooking(tx: BookingTransaction, org: string, 
   const [s] = await tx.$queryRaw<Array<{ class_group_id: string }>>`SELECT class_group_id FROM class_sessions WHERE id=${input.sessionId}::uuid AND organization_id=${org}::uuid`;
   if (!c || !s) throw new NotFoundException('Credit or destination session not found');
   await tx.$queryRaw`SELECT lock_make_up_booking_subject(${org}::uuid,${c.student_id}::uuid,${c.class_group_id}::uuid,${s.class_group_id}::uuid,${input.sessionId}::uuid,${input.creditId}::uuid) IS NULL`;
+  const [attendance] = await tx.$queryRaw<Array<{ submitted: boolean }>>`SELECT EXISTS(
+    SELECT 1 FROM attendance_sheets a WHERE a.organization_id=${org}::uuid AND a.status='SUBMITTED'
+    AND a.class_session_id=make_up_current_session(make_up_root_session(${input.sessionId}::uuid,${org}::uuid,${s.class_group_id}::uuid),${org}::uuid,${s.class_group_id}::uuid)
+  ) submitted`;
+  if (attendance.submitted) throw new ConflictException({ reasonCode: 'ATTENDANCE_SUBMITTED', message: 'New bookings cannot change a submitted attendance roster.' });
   const bid=randomUUID(), eid=randomUUID();
   await tx.$executeRaw`INSERT INTO make_up_bookings(id,organization_id,student_id,credit_id,source_class_group_id,destination_class_group_id,compatibility_id,confirmed_session_id,idempotency_key,command_fingerprint)
     VALUES(${bid}::uuid,${org}::uuid,${c.student_id}::uuid,${input.creditId}::uuid,${c.class_group_id}::uuid,${s.class_group_id}::uuid,${input.compatibilityId}::uuid,${input.sessionId}::uuid,${input.idempotencyKey}::uuid,${hash})`;
