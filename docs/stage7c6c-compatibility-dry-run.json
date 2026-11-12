@@ -1,0 +1,112 @@
+{
+  "dryRun": true,
+  "database": {
+    "database": "activityos",
+    "schema": "public",
+    "version": "17.11"
+  },
+  "organization": {
+    "id": "e0fbc43b-b467-4927-9b94-eaf4f8150195",
+    "name": "Demo Dance Academy"
+  },
+  "migrationRequired": true,
+  "administratorApprovalRequired": true,
+  "mappingDecisionsRequired": false,
+  "groups": [
+    {
+      "id": "1c77a299-967f-4173-9876-4e2248135840",
+      "name": "Bharatanatyam · Intermediate",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "78e76b7d-5f84-41f6-9f87-a1404eb577a3",
+      "name": "Contemporary Dance",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "815f0900-9075-4e87-b1cf-e23bc1ac0ef6",
+      "name": "Bharatanatyam · Beginners",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "ab8fc70c-8c14-4512-bcf7-af8104e16fc9",
+      "name": "Integration Batch Tested",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "c4a8fb8d-69ce-4a83-b188-f05963c53bdc",
+      "name": "Karate Dance",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "cb15a278-31a9-4741-ae8c-8d48b9ac1a76",
+      "name": "Nadam Test 1",
+      "status": "ACTIVE"
+    }
+  ],
+  "proposedChanges": [
+    {
+      "source": {
+        "id": "1c77a299-967f-4173-9876-4e2248135840",
+        "name": "Bharatanatyam · Intermediate",
+        "status": "ACTIVE"
+      },
+      "destination": {
+        "id": "1c77a299-967f-4173-9876-4e2248135840",
+        "name": "Bharatanatyam · Intermediate",
+        "status": "ACTIVE"
+      },
+      "intent": "ENABLE",
+      "action": "INSERT_DIRECTION",
+      "existingId": null,
+      "expectedExistingEnabled": null,
+      "expectedExistingUpdatedAt": null,
+      "reverseAction": "DISABLE_INSERTED_DIRECTION",
+      "warning": null
+    },
+    {
+      "source": {
+        "id": "78e76b7d-5f84-41f6-9f87-a1404eb577a3",
+        "name": "Contemporary Dance",
+        "status": "ACTIVE"
+      },
+      "destination": {
+        "id": "78e76b7d-5f84-41f6-9f87-a1404eb577a3",
+        "name": "Contemporary Dance",
+        "status": "ACTIVE"
+      },
+      "intent": "ENABLE",
+      "action": "INSERT_DIRECTION",
+      "existingId": null,
+      "expectedExistingEnabled": null,
+      "expectedExistingUpdatedAt": null,
+      "reverseAction": "DISABLE_INSERTED_DIRECTION",
+      "warning": null
+    },
+    {
+      "source": {
+        "id": "815f0900-9075-4e87-b1cf-e23bc1ac0ef6",
+        "name": "Bharatanatyam · Beginners",
+        "status": "ACTIVE"
+      },
+      "destination": {
+        "id": "815f0900-9075-4e87-b1cf-e23bc1ac0ef6",
+        "name": "Bharatanatyam · Beginners",
+        "status": "ACTIVE"
+      },
+      "intent": "ENABLE",
+      "action": "INSERT_DIRECTION",
+      "existingId": null,
+      "expectedExistingEnabled": null,
+      "expectedExistingUpdatedAt": null,
+      "reverseAction": "DISABLE_INSERTED_DIRECTION",
+      "warning": null
+    }
+  ],
+  "notes": [
+    "No writes performed.",
+    "A direction does not imply its reverse.",
+    "Review exact IDs and expected prior state before any separately authorized execution.",
+    "Reverse by disabling/restoring prior enabled state; never delete mapping history."
+  ]
+}

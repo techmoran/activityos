@@ -1,0 +1,4304 @@
+{
+  "version": 1,
+  "purpose": "Candidate for review only; no source approval or deployment authorization implied",
+  "branch": "main",
+  "head": "e2f6f289f0ef8be34529bc1cce395a25adac1edf",
+  "packageManager": "pnpm@12.16.1",
+  "nodeVersionTested": "v26.13.0",
+  "prismaVersionTested": "6.19.3",
+  "files": [
+    {
+      "path": ".env.example",
+      "sha256": "10862558b954cf89489380a4cac5e85822d660673b9871d8321d6d352d66dd44",
+      "bytes": 96,
+      "category": "development-configuration-template",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": false,
+      "exclusionReason": "Existing credential-bearing development template; excluded from runtime payload."
+    },
+    {
+      "path": ".gitignore",
+      "sha256": "48c9fa42de3628e978bdce8f6ad75167bab0c13866e094c17d6077c5ec11447e",
+      "bytes": 128,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": ".node-version",
+      "sha256": "6e775beae185bb3f5837d2f6d3fbe910e6f60e18fa507e661e312e84d707a92f",
+      "bytes": 8,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "README.md",
+      "sha256": "f266048c5d59c01a0ab659db408dfaaf5c70ee8d262c8908a514b6d688e8a536",
+      "bytes": 14792,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/.env.example",
+      "sha256": "c13a27235f2f77428ee24aaff0d432459aa556e1ba5648a8761fc7274b2ce95b",
+      "bytes": 154,
+      "category": "development-configuration-template",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": false,
+      "exclusionReason": "Existing credential-bearing development template; excluded from runtime payload."
+    },
+    {
+      "path": "apps/api/jest.config.js",
+      "sha256": "a757d74940d08fc6e153a62776ddc7fa5559eca2b3cae8dc5eb0c6a4452838bb",
+      "bytes": 251,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/nest-cli.json",
+      "sha256": "bb4836f0f03d8009be4a7c39270fbd228c331c723b9d9bd1bf6727783481ed05",
+      "bytes": 204,
+      "category": "build-and-dependency-configuration",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/package.json",
+      "sha256": "6e7690cc6aa3c9919023157488a4898a0b3c72ebf2748b8862ae10add6553800",
+      "bytes": 1114,
+      "category": "build-and-dependency-configuration",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/absences/absence-occurrence.service.ts",
+      "sha256": "c7f4baf614792c352c510eccfe043f62e97ea0f25a99bf377b88429bbf32e580",
+      "bytes": 7865,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@prisma/client",
+        "../class-groups/occurrence-resolver.service",
+        "../class-sessions/session-time",
+        "./dto/absence.dto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/absences/absence-policy.service.ts",
+      "sha256": "6a8794b4e0bd8f7aaa7c85b7d5b47de7c97bbe941a11c34f0902018f29849268",
+      "bytes": 3180,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@prisma/client",
+        "./dto/absence.dto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/absences/absence-requests.controller.ts",
+      "sha256": "419dff52beae761321b38985e47e4a907a73bd0373ceee56fd6bc8aa3bb84502",
+      "bytes": 1581,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "../credits/development-credit-admin.guard",
+        "@nestjs/common",
+        "./absence-requests.service",
+        "./dto/absence.dto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/absences/absence-requests.service.spec.ts",
+      "sha256": "a9e39234d8f260fdf4b4cd3658e97244b5271c5ca633c958d5eaffe3fa7423dd",
+      "bytes": 1426,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "./absence-requests.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/absences/absence-requests.service.ts",
+      "sha256": "eb06f0f666c5f5c93221cd6fb2ec0a033c7ae9621f1ba63a7cd31d869fcbfd43",
+      "bytes": 15089,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@prisma/client",
+        "../prisma/prisma.service",
+        "../class-sessions/session-time",
+        "./absence-occurrence.service",
+        "./absence-policy.service",
+        "./dto/absence.dto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/absences/dto/absence.dto.ts",
+      "sha256": "905711fd04d667e2e79e4950e2e7ef48305f596abf5958a6dc994035df9c734f",
+      "bytes": 2868,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-transformer",
+        "class-validator"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/app.module.ts",
+      "sha256": "7b29501abf3d0396e5670bc196529fcd29a06648a731a323e81545732f9e08e2",
+      "bytes": 4695,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "./attendance/attendance-participation.service",
+        "./bookings/booking-cancellation.service",
+        "./bookings/make-up-bookings.controller",
+        "./bookings/make-up-bookings.service",
+        "./bookings/development-booking-admin.guard",
+        "./credits/credits.controller",
+        "./credits/credits.service",
+        "./credits/credit-eligibility.service",
+        "./credits/development-credit-admin.guard",
+        "./absences/absence-requests.controller",
+        "./absences/absence-requests.service",
+        "./absences/absence-occurrence.service",
+        "./absences/absence-policy.service",
+        "./attendance/attendance-reporting.controller",
+        "./attendance/attendance-reporting.service",
+        "./attendance/attendance-workspace.controller",
+        "./attendance/attendance-workspace.service",
+        "@nestjs/common",
+        "./prisma/prisma.module",
+        "./health/health.controller",
+        "./dashboard/dashboard.controller",
+        "./dashboard/dashboard.service",
+        "./students/students.controller",
+        "./students/students.service",
+        "./instructors/instructors.controller",
+        "./class-groups/class-groups.controller",
+        "./common/demo-organization.service",
+        "./instructors/instructors.service",
+        "./class-groups/class-groups.service",
+        "./class-groups/recurring-schedule-versions.service",
+        "./class-groups/recurring-schedule-pauses.service",
+        "./class-groups/class-group-instructor-assignments.service",
+        "./class-groups/occurrence-resolver.service",
+        "./organization/organization.controller",
+        "./organization/organization-timezone.service",
+        "./enrollments/enrollments.controller",
+        "./enrollments/enrollments.service",
+        "./class-sessions/class-sessions.service",
+        "./class-sessions/class-sessions.controller",
+        "./attendance/attendance-roster-resolver.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/attendance/attendance-participation.service.ts",
+      "sha256": "28c419b30792bb603e11db80bc32108a8873fdf3e181496f72823707aa85a227",
+      "bytes": 9652,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@prisma/client",
+        "node:crypto",
+        "./attendance-roster-resolver.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/attendance/attendance-reporting.controller.ts",
+      "sha256": "374c93b45240bce627c9d69059d1dafdfe89fe243fff064398c0c92014c8314f",
+      "bytes": 1177,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "./attendance-reporting.service",
+        "./dto/attendance-report-query.dto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/attendance/attendance-reporting.service.spec.ts",
+      "sha256": "8e46a68d01ee417f6b8aba27c917370ebb62d8e6d9b67b575f43745e84d7251d",
+      "bytes": 3857,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "../prisma/prisma.service",
+        "./attendance-reporting.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/attendance/attendance-reporting.service.ts",
+      "sha256": "85a674b76b481e756c6ed0d4822eaf865bc55e088c6da3788f2fa86b4fcdfd9d",
+      "bytes": 16069,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@prisma/client",
+        "../prisma/prisma.service",
+        "../class-sessions/session-time",
+        "./dto/attendance-report-query.dto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/attendance/attendance-roster-resolver.service.ts",
+      "sha256": "371e11f94ddf9f2ff93b694925e3dd0f87d9d846f813cb77be5a9eaaf53496b8",
+      "bytes": 1690,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@prisma/client"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/attendance/attendance-workspace.controller.ts",
+      "sha256": "f3f3cf357b41503f21b28378dc2c8e5e66cd1f13c4bfcc8d20cdde6ffd7f2d57",
+      "bytes": 492,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "./attendance-workspace.service",
+        "./dto/list-attendance-workspace.dto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/attendance/attendance-workspace.service.spec.ts",
+      "sha256": "d7cd15e4c7cf4f6af1a543f20b768de8bfd31c1d63c278e983d900910333322f",
+      "bytes": 2938,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "./attendance-workspace.service",
+        "./dto/list-attendance-workspace.dto",
+        "../prisma/prisma.service",
+        "../class-groups/occurrence-resolver.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/attendance/attendance-workspace.service.ts",
+      "sha256": "b41300d4288fe014d7989e8569b726245c319dcb12370d651fae0b5e107229b8",
+      "bytes": 11868,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@prisma/client",
+        "../prisma/prisma.service",
+        "../class-groups/occurrence-resolver.service",
+        "../class-sessions/session-time",
+        "./dto/list-attendance-workspace.dto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/attendance/dto/attendance-report-query.dto.ts",
+      "sha256": "f7965013534b4573376f55f382e97d0b3d410b77d4210776b91df510e7cd9a9f",
+      "bytes": 651,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-transformer",
+        "class-validator"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/attendance/dto/list-attendance-workspace.dto.ts",
+      "sha256": "4549ee8f8ab70119085255caf706ba08dcdeda64cbb5cbd17272854dd8b0bd75",
+      "bytes": 945,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-transformer",
+        "class-validator"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/attendance/dto/update-attendance.dto.ts",
+      "sha256": "553553ca3abf4b6c7091aae12c4efb206185ef15ed3c04b41b0f59627f5c5a4c",
+      "bytes": 886,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-transformer",
+        "class-validator",
+        "@prisma/client"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/bookings/booking-cancellation.service.spec.ts",
+      "sha256": "7430c53cfebd323cf4d38fb54db40422951477f5b25de4a3ac9d57be37e8ecec",
+      "bytes": 2432,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@prisma/client",
+        "./booking-cancellation.service",
+        "./make-up-booking.domain"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/bookings/booking-cancellation.service.ts",
+      "sha256": "a204ec2553995bee2c00f0d1e820d45b98e5ef07d2421f7d367ef018f30a2e6e",
+      "bytes": 7628,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@prisma/client",
+        "./make-up-booking.domain"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/bookings/development-booking-admin.guard.spec.ts",
+      "sha256": "bdac149ae543c629388203ea8e46c01a7b8feae888ff1994ebfbab2c10ca4268",
+      "bytes": 1680,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "./development-booking-admin.guard"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/bookings/development-booking-admin.guard.ts",
+      "sha256": "e8c3cbc3800408ed63c99cde55f5b323e7ac7ed7beee3c332d4897e0eb36bb04",
+      "bytes": 989,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/bookings/make-up-booking.domain.ts",
+      "sha256": "1401967998eedf4c49653894eeeef6dd2fa8a3719f5a828fd21cbcf3e234b23d",
+      "bytes": 8695,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@prisma/client",
+        "node:crypto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/bookings/make-up-booking.dto.ts",
+      "sha256": "fd80a6789d3ddb9f0978db8e1a102c5fa0c2cd4d6ce9912bbdace7dc3b19b3fb",
+      "bytes": 1409,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-transformer",
+        "class-validator",
+        "../common/dto/pagination-query.dto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/bookings/make-up-bookings.controller.ts",
+      "sha256": "dc02cfd4c09851c1b8170ce2ff75e6ef5d21986691786bac7620d5bb3c26ad1e",
+      "bytes": 1267,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "./development-booking-admin.guard",
+        "./make-up-booking.dto",
+        "./make-up-bookings.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/bookings/make-up-bookings.service.ts",
+      "sha256": "163a985a5121d55f0c4b2cfa92a73ce24275799f71c4594019c6ae7c1ba4515e",
+      "bytes": 21166,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "./booking-cancellation.service",
+        "@nestjs/common",
+        "@prisma/client",
+        "../common/demo-organization.service",
+        "../common/organization-row-lock",
+        "../prisma/prisma.service",
+        "../class-sessions/session-time",
+        "./make-up-booking.domain",
+        "./make-up-booking.dto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-groups/class-group-instructor-assignments.service.ts",
+      "sha256": "abe74f371583fed990bc8637a32f30dc029b976ee9f14d7d79d538308c7ffb64",
+      "bytes": 10861,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@prisma/client",
+        "../class-sessions/session-time",
+        "../common/demo-organization.service",
+        "../prisma/prisma.service",
+        "./dto/create-instructor-assignment.dto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-groups/class-groups.controller.ts",
+      "sha256": "1f37d08d63d9b506d836993df16fc8341bed3dc97473bc1904f632305359325b",
+      "bytes": 6723,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "express",
+        "../class-sessions/dto/materialize-occurrence.dto",
+        "@nestjs/common",
+        "./dto/create-class-group.dto",
+        "./dto/list-class-groups-query.dto",
+        "./dto/recurring-schedule.dto",
+        "./dto/update-class-group.dto",
+        "./class-groups.service",
+        "../class-sessions/dto/generate-class-sessions.dto",
+        "../class-sessions/class-sessions.service",
+        "./dto/create-recurring-schedule-version.dto",
+        "./recurring-schedule-versions.service",
+        "./recurring-schedule-pauses.service",
+        "./dto/recurring-schedule-pause.dto",
+        "./dto/create-instructor-assignment.dto",
+        "./class-group-instructor-assignments.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-groups/class-groups.service.spec.ts",
+      "sha256": "8bd00d5b7c82f6241d9c9ae89651f43d9bb33ba102e04ad87fc5d95a22c0d441",
+      "bytes": 8214,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "./class-groups.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-groups/class-groups.service.ts",
+      "sha256": "9b15f3df7c46e305440ebfcc63ff545249311edfaee858c1960017d18aeb8027",
+      "bytes": 23289,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@prisma/client",
+        "../class-sessions/session-time",
+        "../common/demo-organization.service",
+        "../prisma/prisma.service",
+        "./dto/create-class-group.dto",
+        "./dto/list-class-groups-query.dto",
+        "./dto/recurring-schedule.dto",
+        "./dto/update-class-group.dto",
+        "./recurrence-rule",
+        "./class-group-instructor-assignments.service",
+        "../common/pagination"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-groups/dto/create-class-group.dto.ts",
+      "sha256": "d6f4154687562987ba9855cce106f75f4f714ae313f254d763c0141fb67ea66f",
+      "bytes": 899,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-transformer",
+        "@prisma/client",
+        "class-validator",
+        "../../common/validation/person-field.constraints"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-groups/dto/create-instructor-assignment.dto.ts",
+      "sha256": "344fb30820329649d76dde28a9ccf310420383c8e45e060252401c21293b9841",
+      "bytes": 352,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-transformer",
+        "class-validator"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-groups/dto/create-recurring-schedule-version.dto.ts",
+      "sha256": "af57358c6ce03b7f373cbbc1cbfb78c6255932d7b755498e5c41e69f1d89d66d",
+      "bytes": 2151,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-transformer",
+        "class-validator",
+        "@prisma/client"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-groups/dto/list-class-groups-query.dto.ts",
+      "sha256": "734b4e4a22f2bcb73a967211e2a704a9ec0b1fd5524f62dd717d5663a35a8629",
+      "bytes": 659,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-transformer",
+        "class-validator",
+        "../../common/dto/pagination-query.dto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-groups/dto/recurring-schedule-pause.dto.ts",
+      "sha256": "48a63df706854c4df6f8d3f8b79fe06bf07e29e159ddc9d6fbf62a5d13c5a288",
+      "bytes": 413,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-validator"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-groups/dto/recurring-schedule.dto.ts",
+      "sha256": "c1e5a92368f72207e8bc21a51cce2f1167a25afe334424fe4e7a104bbc40a9e8",
+      "bytes": 2111,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-transformer",
+        "class-validator",
+        "@prisma/client"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-groups/dto/update-class-group.dto.ts",
+      "sha256": "fa2eb536a5e31ac55b6c1edda476dba432a53d481ee51fe26bf7400076314d5b",
+      "bytes": 1010,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-transformer",
+        "@prisma/client",
+        "class-validator"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-groups/occurrence-resolver.service.ts",
+      "sha256": "c97e554aace038f395f8d7a9c5425e4e2b0d5a4550cea921dd095ffa7e345386",
+      "bytes": 29951,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@prisma/client",
+        "../common/demo-organization.service",
+        "../prisma/prisma.service",
+        "../class-sessions/session-time",
+        "./recurrence-calculator"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-groups/recurrence-calculator.spec.ts",
+      "sha256": "16132aca25eb04a581f4213062546fcac937c6cade5e415aae664c818d292b9f",
+      "bytes": 12304,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "./recurrence-calculator"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-groups/recurrence-calculator.ts",
+      "sha256": "89a857abd198655a464df71e2236b21589a5983980e1f8e8001ab04064753226",
+      "bytes": 8373,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@prisma/client",
+        "../class-sessions/session-time"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-groups/recurrence-rule.ts",
+      "sha256": "980c4caa83e0718826cd5179bb481575c5565ac33af5e846dd2f00b4d4c005b5",
+      "bytes": 5031,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@prisma/client"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-groups/recurring-schedule-pauses.service.ts",
+      "sha256": "8abf33be8ac8ec50c01bfc7ca632cdac451adb5e9ad32711008c2f391f4eb8d2",
+      "bytes": 9305,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@prisma/client",
+        "../class-sessions/session-time",
+        "../common/demo-organization.service",
+        "../prisma/prisma.service",
+        "./dto/recurring-schedule-pause.dto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-groups/recurring-schedule-versions.service.spec.ts",
+      "sha256": "4ff605073d2c0bb91ff0e83e1333766e528fa80be36335b626adcc20dee3e722",
+      "bytes": 6895,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "./recurring-schedule-versions.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-groups/recurring-schedule-versions.service.ts",
+      "sha256": "56c7f5916d9f73ee288fa831f0688d7f69cc941e8ae08fe471b1d4029de621ce",
+      "bytes": 12543,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@prisma/client",
+        "../class-sessions/session-time",
+        "../common/demo-organization.service",
+        "../prisma/prisma.service",
+        "./dto/create-recurring-schedule-version.dto",
+        "./recurrence-calculator",
+        "./recurrence-rule"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-sessions/class-sessions.controller.ts",
+      "sha256": "b6ff4dd1e1ae7d7ad14bf941259e3132bb6a2ce3ab8bda24e18551568dcbfdea",
+      "bytes": 3041,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "express",
+        "../bookings/development-booking-admin.guard",
+        "@nestjs/common",
+        "./class-sessions.service",
+        "./dto/list-class-sessions.dto",
+        "./dto/create-class-session.dto",
+        "./dto/update-class-session.dto",
+        "./dto/cancel-class-session.dto",
+        "./dto/reschedule-class-session.dto",
+        "./dto/class-sessions-calendar.dto",
+        "../attendance/dto/update-attendance.dto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-sessions/class-sessions.service.ts",
+      "sha256": "7c6f2c0fc85e01b972e87966b87edff72d7e863c158f620c818d2fec8899129a",
+      "bytes": 76510,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "../attendance/attendance-participation.service",
+        "../bookings/booking-cancellation.service",
+        "./dto/materialize-occurrence.dto",
+        "@nestjs/common",
+        "@prisma/client",
+        "../attendance/dto/update-attendance.dto",
+        "../common/demo-organization.service",
+        "../prisma/prisma.service",
+        "../class-groups/class-group-instructor-assignments.service",
+        "../class-groups/occurrence-resolver.service",
+        "../attendance/attendance-roster-resolver.service",
+        "./dto/generate-class-sessions.dto",
+        "./dto/list-class-sessions.dto",
+        "./dto/create-class-session.dto",
+        "./dto/update-class-session.dto",
+        "./dto/cancel-class-session.dto",
+        "./dto/reschedule-class-session.dto",
+        "./dto/class-sessions-calendar.dto",
+        "./session-time"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-sessions/dto/cancel-class-session.dto.ts",
+      "sha256": "27aca80b2e16bbe3035d54378105b6ba7b79f6a35a4f46ab00a55e76df818003",
+      "bytes": 403,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-transformer",
+        "class-validator"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-sessions/dto/class-sessions-calendar.dto.ts",
+      "sha256": "2e06903f8fe3dc220545bc49af0fe951e7aa4f1fe2eaa807f07418180cdf83ac",
+      "bytes": 462,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-validator",
+        "@prisma/client"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-sessions/dto/class-sessions-dtos.spec.ts",
+      "sha256": "30870ef11614cc6e9f5c34891415c5eb9414c374b1c4792a2f150f33f5019a7e",
+      "bytes": 3762,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "./materialize-occurrence.dto",
+        "class-transformer",
+        "class-validator",
+        "./create-class-session.dto",
+        "./update-class-session.dto",
+        "./cancel-class-session.dto",
+        "./reschedule-class-session.dto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-sessions/dto/create-class-session.dto.ts",
+      "sha256": "6cfd564371a7329b3491bbcc9d65f22e228c85501f95c9eebbd47626a141754c",
+      "bytes": 759,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-transformer",
+        "class-validator",
+        "./generate-class-sessions.dto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-sessions/dto/generate-class-sessions.dto.ts",
+      "sha256": "08b7b7ff5db41fa301ad585f010b5f5421691ce37c2a8854b12807b1fa1680b8",
+      "bytes": 449,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-validator"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-sessions/dto/list-class-sessions.dto.ts",
+      "sha256": "ce57748244807f79845f5acb67676256cc40fababd704e1c4828beab6da5f684",
+      "bytes": 710,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-transformer",
+        "class-validator",
+        "@prisma/client"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-sessions/dto/materialize-occurrence.dto.ts",
+      "sha256": "ef5cebfa260ce8eee53f61bcdfb809b53e256acb401a3cf0554f2cc9feea4e76",
+      "bytes": 319,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-validator"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-sessions/dto/reschedule-class-session.dto.ts",
+      "sha256": "ab0bfc27e6a38826905c0d3a6dad394f2e245d33b82c720b9c89da2a391317f2",
+      "bytes": 741,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-transformer",
+        "class-validator",
+        "./generate-class-sessions.dto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-sessions/dto/update-class-session.dto.ts",
+      "sha256": "2d3354d3f60261fd0d12d24899d772f352b5a6feedee0b1ff6e4c6ea24c1809f",
+      "bytes": 980,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-transformer",
+        "class-validator",
+        "./generate-class-sessions.dto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-sessions/session-time.spec.ts",
+      "sha256": "20804e9f215b0b127f90c7c5f3517946bb6e5f601b789f7f374fe9cf2c703bae",
+      "bytes": 3877,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "./session-time"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/class-sessions/session-time.ts",
+      "sha256": "0bb6724330fe1e488b6edeab437038062ebc9a20a222a5ad4ca8d64e6cf21330",
+      "bytes": 7359,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/common/database-conflict.spec.ts",
+      "sha256": "6ccea7cf31027dc724595a7bc6110d010658d5576628f569219cfaf62cd93d50",
+      "bytes": 2969,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "./database-conflict"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/common/database-conflict.ts",
+      "sha256": "1286be326c08a3fb94bf98ac5f433b5e41b7366782cca9ef201cef6d9130ffeb",
+      "bytes": 3522,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/common/demo-organization.service.ts",
+      "sha256": "b27f1d2a349eeafa623942f6c69d0154f9340b24fb49b720e54c4f50b1ac4697",
+      "bytes": 635,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "../prisma/prisma.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/common/dto/pagination-query.dto.spec.ts",
+      "sha256": "0813d19381900a0a47e016bea98bd37bebd55f98fdd28f306dc1d46d4710c0a0",
+      "bytes": 2177,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "class-transformer",
+        "class-validator",
+        "../../students/dto/list-students-query.dto",
+        "../../class-groups/dto/list-class-groups-query.dto",
+        "../../instructors/dto/list-instructors-query.dto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/common/dto/pagination-query.dto.ts",
+      "sha256": "01152bcb26313465399a1d3b0630a692e997795fde28f948cbdffd05b9d4f3b6",
+      "bytes": 576,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-transformer",
+        "class-validator"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/common/http-exception.filter.spec.ts",
+      "sha256": "d10819f8282b77a8f36bb2572075996488951ee0e1a2853269412a1ab93ab8a6",
+      "bytes": 1503,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "./http-exception.filter"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/common/http-exception.filter.ts",
+      "sha256": "a2a3a299644669685e88f04497de015a66698bccddf5b8776f6faf2090672efd",
+      "bytes": 2058,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "./database-conflict",
+        "express"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/common/organization-row-lock.ts",
+      "sha256": "e141a6f19005805cac7b5df5448a7849b5fc02f7b3570bf2b47a0a6ae973eee9",
+      "bytes": 512,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@prisma/client"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/common/pagination.ts",
+      "sha256": "02a060bc22334b6474729836dbafdf73aaee74ccd41e4b96e7c7983d0cf1d0e6",
+      "bytes": 666,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "./dto/pagination-query.dto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/common/student-row-lock.ts",
+      "sha256": "a8cc840bb05219531e410be2c08a326e9f43dc57da4edb4fd27eae14ab025c27",
+      "bytes": 583,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@prisma/client"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/common/validation/person-field.constraints.ts",
+      "sha256": "10ffe7f89a89011cbd3f859fa38f8c1a7f18a4d20d5a8f1e108951e0773575ae",
+      "bytes": 1289,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "class-validator",
+        "@activityos/student-validation"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/credits/credit-eligibility.service.ts",
+      "sha256": "b638259b5608b017d95225481820a711794a91eed5dc7954198f2e7cc75c601b",
+      "bytes": 8982,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@prisma/client"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/credits/credit-lifecycle.spec.ts",
+      "sha256": "24ab70ef35a73b4d6c4920cffb6f18136c8d84b59ad6d6fe236b8907799b1e56",
+      "bytes": 2150,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "node:crypto",
+        "class-transformer",
+        "class-validator",
+        "./credit.dto",
+        "./credit-lifecycle"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/credits/credit-lifecycle.ts",
+      "sha256": "a4ef60c477e61cf763f4e107bce6e78763001b16af5f943d8a28817a0b3920f6",
+      "bytes": 2775,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@prisma/client",
+        "node:crypto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/credits/credit.dto.ts",
+      "sha256": "b22e66450ffc60fa49cdda276b25d1e36cee705b79240a81fef7517a5b12da8d",
+      "bytes": 818,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-transformer",
+        "class-validator",
+        "../common/dto/pagination-query.dto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/credits/credits.controller.ts",
+      "sha256": "7a74d454d00ae6038babeefa379195f2433e71cd07c9777ecc4c1cddcb5de69d",
+      "bytes": 2625,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "../absences/dto/absence.dto",
+        "./credits.service",
+        "./credit.dto",
+        "./development-credit-admin.guard"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/credits/credits.service.ts",
+      "sha256": "63cf1f901b549eae706bcaca768ed62eb1df0484005451446863bb8f3bc2b0ae",
+      "bytes": 17514,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@prisma/client",
+        "node:crypto",
+        "../prisma/prisma.service",
+        "../absences/absence-policy.service",
+        "../absences/dto/absence.dto",
+        "./credit-eligibility.service",
+        "./credit.dto",
+        "./credit-lifecycle"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/credits/credits.spec.ts",
+      "sha256": "660f708dc26fe5384b5140892a9b834ad837718345f7a9336024a19591379cbd",
+      "bytes": 1955,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "./development-credit-admin.guard",
+        "./credits.service",
+        "class-transformer",
+        "class-validator",
+        "./credit.dto",
+        "../absences/dto/absence.dto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/credits/development-credit-admin.guard.ts",
+      "sha256": "a4d0c015324a674adafdd51b6e1d3f2ceb5d092718472137f2d9bf68f8c95023",
+      "bytes": 543,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/dashboard/dashboard.controller.ts",
+      "sha256": "33d4ecbc43127e5679a067ab0e275ca7d9d53f907fcb75b54958a9318e758f1d",
+      "bytes": 325,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "./dashboard.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/dashboard/dashboard.service.spec.ts",
+      "sha256": "aae5b3d3a9712f8edda2910eada1f4396fde3e515fb5d334e263c3baacb72f5d",
+      "bytes": 5449,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "./dashboard.service",
+        "../class-sessions/session-time"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/dashboard/dashboard.service.ts",
+      "sha256": "6848d53d384db32db22dbd9733575e9db878ab522a13d2b83c2aaea7732c4d2d",
+      "bytes": 4810,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "../common/demo-organization.service",
+        "../prisma/prisma.service",
+        "../class-sessions/class-sessions.service",
+        "../class-sessions/session-time"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/enrollments/dto/create-enrollment.dto.ts",
+      "sha256": "a8d74518180b74461e92f02142b33131e7e593dc91c1bcd4def8119dd79a0696",
+      "bytes": 153,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-validator"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/enrollments/dto/list-enrollments-query.dto.ts",
+      "sha256": "7f2d8f15948a73f55a3b5e8062dd4dec1a11f4865a33e245110e523a3c99cff9",
+      "bytes": 269,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-validator"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/enrollments/dto/transfer-enrollment.dto.ts",
+      "sha256": "17f7151112ce5e34ac8ec04b5596e3504aba930f9cdd957dd1de53bb08bfe51b",
+      "bytes": 131,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-validator"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/enrollments/dto/update-enrollment.dto.ts",
+      "sha256": "2620b547b7b26f3ce9dbfc743f5fa189d238c96b3cca82754815fa1d65912218",
+      "bytes": 188,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-validator",
+        "@prisma/client"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/enrollments/enrollments.controller.ts",
+      "sha256": "095c47282b93de7b876a64423fc6a5f475c3db0554a47fb98fc0006eea51b9e7",
+      "bytes": 1742,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "./dto/create-enrollment.dto",
+        "./dto/list-enrollments-query.dto",
+        "./dto/transfer-enrollment.dto",
+        "./dto/update-enrollment.dto",
+        "./enrollments.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/enrollments/enrollments.service.ts",
+      "sha256": "427cdeadf44b43279957cc37c5e34b186d73291f773b1cb3db84c3fbaa5567ab",
+      "bytes": 12663,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@prisma/client",
+        "../common/demo-organization.service",
+        "../prisma/prisma.service",
+        "./dto/create-enrollment.dto",
+        "./dto/list-enrollments-query.dto",
+        "./dto/transfer-enrollment.dto",
+        "./dto/update-enrollment.dto",
+        "../common/student-row-lock",
+        "../common/organization-row-lock"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/health/health.controller.ts",
+      "sha256": "59c2649828888adea524d94b66d183db83457cc6fa7ab217d55e99f406452987",
+      "bytes": 555,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "../prisma/prisma.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/instructors/dto/create-instructor.dto.ts",
+      "sha256": "0e0affaafebcb73840d18431685f27248530e22d064f88271e6981858efb78a5",
+      "bytes": 929,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-transformer",
+        "class-validator",
+        "@activityos/student-validation",
+        "../../common/validation/person-field.constraints"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/instructors/dto/list-instructors-query.dto.ts",
+      "sha256": "8cab495b3ea6203245303065b526076e53c95991225115bc9aabb14d475f2d80",
+      "bytes": 636,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-transformer",
+        "class-validator",
+        "../../common/dto/pagination-query.dto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/instructors/dto/update-instructor.dto.ts",
+      "sha256": "e6153df9ec1c47623c0767e78d99d2da48ac06d5fd3e4838a91e7ce83726b8e3",
+      "bytes": 1325,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-transformer",
+        "class-validator",
+        "@prisma/client",
+        "@activityos/student-validation",
+        "../../common/validation/person-field.constraints"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/instructors/instructors.controller.ts",
+      "sha256": "80b6935f3b5f8b29d5a434bed250a63cace47eb68341adbd9eb4d29c9ce18b09",
+      "bytes": 1118,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "./dto/create-instructor.dto",
+        "./dto/list-instructors-query.dto",
+        "./dto/update-instructor.dto",
+        "./instructors.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/instructors/instructors.service.spec.ts",
+      "sha256": "3b39fa5448d5a732f92eb7dd0327733d9c5d4e42ab21bb3103f49fcfa88d41b6",
+      "bytes": 3916,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "./instructors.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/instructors/instructors.service.ts",
+      "sha256": "0aa6b7252cdb131128afd9a6866e91b723073df5d9b0bfbd957a5bb8f5964d88",
+      "bytes": 6688,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@prisma/client",
+        "@activityos/student-validation",
+        "../common/demo-organization.service",
+        "../prisma/prisma.service",
+        "./dto/create-instructor.dto",
+        "./dto/list-instructors-query.dto",
+        "./dto/update-instructor.dto",
+        "../class-groups/class-group-instructor-assignments.service",
+        "../common/pagination"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/main.ts",
+      "sha256": "f04ffd262639fba76e6c83ca248339eb6228e13fe401ab9a6dc222a0b963d761",
+      "bytes": 1052,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@nestjs/core",
+        "./app.module",
+        "./common/http-exception.filter"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/organization/dto/update-timezone.dto.ts",
+      "sha256": "2d3f7db138762760de08317f14ab8e0e7421db5f26e32da46817874b549fedb9",
+      "bytes": 721,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-validator",
+        "class-validator"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/organization/organization-timezone.service.spec.ts",
+      "sha256": "4e339ff207131273b3aba47ddb876686b351c5f2473cd057ba69752816cd82a4",
+      "bytes": 4932,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "./organization-timezone.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/organization/organization-timezone.service.ts",
+      "sha256": "1aabd1993975ed503757e7e3b58aee95ef024e4fa4b284e81a17948d4a4568d0",
+      "bytes": 5343,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@prisma/client",
+        "../class-sessions/session-time",
+        "../common/demo-organization.service",
+        "../prisma/prisma.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/organization/organization.controller.ts",
+      "sha256": "fb34cb6f65825ac443f101c5178bcc83c7ae355badcb3010a5d76124576ec133",
+      "bytes": 592,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "./organization-timezone.service",
+        "./dto/update-timezone.dto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/prisma/prisma.module.ts",
+      "sha256": "0cded004a66f8e902920bc1762ed229b6514e581d5c6ab601f42691a223eb167",
+      "bytes": 205,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "./prisma.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/prisma/prisma.service.ts",
+      "sha256": "de7947a41a19f19f63ee18093e95cc3cfd6c75d4cfe4df50ba832c8fe603ca5a",
+      "bytes": 543,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@prisma/client"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/students/dto/create-student.dto.ts",
+      "sha256": "52bb8a42752e867fa9f3145c0e8975ff3906dbdca05d46c68ef7e278f08d508c",
+      "bytes": 926,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-validator",
+        "class-transformer",
+        "@activityos/student-validation",
+        "../../common/validation/person-field.constraints"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/students/dto/list-students-query.dto.ts",
+      "sha256": "3fcea594f99efdc08e2914b896b34920a293ec23338742cb90b59fd50dafb78b",
+      "bytes": 659,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-transformer",
+        "class-validator",
+        "@prisma/client",
+        "../../common/dto/pagination-query.dto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/students/dto/student-dtos.spec.ts",
+      "sha256": "6f4fce0834dc958400dc6f8e81f408badfa526227461b2fb04daf214f18aa6dd",
+      "bytes": 3148,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "class-transformer",
+        "class-validator",
+        "./create-student.dto",
+        "./update-student.dto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/students/dto/update-student.dto.ts",
+      "sha256": "9d756c41ad0bee598ee5ca950733207e056ec05d8fd60ac7636bb2a09b854b91",
+      "bytes": 1313,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "class-transformer",
+        "class-validator",
+        "@prisma/client",
+        "@activityos/student-validation",
+        "../../common/validation/person-field.constraints"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/students/students.controller.ts",
+      "sha256": "fbabc7787fe8d2ef1f65c38c9553e4e934657ad380fe3f6f5eb356972796dad4",
+      "bytes": 1055,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "./dto/create-student.dto",
+        "./dto/list-students-query.dto",
+        "./dto/update-student.dto",
+        "./students.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/students/students.service.spec.ts",
+      "sha256": "83bcd70c8064790bbad4c22cfd116bf8e127d5e6a490119b9994d25e5fdd49de",
+      "bytes": 6958,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "./students.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/src/students/students.service.ts",
+      "sha256": "fc2c30c7492e7153d8d13d2116a40dd423ec296435af4e106ed283430bca8284",
+      "bytes": 5877,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@prisma/client",
+        "../common/demo-organization.service",
+        "../prisma/prisma.service",
+        "./dto/create-student.dto",
+        "./dto/list-students-query.dto",
+        "./dto/update-student.dto",
+        "@activityos/student-validation",
+        "../common/student-row-lock",
+        "../common/pagination"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/test/absence-requests.e2e-spec.ts",
+      "sha256": "eb01e5284b9c13f2de1ec521c909bf69e76c020388afaf505a4470b603d2546f",
+      "bytes": 23268,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@prisma/client",
+        "node:crypto",
+        "@nestjs/common",
+        "@nestjs/testing",
+        "supertest",
+        "../src/app.module",
+        "../src/prisma/prisma.service",
+        "../src/common/http-exception.filter",
+        "../src/class-sessions/session-time"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/test/attendance-foundation.e2e-spec.ts",
+      "sha256": "1908fd21fb88ac9b6ac0be4d6fb55e342c59f6723a0e7317e146c01eca15b258",
+      "bytes": 35859,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@nestjs/testing",
+        "supertest",
+        "../src/app.module",
+        "../src/common/http-exception.filter",
+        "../src/prisma/prisma.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/test/attendance-history-protection.e2e-spec.ts",
+      "sha256": "9ff02f800fb0ef1ca6bd7f59b7693575090c6d33e03c4254c53a46578c0c7ae2",
+      "bytes": 9518,
+      "category": "tests-and-fixtures",
+      "state": "untracked-required",
+      "imports": [
+        "@prisma/client",
+        "node:crypto",
+        "@nestjs/common",
+        "@nestjs/testing",
+        "supertest",
+        "../src/app.module",
+        "../src/prisma/prisma.service",
+        "../src/common/http-exception.filter",
+        "../src/bookings/make-up-booking.domain",
+        "./helpers/make-up-attendance-fixture"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/test/attendance-reporting.e2e-spec.ts",
+      "sha256": "e67181eef80859f14cbb91f6944c2897d9276e8b45d1a8151bcf5150601e4c86",
+      "bytes": 26733,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "node:fs",
+        "node:path",
+        "../src/attendance/attendance-reporting.service",
+        "node:crypto",
+        "@prisma/client",
+        "@nestjs/common",
+        "@nestjs/testing",
+        "supertest",
+        "../src/app.module",
+        "../src/prisma/prisma.service",
+        "../src/common/http-exception.filter"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/test/attendance-workspace.e2e-spec.ts",
+      "sha256": "c6d9ae5c1060b84cdae6cf8e27649d3d4bc7c1e0c86fb734625c139996d12ecd",
+      "bytes": 19088,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@prisma/client",
+        "node:crypto",
+        "@nestjs/common",
+        "@nestjs/testing",
+        "supertest",
+        "../src/app.module",
+        "../src/prisma/prisma.service",
+        "../src/common/http-exception.filter",
+        "../src/class-groups/occurrence-resolver.service",
+        "../src/class-sessions/class-sessions.service",
+        "../src/class-sessions/session-time"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/test/booking-cancellation.e2e-spec.ts",
+      "sha256": "24bcff58bd2315c5bf552c0a31d2f19fbb614b7e1792a8761f7ea2c1fa46e089",
+      "bytes": 36907,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@prisma/client",
+        "@nestjs/common",
+        "@nestjs/testing",
+        "supertest",
+        "node:crypto",
+        "node:async_hooks",
+        "../src/app.module",
+        "../src/common/demo-organization.service",
+        "../src/prisma/prisma.service",
+        "../src/common/http-exception.filter",
+        "../src/common/database-conflict",
+        "../src/bookings/make-up-booking.domain"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/test/booking-cross-writer.e2e-spec.ts",
+      "sha256": "c65d7b209b2a746683a8f3e8b816307542913b7601d011683243cc586521d0d7",
+      "bytes": 27359,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@prisma/client",
+        "@nestjs/common",
+        "@nestjs/testing",
+        "supertest",
+        "node:crypto",
+        "node:async_hooks",
+        "node:fs",
+        "../src/app.module",
+        "../src/prisma/prisma.service",
+        "../src/common/demo-organization.service",
+        "../src/enrollments/enrollments.service",
+        "../src/common/http-exception.filter",
+        "../src/common/database-conflict",
+        "../src/bookings/make-up-booking.domain"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/test/class-group-instructor-assignments.e2e-spec.ts",
+      "sha256": "2baa7fc8a1b18a2402053db8e38f4a17b5ab2dff1c705e0066871d5d25bf5832",
+      "bytes": 11680,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@nestjs/testing",
+        "supertest",
+        "../src/app.module",
+        "../src/class-sessions/session-time",
+        "../src/common/http-exception.filter",
+        "../src/class-groups/class-group-instructor-assignments.service",
+        "../src/prisma/prisma.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/test/class-sessions-api.e2e-spec.ts",
+      "sha256": "ca4f76a44ee45f1bd954995325ed442535111f41904323b8a7784c9fdba284b3",
+      "bytes": 37868,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@nestjs/testing",
+        "supertest",
+        "../src/app.module",
+        "../src/common/http-exception.filter",
+        "../src/class-sessions/session-time",
+        "../src/prisma/prisma.service",
+        "../src/class-groups/occurrence-resolver.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/test/class-sessions-generation.e2e-spec.ts",
+      "sha256": "cfaeaabb38d1c0771bb5d7b2c6fa5bbb0090ccbc3c431cc6547849c25ed9f98d",
+      "bytes": 17172,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@nestjs/testing",
+        "supertest",
+        "../src/app.module",
+        "../src/common/http-exception.filter",
+        "../src/class-sessions/session-time",
+        "../src/prisma/prisma.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/test/class-sessions-schema.e2e-spec.ts",
+      "sha256": "ffcb147a9cae1d8541801b2a34268e007727cf250478363f5a20d5a6a46cf15a",
+      "bytes": 10548,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "node:crypto",
+        "@prisma/client"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/test/compatibility-plan.e2e-spec.ts",
+      "sha256": "6648a1731889eec9685ff04d17f41d47004c92a551ae1d6d98fb76dbbf8a666c",
+      "bytes": 4333,
+      "category": "tests-and-fixtures",
+      "state": "untracked-required",
+      "imports": [
+        "@prisma/client",
+        "node:crypto",
+        "node:fs",
+        "node:os",
+        "node:path",
+        "node:child_process"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/test/credit-issuance.e2e-spec.ts",
+      "sha256": "c7d8bb7b240c2f3efe808dc90a6bba4af84b29c49504cacfbbbdb59c0c00d8dd",
+      "bytes": 23848,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "node:crypto",
+        "@nestjs/common",
+        "@nestjs/testing",
+        "@prisma/client",
+        "supertest",
+        "../src/app.module",
+        "../src/prisma/prisma.service",
+        "../src/common/http-exception.filter"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/test/credit-lifecycle.e2e-spec.ts",
+      "sha256": "441b2f82d5e308f266ffa004417f5e15c5ef22a85e4e81d19ee4c201953cbd57",
+      "bytes": 23651,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "node:crypto",
+        "@nestjs/common",
+        "@nestjs/testing",
+        "@prisma/client",
+        "supertest",
+        "../src/app.module",
+        "../src/prisma/prisma.service",
+        "../src/common/http-exception.filter"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/test/dashboard.e2e-spec.ts",
+      "sha256": "adcc277010e83c48f8ccd3aa2910c0e208bff20fcab467965f68f93b1027b54e",
+      "bytes": 12345,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@nestjs/testing",
+        "supertest",
+        "../src/app.module",
+        "../src/common/http-exception.filter",
+        "../src/prisma/prisma.service",
+        "../src/class-sessions/class-sessions.service",
+        "../src/class-sessions/session-time"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/test/enrollments.e2e-spec.ts",
+      "sha256": "4ca9873b000ae8887d5ac354b04d52d179f6ff9025c620cfcc0bdd8d62f29e62",
+      "bytes": 31523,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@nestjs/testing",
+        "supertest",
+        "../src/app.module",
+        "../src/common/http-exception.filter",
+        "../src/prisma/prisma.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/test/helpers/make-up-attendance-fixture.ts",
+      "sha256": "6c4a99a3579f83456febf6ca7ab881424bcdbec330e83df1cf2048e05a3212c4",
+      "bytes": 3596,
+      "category": "tests-and-fixtures",
+      "state": "untracked-required",
+      "imports": [
+        "@prisma/client",
+        "node:crypto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/test/instructor-class-management.e2e-spec.ts",
+      "sha256": "725439efd16435813f97c7ee25827074387bbd1274cca40322b4ea6803f68617",
+      "bytes": 29760,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@nestjs/testing",
+        "supertest",
+        "../src/app.module",
+        "../src/class-sessions/session-time",
+        "../src/common/http-exception.filter",
+        "../src/prisma/prisma.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/test/jest-integration.json",
+      "sha256": "f2617b5613ada6afd81d4213de119033a542c47d60ac1dcd2de8462bf2026e3c",
+      "bytes": 170,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/test/make-up-attendance.e2e-spec.ts",
+      "sha256": "19d5031fc9bd8ef5776a1369710e6ac355188ad7734134fc520b99a68ffcc53d",
+      "bytes": 25436,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@prisma/client",
+        "@nestjs/common",
+        "@nestjs/testing",
+        "supertest",
+        "node:crypto",
+        "../src/app.module",
+        "../src/prisma/prisma.service",
+        "../src/common/http-exception.filter",
+        "node:async_hooks",
+        "../src/class-sessions/class-sessions.service",
+        "../src/bookings/make-up-bookings.service",
+        "../src/enrollments/enrollments.service",
+        "../src/bookings/make-up-booking.domain"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/test/make-up-booking-api.e2e-spec.ts",
+      "sha256": "e976593799234e35b84752d90e9de091f0972804276bccdc45396086e5d7abe0",
+      "bytes": 41342,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@prisma/client",
+        "@nestjs/common",
+        "@nestjs/testing",
+        "supertest",
+        "node:crypto",
+        "node:async_hooks",
+        "../src/app.module",
+        "../src/common/demo-organization.service",
+        "../src/prisma/prisma.service",
+        "../src/common/http-exception.filter",
+        "../src/common/database-conflict",
+        "../src/bookings/make-up-booking.domain"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/test/make-up-booking-foundation.e2e-spec.ts",
+      "sha256": "ebd694ac250ba793dd30a78a29efc0cff1e38854fe10a9c148dc5f850ddc1d64",
+      "bytes": 26019,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@prisma/client",
+        "../src/credits/credits.service",
+        "../src/credits/credit-eligibility.service",
+        "../src/absences/absence-policy.service",
+        "../src/prisma/prisma.service",
+        "node:crypto",
+        "../src/bookings/make-up-booking.domain"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/test/make-up-credit-foundation.e2e-spec.ts",
+      "sha256": "085dad30c33850b0ca739cde3280dc890a3cdb431b1920d03329915a92ad7801",
+      "bytes": 21147,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@prisma/client",
+        "node:crypto"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/test/occurrence-materialization.e2e-spec.ts",
+      "sha256": "dc581879901340679d22b80ee85b9a7933db2f74292bd459084ecb9ef2e919f4",
+      "bytes": 24760,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@prisma/client",
+        "node:crypto",
+        "@nestjs/common",
+        "@nestjs/testing",
+        "supertest",
+        "../src/app.module",
+        "../src/prisma/prisma.service",
+        "../src/common/http-exception.filter",
+        "../src/class-groups/occurrence-resolver.service",
+        "../src/class-sessions/class-sessions.service",
+        "../src/class-sessions/session-time"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/test/occurrence-resolver.e2e-spec.ts",
+      "sha256": "38f1cea8ae9f5ba8f10dfd0823af567fa07845e3e2bc64196d6ec4ac03371333",
+      "bytes": 13826,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@nestjs/testing",
+        "../src/prisma/prisma.service",
+        "../src/app.module",
+        "../src/class-groups/occurrence-resolver.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/test/organization-timezone.e2e-spec.ts",
+      "sha256": "a174a6a7ee55580feac52e3634650751b2f9b70e4d7f8dcfa0d737316d2312e7",
+      "bytes": 9237,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@nestjs/testing",
+        "supertest",
+        "../src/app.module",
+        "../src/common/http-exception.filter",
+        "../src/prisma/prisma.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/test/recurring-schedule-pauses.e2e-spec.ts",
+      "sha256": "22e00a2ce0abda4fb8aacd5ac850ac32910ef2328fdd775072e017b0b045865b",
+      "bytes": 10546,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@nestjs/testing",
+        "supertest",
+        "../src/app.module",
+        "../src/class-sessions/session-time",
+        "../src/common/http-exception.filter",
+        "../src/prisma/prisma.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/test/recurring-schedule-versions.e2e-spec.ts",
+      "sha256": "e8cd79b01782ed7a0577d1a0402d8d483566101e622567be8e9392d48b47bb1c",
+      "bytes": 18277,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@nestjs/common",
+        "@nestjs/testing",
+        "supertest",
+        "../src/app.module",
+        "../src/common/http-exception.filter",
+        "../src/class-sessions/session-time",
+        "../src/prisma/prisma.service"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/tsconfig.build.json",
+      "sha256": "962d430fd16dc54dcfc428b41b59e39571daf4fa5621d901c8e1d8b708660ab3",
+      "bytes": 98,
+      "category": "build-and-dependency-configuration",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/api/tsconfig.json",
+      "sha256": "8dd36146ea7b8f9e94190c1d0819bf76905a39c764a60668710a40010d8c6142",
+      "bytes": 607,
+      "category": "build-and-dependency-configuration",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/.env.example",
+      "sha256": "30ee054b89297ca3feefa18c576cdbc6aaccc52aee569a9c36904b41f5619f8e",
+      "bytes": 51,
+      "category": "development-configuration-template",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/AGENTS.md",
+      "sha256": "063098f6cb31bb44c6f8fbea25b3876de7ee1e5f7d00a50dbab506f6415eb7f0",
+      "bytes": 679,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/e2e/absence-management.spec.ts",
+      "sha256": "c0335935c1a13217141e3649e496f00840740aa38c7df2a838cb14076aeee473",
+      "bytes": 3590,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@playwright/test"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/e2e/attendance-reports.spec.ts",
+      "sha256": "e6e44377fa22e2932ca0277f65d13dfcd58b98fb83d4649db311a6e0f0eda5c5",
+      "bytes": 2850,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@playwright/test",
+        "../test-fixtures/attendance-reports"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/e2e/attendance-workspace.spec.ts",
+      "sha256": "7a2a39505b858337ae5d7a00734b4591be950c1cef6798bd95953ce806a277e4",
+      "bytes": 4313,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@playwright/test"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/e2e/attendance.spec.ts",
+      "sha256": "a78d87c754c972a8bc6d5aca6ba38a84396dc52b96e64bf51562d562786dd1a6",
+      "bytes": 5458,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@playwright/test"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/e2e/calendar-click-to-create.spec.ts",
+      "sha256": "d40b4c14a8756d5a583abdd4fe172a01ee2efcc396074249d8e7e297e5a0385a",
+      "bytes": 6566,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@playwright/test"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/e2e/class-sessions-calendar-projection.spec.ts",
+      "sha256": "63ad09414b91cc5e8faae32b1795445000084b3e2e8f1f07ff69a97879352e17",
+      "bytes": 2818,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@playwright/test"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/e2e/class-sessions.spec.ts",
+      "sha256": "6ea808c5ae58d7e218e7a1ae9fd237843f281e31a0ee7b618c007ae4ab0ba2ec",
+      "bytes": 10307,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@playwright/test"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/e2e/credit-management.spec.ts",
+      "sha256": "87e091f43d2242d4ad17a13d18e908af5632fcfcb981f8aaa2a4dd77e7bcb429",
+      "bytes": 4608,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@playwright/test"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/e2e/dashboard.spec.ts",
+      "sha256": "443264c927164758c13bad69bb7ec19394b038e7a4ea9ec3b4e0dbf4c53bcb09",
+      "bytes": 1976,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@playwright/test"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/e2e/directory-pagination.spec.ts",
+      "sha256": "9010b80fbc2f39ec750c169a21beb758b22b1242f5f7bfd7b5855e8355677acf",
+      "bytes": 2905,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@playwright/test"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/e2e/enrollment-management.spec.ts",
+      "sha256": "c6cd561221403365fd6e4ba52cb85001b82222fe4ed7821dfe7be6198278e2cd",
+      "bytes": 6954,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@playwright/test",
+        "@prisma/client"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/e2e/instructor-class-management.spec.ts",
+      "sha256": "64b33d2277767085140ed202b8d2a6815f6527a924d801237fadae68911b4ba9",
+      "bytes": 18216,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@playwright/test",
+        "@prisma/client",
+        ").fill(effectiveFrom);\n  const assignmentCreate = page.waitForResponse((response) => response.url().endsWith(`/api/v1/class-groups/${groupId}/instructor-assignments`) && response.request().method() === "
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/e2e/make-up-bookings-isolated.spec.ts",
+      "sha256": "8e5d15ae2fb48bfc90dfd9b7142dc21d68182c29f39849368ec6d626b971be92",
+      "bytes": 8927,
+      "category": "tests-and-fixtures",
+      "state": "untracked-required",
+      "imports": [
+        "@playwright/test",
+        "node:fs",
+        "node:path",
+        "node:child_process"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/e2e/recurring-attendance.spec.ts",
+      "sha256": "7c9afd75d1c02ec0ba361daa6912b2e557aa28bbc16a7ff5c15096c73c76956a",
+      "bytes": 7585,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "@playwright/test"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/eslint.config.mjs",
+      "sha256": "fcd3906d3d2b50d7ee697ebad69899577fa482e279204f1f0de7820a54073fd2",
+      "bytes": 308,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "eslint/config",
+        "eslint-config-next/core-web-vitals",
+        "eslint-config-next/typescript"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/next-env.d.ts",
+      "sha256": "1862ac4bbbc5192d4bf562161df66ea547ed3e67173100656ab606ae9797db2b",
+      "bytes": 288,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/next.config.ts",
+      "sha256": "1160638210310ed98c5518b330bbd9f77db5e36fbbd3131a846cdcd7c6b3b588",
+      "bytes": 129,
+      "category": "build-and-dependency-configuration",
+      "state": "tracked",
+      "imports": [
+        "next"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/package.json",
+      "sha256": "9cbc6798dd1999df661e48f89942fd04ed7d0465acf1ff53eaddf555df68c7af",
+      "bytes": 919,
+      "category": "build-and-dependency-configuration",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/playwright.config.ts",
+      "sha256": "2138698c1b4cf312703ae3a9759d163fbfc6c6f5af8ead88ac36420778388b73",
+      "bytes": 711,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@playwright/test"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/app/absences/[id]/page.tsx",
+      "sha256": "f439be5c3263948859c86b450e6316e6566f015c907746e8a3ddf75606d957c3",
+      "bytes": 226,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@/components/absence-management"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/app/absences/page.tsx",
+      "sha256": "6297abbe58aac1b1d894febb2fc6313590f41a128f4385ee8a8e37ea27c47504",
+      "bytes": 138,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@/components/absence-management"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/app/attendance/page.tsx",
+      "sha256": "7827adcc0a4909c2ff47a745d07f7a35ebc03810119109962aa011a6681b5094",
+      "bytes": 150,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@/components/attendance-workspace"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/app/attendance/reports/page.tsx",
+      "sha256": "5c7ec453f0cc1f7d36fcaef6b06a15bcdd73bdd6e7d03609564631d86d392e1d",
+      "bytes": 151,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@/components/attendance-reports"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/app/class-groups/[id]/page.tsx",
+      "sha256": "fedc1edc54cbdfdb3c65f1b6853bd2a5c61f9c079756e556da45f7ca194321d6",
+      "bytes": 158,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@/components/class-group-management"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/app/class-groups/page.tsx",
+      "sha256": "4918faa7fb45c05cb8bfad31b5aad853f1e3ae19eafc06408d0cc98d3d3a3524",
+      "bytes": 156,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@/components/class-group-management"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/app/class-sessions/[id]/attendance/page.tsx",
+      "sha256": "59baeaf9767de13b796de0d7f793fa5f769ca80918b6fee9e443122123e3f4ad",
+      "bytes": 274,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@/components/class-session-attendance"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/app/class-sessions/page.tsx",
+      "sha256": "3174eb39e44d4d8da5f06eb863185fc66a6b150b429eab102ea8d1827c6c8ecb",
+      "bytes": 163,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@/components/class-sessions-calendar"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/app/globals.css",
+      "sha256": "c4940b3c3251626b534728a10415a55356cf1312c92f5ea35a9b906deeed8ca5",
+      "bytes": 66400,
+      "category": "deployment-source",
+      "state": "modified-required",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/app/instructors/[id]/page.tsx",
+      "sha256": "201c735b34579177b81837f7cbf07c1a764e9a8fc1773e7522e01f742caf7aa0",
+      "bytes": 157,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@/components/instructor-management"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/app/instructors/page.tsx",
+      "sha256": "38447a7bf9699ded9ec035d53bb51c11647c6287cce3eec4867e832a986634e4",
+      "bytes": 155,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@/components/instructor-management"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/app/layout.tsx",
+      "sha256": "9db6268eab61ab9d6a6fac02964b56a8a68cc921358bdb2e526801c7985b7049",
+      "bytes": 359,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "next"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/app/loading.tsx",
+      "sha256": "e172fd2d8f9851dc6cfbd45a1565f5895a0148538eaabb89fd0ee97751d080e9",
+      "bytes": 123,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/app/make-up-bookings/[id]/page.tsx",
+      "sha256": "5e0b58929678ee805eca9f687df7f6d2162ccfea522033f87179098c68ee6a0f",
+      "bytes": 156,
+      "category": "deployment-source",
+      "state": "untracked-required",
+      "imports": [
+        "@/components/make-up-booking-management"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/app/make-up-bookings/page.tsx",
+      "sha256": "11343ac7d86f6cf6e9469ce14dc8b638b59e1f1c02b7a95726e884aafc8107b8",
+      "bytes": 144,
+      "category": "deployment-source",
+      "state": "untracked-required",
+      "imports": [
+        "@/components/make-up-booking-management"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/app/make-up-credits/[id]/page.tsx",
+      "sha256": "b9760d969256e6ca343b4fad9d31d5e02c902432ba7b1e1508d5fa960641e43a",
+      "bytes": 139,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@/components/credit-management"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/app/make-up-credits/page.tsx",
+      "sha256": "8e2cb9305bdb5ee61e5e3e574805e1c040744019708b8945b248de1711505fa9",
+      "bytes": 140,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@/components/credit-management"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/app/page.test.tsx",
+      "sha256": "f1a7c831e0eea1e8a895d5c493dd53325311647569052662a43a8b3aed5966f9",
+      "bytes": 4738,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "react",
+        "vitest",
+        "@testing-library/react",
+        "@testing-library/user-event",
+        "./page"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/app/page.tsx",
+      "sha256": "b16cb6b071ef0019f8c8e14b22b2d290cf0d3e4933906b886e7133a2b1085f65",
+      "bytes": 14501,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "react",
+        "lucide-react",
+        "next/link",
+        "@/components/student-modal"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/app/students/[id]/page.tsx",
+      "sha256": "d9918fe7b6d82c6b7ec46fefaad31cc700ac5d612dcef01a285bced8bafdc1c8",
+      "bytes": 142,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@/components/student-details"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/app/students/page.tsx",
+      "sha256": "8cfd056f46d6e7cc5fbb6789803402a2f1aa769833bf91d09b60e7d93476182f",
+      "bytes": 142,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@/components/student-directory"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/absence-management.test.tsx",
+      "sha256": "5f90c388beaade0d5b94e9f6006f9ce06c4669e0b5981176709369426eff0ddf",
+      "bytes": 7428,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "react",
+        "vitest",
+        "@testing-library/react",
+        "@testing-library/user-event",
+        "./absence-management"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/absence-management.tsx",
+      "sha256": "8848dc811ef5e52a7464f8829d5174017ab3efb7ceb4bed65a30b7f58fd90be4",
+      "bytes": 11758,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "react",
+        "next/link",
+        "next/navigation",
+        "./management-shell",
+        "./credit-issuance-panel",
+        "./credit-policy-panel",
+        "./lookup-select",
+        "./directory-pagination",
+        "@/lib/absence-api"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/attendance-navigation.tsx",
+      "sha256": "53ce879b9c8684b5f57e7eeb87cb2d5bce5e3476a3fa8a756e4bd7a4dcaa179d",
+      "bytes": 606,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "react",
+        "next/link"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/attendance-reports.test.tsx",
+      "sha256": "940e0f1858f561997db139127828fd60856b4ddac80b7ccf9b0b25aba9a8350d",
+      "bytes": 8730,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "react",
+        "vitest",
+        "@testing-library/react",
+        "@testing-library/user-event",
+        "./attendance-reports",
+        "../../test-fixtures/attendance-reports",
+        "@/lib/attendance-reports-query"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/attendance-reports.tsx",
+      "sha256": "745e71b1b986d96b21fe5b7aaa0955d51cdc1a62fe580cce5a752883f44ac253",
+      "bytes": 14578,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "react",
+        "next/link",
+        "./management-shell",
+        "./attendance-navigation",
+        "./directory-pagination",
+        "./lookup-select",
+        "@/lib/management-api",
+        "@/lib/attendance-reports-api",
+        "@/lib/attendance-reports-query"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/attendance-workspace.test.tsx",
+      "sha256": "34bbd3d58d8ed7db4d4b4f7a2fed1038c5850e2d7bacb23a4847195dd0b72794",
+      "bytes": 11530,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "react",
+        "vitest",
+        "@testing-library/react",
+        "@testing-library/user-event",
+        "./attendance-workspace",
+        "@/lib/attendance-workspace-query",
+        "@/lib/attendance-workspace-api"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/attendance-workspace.tsx",
+      "sha256": "916c324c6197a8d26586643c04b905471033575b0349e0afcefdfc80ae532efe",
+      "bytes": 10969,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "react",
+        "next/link",
+        "next/navigation",
+        "./attendance-navigation",
+        "./management-shell",
+        "./directory-pagination",
+        "./lookup-select",
+        "./occurrence-attendance-action",
+        "@/lib/attendance-workspace-api",
+        "@/lib/attendance-workspace-query"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/booking-confirm-dialog.tsx",
+      "sha256": "262097703f7887f975f1d2f01f7341acaa5701b1e94b719a316121ef17149958",
+      "bytes": 1337,
+      "category": "deployment-source",
+      "state": "untracked-required",
+      "imports": [
+        "react"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/class-group-management.test.tsx",
+      "sha256": "dd352499aafbf79cbd67fc5cd84c5770630275c8a95fc47e5798c11083712ab5",
+      "bytes": 23888,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "vitest",
+        "react",
+        "@testing-library/react",
+        "@testing-library/user-event",
+        "./class-group-management",
+        "), { target: { value: effectiveDate } });\n    await user.click(screen.getByRole(",
+        "), { target: { value: effectiveDate } });\n    expect(screen.getByLabelText(",
+        "), { target: { value: effectiveDate } });\n    await user.click(screen.getByRole(",
+        ")).toHaveProperty(",
+        "), { target: { value: localDate(group.organization.timezone, 7) } });\n    await user.click(screen.getByRole(",
+        "), { target: { value: date } });\n    await user.click(screen.getByRole("
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/class-group-management.tsx",
+      "sha256": "b046f0dcad736988fa06e090f36f01693351970f2e8cc0b9f7a57eb64fef8e06",
+      "bytes": 62230,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "next/link",
+        "react",
+        "react",
+        "next/navigation",
+        "lucide-react",
+        "@/lib/management-api",
+        "./management-shell",
+        "./enrollment-management",
+        "@/lib/directory-query-state",
+        "./directory-pagination",
+        "./lookup-select",
+        " type=",
+        " type="
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/class-session-attendance.test.tsx",
+      "sha256": "b1b15db30159bfab15686ff84cfea845f471f73670d659245c21a003b833e7d3",
+      "bytes": 29494,
+      "category": "tests-and-fixtures",
+      "state": "modified-required",
+      "imports": [
+        "react",
+        "vitest",
+        "@testing-library/react",
+        "@testing-library/user-event",
+        "@/lib/use-attendance",
+        "./class-session-attendance"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/class-session-attendance.tsx",
+      "sha256": "9cf503ebac53c4727a03fbe0979ff2e5b85ca2a881c1ad361af53aa3972a9d25",
+      "bytes": 16199,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "next/link",
+        "react",
+        "react",
+        "lucide-react",
+        "@/lib/use-attendance",
+        "./management-shell"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/class-sessions-calendar.test.tsx",
+      "sha256": "c54483a33ac87fb47340f0d9a7910a72e89ac9de1c504c1ce31bf970959f1606",
+      "bytes": 31987,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "vitest",
+        "react",
+        "@testing-library/react",
+        "@testing-library/user-event",
+        "./class-sessions-calendar"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/class-sessions-calendar.tsx",
+      "sha256": "c6f8dfded4b2d3619c0852ff44b62e22ea07ccae5d1978ee1c28a96820551fe9",
+      "bytes": 49760,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "react",
+        "next/link",
+        "next/navigation",
+        "./occurrence-attendance-action",
+        "lucide-react",
+        "./management-shell",
+        "./lookup-select",
+        "@/lib/management-api",
+        "@/lib/management-api"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/credit-issuance-panel.test.tsx",
+      "sha256": "b642d0566bca1e5a0c70c47577ed064787ff6ac84031ad96c0afea90448ffe88",
+      "bytes": 6734,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "react",
+        "vitest",
+        "@testing-library/react",
+        "@testing-library/user-event",
+        "./credit-issuance-panel",
+        "./credit-policy-panel"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/credit-issuance-panel.tsx",
+      "sha256": "ab9291607e21d0eee03105b2664a7481198e63618510b2e854c6f27e3e2bd711",
+      "bytes": 3913,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "react",
+        "next/link",
+        "@/lib/credit-api",
+        "@/lib/management-api"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/credit-management.test.tsx",
+      "sha256": "c77d6e12326a42ed871369e229de26bb9b1653d75daab077bb0188aa62861e5a",
+      "bytes": 14057,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "react",
+        "vitest",
+        "@testing-library/react",
+        "@testing-library/user-event",
+        "./credit-management",
+        "./student-credit-balance",
+        "./credit-policy-panel",
+        "./credit-issuance-panel",
+        "@/lib/credit-api"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/credit-management.tsx",
+      "sha256": "14b65ae740ed3e069f8276a4703ae37dae203173aaebd65dd140e911b079b5a8",
+      "bytes": 12526,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "react",
+        "next/link",
+        "next/navigation",
+        "@/lib/management-api",
+        "@/lib/credit-api",
+        "@/lib/directory-query-state",
+        "./management-shell",
+        "./directory-pagination",
+        "./lookup-select",
+        "./student-credit-balance",
+        "@/lib/absence-api"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/credit-policy-panel.tsx",
+      "sha256": "2390f6d5b3a96e860ca99197a5828f6ebd1cb94559d82aecdd57147bbbe2c896",
+      "bytes": 5965,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "react",
+        "@/lib/credit-api",
+        "@/lib/management-api",
+        "./directory-pagination",
+        "@/lib/management-api"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/directory-pagination.test.tsx",
+      "sha256": "f75269c096aa6ce075de17f9e76d21002f3f13a7268f23bd660632dc7c456904",
+      "bytes": 2306,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "react",
+        "vitest",
+        "@testing-library/react",
+        "./directory-pagination"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/directory-pagination.tsx",
+      "sha256": "e69ce09d8834889d16be8099c8a8ec97ea1450d9d0ec8a1d08345f8a6f32d5be",
+      "bytes": 1934,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "react",
+        "@/lib/management-api"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/enrollment-management.tsx",
+      "sha256": "4b20c19c747334f3181aca36e4837792b41480db3358fc15f33ebe7e4edf6e66",
+      "bytes": 10678,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "react",
+        "lucide-react",
+        "@/lib/management-api",
+        "./lookup-select"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/instructor-management.test.tsx",
+      "sha256": "de13518c8f97311f00da78f384a6a83af6da220eacdab851977b98f5010991da",
+      "bytes": 2452,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "react",
+        "vitest",
+        "@testing-library/react",
+        "@testing-library/user-event",
+        "./instructor-management"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/instructor-management.tsx",
+      "sha256": "02232c6c5079aad24dc21f7f92ecb4cca9ae29cad7db6872023c45c0af6cc17f",
+      "bytes": 15807,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "react",
+        "next/link",
+        "react",
+        "next/navigation",
+        "lucide-react",
+        "@activityos/student-validation",
+        "@/lib/management-api",
+        "./management-shell",
+        "@/lib/directory-query-state",
+        "./directory-pagination"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/lookup-select.test.tsx",
+      "sha256": "719dd0e0c7f2a87f76a59d9852c43d16b858963522a3955e8c9b00bd58875663",
+      "bytes": 4253,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "react",
+        "vitest",
+        "@testing-library/react",
+        "@testing-library/user-event",
+        "./lookup-select"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/lookup-select.tsx",
+      "sha256": "6e8c147c219314387b8ce4771919e5bdb691fc86ec64ec06b296aebef161da20",
+      "bytes": 3875,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "react",
+        "@/lib/management-api"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/make-up-booking-form.tsx",
+      "sha256": "12556e5c23a491045721d770b8ebc968d33383b4ebaf2f55e0b54abca8445b39",
+      "bytes": 9209,
+      "category": "deployment-source",
+      "state": "untracked-required",
+      "imports": [
+        "react",
+        "next/link",
+        "@/lib/management-api",
+        "@/lib/credit-api",
+        "@/lib/booking-api",
+        "./directory-pagination",
+        "./booking-confirm-dialog"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/make-up-booking-management.tsx",
+      "sha256": "956c2afc69610629f2dedf46ee445c9069cff54004107e40f757a9ffb403bd5d",
+      "bytes": 12964,
+      "category": "deployment-source",
+      "state": "untracked-required",
+      "imports": [
+        "react",
+        "next/link",
+        "next/navigation",
+        "@/lib/management-api",
+        "@/lib/booking-api",
+        "@/lib/credit-api",
+        "@/lib/directory-query-state",
+        "./management-shell",
+        "./lookup-select",
+        "./directory-pagination",
+        "./student-credit-balance",
+        "./make-up-booking-form",
+        "./booking-confirm-dialog"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/make-up-bookings.test.tsx",
+      "sha256": "1cb3d00ab1f52e383ea290e7e65cc369cef343fb9243f4f8cf35102846129dad",
+      "bytes": 18797,
+      "category": "tests-and-fixtures",
+      "state": "untracked-required",
+      "imports": [
+        "react",
+        "vitest",
+        "@testing-library/react",
+        "./make-up-booking-form",
+        "./make-up-booking-management",
+        "@/lib/booking-api",
+        "@/lib/credit-api"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/management-shell.test.tsx",
+      "sha256": "ab2effe378d1c6dce7aeffa6d937fe8eee4c6d603cf071d16260e9f3ba52d653",
+      "bytes": 1484,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "vitest",
+        "react",
+        "@testing-library/react",
+        "./management-shell"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/management-shell.tsx",
+      "sha256": "2327cd43aed1cc65d6fa94ffec68b41d1f560826173f548d2c6ad869629eeef2",
+      "bytes": 3787,
+      "category": "deployment-source",
+      "state": "modified-required",
+      "imports": [
+        "next/link",
+        "react",
+        "react",
+        "lucide-react"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/occurrence-attendance-action.tsx",
+      "sha256": "d532bc8b1d0ba092e13c1b510d35bf70b42b3ad3da4664377905d87f23694060",
+      "bytes": 3229,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "react",
+        "@/lib/management-api"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/student-credit-balance.tsx",
+      "sha256": "674e6731be75627800b4f4f28867434419011b16ddb2e8fb80b69f6175ed8169",
+      "bytes": 2435,
+      "category": "deployment-source",
+      "state": "modified-required",
+      "imports": [
+        "react",
+        "next/link",
+        "@/lib/management-api",
+        "@/lib/credit-api"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/student-details.tsx",
+      "sha256": "f475515e86535fdb438a8ec19c1fc26aa0d189d3af55bc89de16cfc5ae4860b1",
+      "bytes": 3324,
+      "category": "deployment-source",
+      "state": "modified-required",
+      "imports": [
+        "next/link",
+        "react",
+        "next/navigation",
+        "lucide-react",
+        "@/lib/management-api",
+        "./management-shell",
+        "./student-credit-balance",
+        "./enrollment-management"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/student-directory.test.tsx",
+      "sha256": "bb492fa71e1304fec3b7816c8bcc876c993e1de134dd5d52afd0533c4c275ae1",
+      "bytes": 11415,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "vitest",
+        "react",
+        "@testing-library/react",
+        "@testing-library/user-event",
+        "./student-directory"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/student-directory.tsx",
+      "sha256": "d8a98b41ebe42741008cf7aa9568013451fd898ea3223df5342932cafc03d61d",
+      "bytes": 7570,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "next/link",
+        "react",
+        "react",
+        "lucide-react",
+        "@/lib/student-display",
+        "@/components/student-modal",
+        "@/components/management-shell",
+        "@/lib/management-api",
+        "@/lib/directory-query-state",
+        "@/components/directory-pagination"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/student-modal.test.tsx",
+      "sha256": "4b161777196c4b6806eb643af4363bc6d3469cef72f1bd344c669dcd8852b76e",
+      "bytes": 5540,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "vitest",
+        "react",
+        "@testing-library/react",
+        "@testing-library/user-event",
+        "./student-modal"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/components/student-modal.tsx",
+      "sha256": "9877c046c5fbbeb076b29b38ccc447918462cb3d455d30f0fdcab46d0367a79a",
+      "bytes": 7244,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "react",
+        "react",
+        "lucide-react",
+        "@activityos/student-validation"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/lib/absence-api.ts",
+      "sha256": "a2675af856c8cec36b0fcd60e1436f1f36659453b2d1479656456a248a061c65",
+      "bytes": 1574,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "./management-api"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/lib/attendance-reports-api.ts",
+      "sha256": "f0215771f4725aa314223d111e169e8db7dd9f1d0895421b4f0a995600abdb4f",
+      "bytes": 2761,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "./management-api"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/lib/attendance-reports-query.ts",
+      "sha256": "dc4fd357a1aa2dd79ad954ef768b7f98f91a1c09868e5e5df27240379f0bb3c7",
+      "bytes": 2202,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "react"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/lib/attendance-workspace-api.ts",
+      "sha256": "d7d6c8b66af83a543c8b081bf1687b725f6d45b29aa28112a7f397f0345907ee",
+      "bytes": 1707,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "./management-api",
+        "@/components/occurrence-attendance-action"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/lib/attendance-workspace-query.ts",
+      "sha256": "90a07e73e0826289331adee8f40a4208a5de45095c0150f939a01806ab679091",
+      "bytes": 2816,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "react"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/lib/booking-api.ts",
+      "sha256": "20e623d9993b5c90fba56f38225df1d855c1b9d35d67029d6c80263a3d1b195a",
+      "bytes": 3602,
+      "category": "deployment-source",
+      "state": "untracked-required",
+      "imports": [
+        "./management-api"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/lib/credit-api.ts",
+      "sha256": "8aacceec7049d1e05c05eb2ff20f17471171beb0db30ac5aff4e607add6d9d50",
+      "bytes": 2525,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "./management-api"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/lib/directory-query-state.ts",
+      "sha256": "0d0eaa3f8a60e529936b5d451c77ccae3c13bdfd07a36dfd8e3be73611c220d9",
+      "bytes": 2576,
+      "category": "deployment-source",
+      "state": "modified-required",
+      "imports": [
+        "react"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/lib/management-api.ts",
+      "sha256": "5041e349ceb30797d04e48f72f0328f74ef132dd4691667ccdd081f7cd8ed2c9",
+      "bytes": 4020,
+      "category": "deployment-source",
+      "state": "modified-required",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/lib/student-display.test.ts",
+      "sha256": "e895ca91b539bc126560f998fdaed7c7b6e38c208405f684b41f1b73851a7e04",
+      "bytes": 353,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "vitest",
+        "./student-display"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/lib/student-display.ts",
+      "sha256": "69b0faa0dffa52c7badc72ecfc308cc8de47024fbe286a8d043214ed9a26ac74",
+      "bytes": 147,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/src/lib/use-attendance.ts",
+      "sha256": "05a72f37a86be7642dac080ab62cc7498cca7c42f9c4abb0a8b21d0757845b00",
+      "bytes": 12118,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "react",
+        "./management-api"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/test-fixtures/attendance-reports.ts",
+      "sha256": "6002bd3f36e7d12ccdc1260492ffaba717c6fc4df05a11c5bc512839bdf0e11b",
+      "bytes": 2494,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "../src/lib/attendance-reports-api"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/tsconfig.json",
+      "sha256": "0eaf5e686c794a7570db8f2e2584fbd290c7e47b9e3a84ab74a15e41dcd0a75b",
+      "bytes": 561,
+      "category": "build-and-dependency-configuration",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "apps/web/vitest.config.ts",
+      "sha256": "b465c05b1aa3fa55675f1e21707d70c66bd05dda820b401bf9e1c38daa975ece",
+      "bytes": 337,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "vitest/config",
+        "node:url",
+        "node:path"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "docker-compose.yml",
+      "sha256": "97b563f6a1ff2628af47bbf5a6f5e1b393a7fa4b7e1159e020d910b2eeb8c81e",
+      "bytes": 531,
+      "category": "development-configuration-template",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": false,
+      "exclusionReason": "Existing credential-bearing development template; excluded from runtime payload."
+    },
+    {
+      "path": "docs/absence-stage7a.md",
+      "sha256": "b7001d39f39013318bc15ab328f99fea7f8c08013ebe2d53ec861cd959bd50c2",
+      "bytes": 18512,
+      "category": "documentation",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "docs/attendance-reporting.md",
+      "sha256": "aa2691a38908e8f67f62116fe7d205efd73b81c3a611fedf76dbdf466076bc3e",
+      "bytes": 9249,
+      "category": "documentation",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "docs/attendance-workspace.md",
+      "sha256": "eda8fe35ea8d2164720a93c4b1d5c6abcc88259ac0fd9019f4beea54d37a3e62",
+      "bytes": 7535,
+      "category": "documentation",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "docs/make-up-booking-stage7c.md",
+      "sha256": "2caf461e0cc7ed9f2833e41c59e2792fb521a479312e0daa63cd7090bf30eb1e",
+      "bytes": 69136,
+      "category": "documentation",
+      "state": "modified-required",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "docs/make-up-booking-stage7c2a.md",
+      "sha256": "3feca1bcfbc404c9c34045a52da0f6622d74ebba128cdf1708f502f6a0cb744e",
+      "bytes": 12194,
+      "category": "documentation",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "docs/make-up-booking-stage7c6a-readiness.md",
+      "sha256": "19dbd88f62f42f36de2658bf9a9d207556f8dc674b837e23984cf32a193ac860",
+      "bytes": 36943,
+      "category": "documentation",
+      "state": "untracked-required",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "docs/make-up-booking-stage7c6a-remediation.md",
+      "sha256": "d10df8d909e27fe02c3c0b207186d3efd5f993e1254a286338b432b377621288",
+      "bytes": 18627,
+      "category": "documentation",
+      "state": "untracked-required",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "docs/make-up-booking-stage7c6b-preflight.md",
+      "category": "documentation",
+      "imports": [],
+      "sha256": "40c36c3b314327114dcb2b529d5996263c71da3241f15404c9b40e743b9efea9",
+      "bytes": 30731,
+      "state": "untracked-required",
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "docs/make-up-booking-stage7c6c-pilot-approval.md",
+      "category": "documentation",
+      "imports": [],
+      "sha256": "dcd0376fdb3a7a811480d0c7f86e584750d900fb12bba0db6e81f2c6fccee8ec",
+      "bytes": 21913,
+      "state": "untracked-required",
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "docs/make-up-credits-stage7b.md",
+      "sha256": "7d3d9a888d8a07b50d297c15c15f8f343ee1d0554c5af5c762c30cddd23b3f16",
+      "bytes": 46077,
+      "category": "documentation",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "docs/migration-history-reconciliation.md",
+      "sha256": "902a44405ab141bf6dd0b562ccebf442da485c56d42058d94531a408a43798a1",
+      "bytes": 25917,
+      "category": "documentation",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "docs/stage7c-deployment-source-manifest.json",
+      "category": "documentation",
+      "imports": [],
+      "sha256": "26ab18fce5c6e4d8110c38ef7ec312b06b10581fa81d0bec330932cb73ed136d",
+      "bytes": 114326,
+      "state": "untracked-required",
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "docs/stage7c-pilot-compatibility-dry-run.json",
+      "sha256": "9594ec6388a47cc75e909cd5ed88b20ca3dd1783eeef07fefc256951c023df7e",
+      "bytes": 1419,
+      "category": "documentation",
+      "state": "untracked-required",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "docs/stage7c-pilot-compatibility-input.json",
+      "sha256": "784c342eddd3aa789942420343ba7ef2eea9a2af7ad6fdaada5ec8c91f39ca13",
+      "bytes": 181,
+      "category": "documentation",
+      "state": "untracked-required",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "docs/stage7c6b-deployment-source-manifest.json",
+      "category": "documentation",
+      "imports": [],
+      "sha256": "b538db8519c18881ebc2044cfb2672a7e9e5854228b24d1fba6276cfda5d2fb6",
+      "bytes": 138938,
+      "state": "untracked-required",
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "docs/stage7c6b-historical-replay-proposal.md",
+      "category": "documentation",
+      "imports": [],
+      "sha256": "61d23eb78e8cdc8bd756c52e9a3a2bfebd75e6843812d823ed9c604e9f4da120",
+      "bytes": 5562,
+      "state": "untracked-required",
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "docs/stage7c6b-pilot-compatibility-approval.json",
+      "category": "documentation",
+      "imports": [],
+      "sha256": "c36660d06c03d5904de73860e5a5236d7d24ea121dda0cbd4496d04b8563dc7b",
+      "bytes": 31887,
+      "state": "untracked-required",
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "docs/stage7c6b-pilot-compatibility-approval.md",
+      "category": "documentation",
+      "imports": [],
+      "sha256": "07ff0ca062979cadd75e29a4d20b13ba0763c333462ef8da000d5eadc9e27625",
+      "bytes": 12328,
+      "state": "untracked-required",
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "docs/stage7c6c-compatibility-dry-run.json",
+      "category": "documentation",
+      "imports": [],
+      "sha256": "b41daa387e58a50cdd3d65b2b3e12f2890537e6fa5a775f95b5a265be4651fc7",
+      "bytes": 3119,
+      "state": "untracked-required",
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "docs/stage7c6c-compatibility-proposal.json",
+      "category": "documentation",
+      "imports": [],
+      "sha256": "33077667a80c1237f233b8cf4e6b72353ef20b2c03a6fbfd38e7f8abfb9f9adc",
+      "bytes": 35105,
+      "state": "untracked-required",
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "package.json",
+      "sha256": "f4ab616b2a74538a481f7c1221be64151a6e9738fb262011dc6108230f4fd7aa",
+      "bytes": 835,
+      "category": "build-and-dependency-configuration",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "packages/student-validation/package.json",
+      "sha256": "c1238651959d71fb01a81c5cecede681e278e43df9783d7898e3afa506f830df",
+      "bytes": 434,
+      "category": "build-and-dependency-configuration",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "packages/student-validation/src/index.cjs",
+      "sha256": "94c295167c61b782a6c55f6b905dca49f87cbff192ac41f3de5c3785e24991f4",
+      "bytes": 2671,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "validator"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "packages/student-validation/src/index.d.ts",
+      "sha256": "a94c933d59b63b137fdaa07e81222ec546611c23d8984e8fb1e70f91fc0a368b",
+      "bytes": 774,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "packages/student-validation/src/index.js",
+      "sha256": "60405c4c15167f24ca9c4484327c26909a7bc27dfe12fa47f03f8b31cb1afb2f",
+      "bytes": 595,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "./index.cjs"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "packages/student-validation/src/index.test.js",
+      "sha256": "a0b6b85489f9a7d2d3ec0f34edd9f4ec150dc3417588cf7506722d169623c46d",
+      "bytes": 2082,
+      "category": "tests-and-fixtures",
+      "state": "tracked",
+      "imports": [
+        "vitest",
+        "./index.js"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "sha256": "2c3bdb4dbfdead1c7079e515d1a818a776bbc84e1dd0454800403f0a36d9ffd8",
+      "bytes": 343837,
+      "category": "build-and-dependency-configuration",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "pnpm-workspace.yaml",
+      "sha256": "51465628b4e59eea0cdaae2358c93d81fcc5d4e8094c64cfc5d9e1901b942d3c",
+      "bytes": 157,
+      "category": "build-and-dependency-configuration",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "prisma/migrations/20261102000000_init/migration.sql",
+      "sha256": "34aea683bd3de43d4fec2db25bc1a2273aa0e689f39a1695cb90b7be765c7a05",
+      "bytes": 5425,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "prisma/migrations/20261102010000_instructor_class_schedules/migration.sql",
+      "sha256": "0b0a1649bd2f8842c0ab2e9ba1e33b68c406deaccbba50eef1212bae7d027510",
+      "bytes": 1792,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "prisma/migrations/20261102020000_enrollment_history/migration.sql",
+      "sha256": "e466e5b60b565bc4a6fa5fcbfd026deb6ad8ba6093799239b81dfb4325be3d95",
+      "bytes": 1299,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "prisma/migrations/20261102030000_enrollment_integrity_hardening/migration.sql",
+      "sha256": "ef0752602b7254a68a135e57ee2b664be953f5e1f38fdad5502b4937ee07f558",
+      "bytes": 3142,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "prisma/migrations/20261102100000_class_sessions_database_foundation/migration.sql",
+      "sha256": "51e60a7709912b42b8ccac9479cf640153236664391a4f44473e7b918ca85fb4",
+      "bytes": 5856,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "prisma/migrations/20261103110000_scheduling_v2_database_foundation/migration.sql",
+      "sha256": "86bac61dc01b57c78b8553f0e534f935347acf812f4ab33246c951b0d47ad91f",
+      "bytes": 15952,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "prisma/migrations/20261103115000_scheduling_v2_timezone_snapshot_provenance/migration.sql",
+      "sha256": "5c5b5a3f643ab6aff2e956845e7bd091a2088857bcdd9a2a055958fb09fdd86c",
+      "bytes": 241,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "prisma/migrations/20261103120000_scheduling_v2_timezone_version_lifecycle/migration.sql",
+      "sha256": "a8b8ab83cf16ac824e5e4736c0499308bf5ab3e2fd877623af591462de5b1753",
+      "bytes": 3079,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "prisma/migrations/20261103130000_scheduling_v2_monthly_last_weekday_enum/migration.sql",
+      "sha256": "05e18535948c1cace2552a12c1ffb85313891630c5dac34fc28ad170dbc9a4b0",
+      "bytes": 284,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "prisma/migrations/20261103130100_scheduling_v2_monthly_last_weekday_constraint/migration.sql",
+      "sha256": "2843f4cb23a324868c6b887faacfbcfdb6c91d66ae64c521068dbb59876fed96",
+      "bytes": 1187,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "prisma/migrations/20261104100000_class_session_occurrence_identity/migration.sql",
+      "sha256": "7923f3e67cb4ee0c38d54ed689eddf8dd9d6fa98768f27d091c916f32639744b",
+      "bytes": 5727,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "prisma/migrations/20261106100000_attendance_database_foundation/migration.sql",
+      "sha256": "e70aac69bfff486124fcbc0abb2e9d4907438d44ca011d49ee1762908831d488",
+      "bytes": 7486,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "prisma/migrations/20261107100000_attendance_roster_submission_event/migration.sql",
+      "sha256": "fa3c4ca1e307810551e6b81f8b9b0e42d518b3dec108d1bf31e2a3e8aa350ba6",
+      "bytes": 195,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "prisma/migrations/20261109080000_absence_policy_foundation/migration.sql",
+      "sha256": "807d35674a2d6db15b3601442979d3ae06db6c0eea0477443fefb74bb8b23fd3",
+      "bytes": 13632,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "prisma/migrations/20261109110000_make_up_credit_foundation/migration.sql",
+      "sha256": "87fa1d2493c329664dd678ddc22856980da80d00ead2596c2b8c6d7e6865798c",
+      "bytes": 20655,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "prisma/migrations/20261111010000_make_up_booking_foundation/migration.sql",
+      "sha256": "2cb5d159307212970d69dcca697178f7fbc8b1c8c95cada7f9f3168c001a72fb",
+      "bytes": 32714,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "prisma/migrations/20261111120000_make_up_attendance_participation/migration.sql",
+      "sha256": "00be4538d9ad294389e1d5831a3b0c9ebfe479df2fe9a8a8ab2ec5a5d71f3f30",
+      "bytes": 6221,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "prisma/migrations/20261111200000_make_up_attendance_history_protection/migration.sql",
+      "sha256": "ff86887551cbb0558b1843c125c6e228af01841d0003f742e34dc669992dfd1e",
+      "bytes": 1349,
+      "category": "deployment-source",
+      "state": "untracked-required",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "prisma/migrations/migration_lock.toml",
+      "sha256": "da12fa8151832c7297598b1504d698d41d7b1f6331b5bb7f458e8725356ba9c8",
+      "bytes": 65,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "prisma/schema.prisma",
+      "sha256": "3de2906313bdfe5e596f209d44a7b4a4b2d11014ceb24adf8c5779b71be60e7b",
+      "bytes": 52722,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "prisma/seed.ts",
+      "sha256": "04d983236156e9b31d8613146878b1ffddad18259ab2fe8dbae096510ab33f32",
+      "bytes": 3428,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [
+        "@prisma/client"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "prisma/tests/scheduling-v2-foundation.sql",
+      "sha256": "b82b8798a997b50745b1f37c4a0abc45ea4061efb1fc4cbc896755a230f7e5ef",
+      "bytes": 12157,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "scripts/stage7c-compatibility-plan.mjs",
+      "sha256": "ee48a695a6913e3db4dab5c1e577796ab18f9d873305782cdee9e95983a02f7d",
+      "bytes": 4782,
+      "category": "deployment-source",
+      "state": "untracked-required",
+      "imports": [
+        "node:fs",
+        "@prisma/client"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "scripts/stage7c-source-manifest.mjs",
+      "sha256": "71915e8a16ef2cf3cf0980d4f69a93069ca1f401f4683694ff705799573ead55",
+      "bytes": 4988,
+      "category": "deployment-source",
+      "state": "untracked-required",
+      "imports": [
+        "node:crypto",
+        "node:child_process",
+        "node:fs",
+        "node:path"
+      ],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "tsconfig.base.json",
+      "sha256": "a9b9a0d2504c7b6fd0794b0c967530eb28f3beb965bda99a3a74b8dcbe212e2e",
+      "bytes": 194,
+      "category": "build-and-dependency-configuration",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    },
+    {
+      "path": "turbo.json",
+      "sha256": "23280da903af310120824c91ea6d8b74785ea75591a5ed5c20711cb4e5971b02",
+      "bytes": 317,
+      "category": "deployment-source",
+      "state": "tracked",
+      "imports": [],
+      "deploymentSourceIncluded": true,
+      "exclusionReason": null
+    }
+  ],
+  "workspacePackages": [
+    {
+      "path": "apps/api/package.json",
+      "name": "@activityos/api",
+      "dependencies": {
+        "@activityos/student-validation": "workspace:*",
+        "@nestjs/common": "^11.0.0",
+        "@nestjs/core": "^11.0.0",
+        "@nestjs/platform-express": "^11.0.0",
+        "class-transformer": "^0.5.1",
+        "class-validator": "^0.14.2",
+        "reflect-metadata": "^0.2.2",
+        "rxjs": "^7.8.2"
+      },
+      "devDependencies": {
+        "@nestjs/cli": "^11.0.0",
+        "@nestjs/schematics": "^11.0.0",
+        "@nestjs/testing": "^11.0.0",
+        "@types/express": "^5.0.0",
+        "@types/jest": "^30.0.0",
+        "@types/node": "^26.0.0",
+        "@types/supertest": "^6.0.3",
+        "jest": "^30.0.0",
+        "supertest": "^7.1.4",
+        "ts-jest": "^29.4.0",
+        "ts-loader": "^9.5.2",
+        "ts-node": "^10.9.2",
+        "tsconfig-paths": "^4.2.0",
+        "typescript": "^5.9.0"
+      }
+    },
+    {
+      "path": "apps/web/package.json",
+      "name": "@activityos/web",
+      "dependencies": {
+        "@activityos/student-validation": "workspace:*",
+        "lucide-react": "^0.468.0",
+        "next": "^16.0.0",
+        "react": "^19.0.0",
+        "react-dom": "^19.0.0"
+      },
+      "devDependencies": {
+        "@playwright/test": "^1.63.0",
+        "@prisma/client": "^6.19.3",
+        "@testing-library/react": "^16.3.0",
+        "@testing-library/user-event": "^14.6.1",
+        "@types/node": "^26.0.0",
+        "@types/react": "^19.0.0",
+        "@types/react-dom": "^19.0.0",
+        "eslint": "^9.0.0",
+        "eslint-config-next": "^16.0.0",
+        "jsdom": "^26.1.0",
+        "typescript": "^5.9.0",
+        "vitest": "^3.0.0"
+      }
+    },
+    {
+      "path": "package.json",
+      "name": "activityos",
+      "dependencies": {
+        "@prisma/client": "^6.19.3"
+      },
+      "devDependencies": {
+        "@types/node": "^26.0.0",
+        "dotenv": "^16.4.7",
+        "prisma": "^6.19.0",
+        "turbo": "^2.5.0",
+        "tsx": "^4.19.0",
+        "typescript": "^5.9.0"
+      }
+    },
+    {
+      "path": "packages/student-validation/package.json",
+      "name": "@activityos/student-validation",
+      "dependencies": {
+        "validator": "^13.15.35"
+      },
+      "devDependencies": {
+        "vitest": "^3.0.0"
+      }
+    }
+  ],
+  "previousManifest": {
+    "path": "docs/stage7c6b-deployment-source-manifest.json",
+    "sha256": "b538db8519c18881ebc2044cfb2672a7e9e5854228b24d1fba6276cfda5d2fb6",
+    "all290EntriesMatchedBeforePreparation": true,
+    "unexpectedDrift": [],
+    "intentionalDrift": [
+      {
+        "path": "docs/stage7c6b-pilot-compatibility-approval.md",
+        "beforeSha256": "fed36638cad5b376f53382da6893b067738d06a8cc1f5ba1bb5c0178b895804d",
+        "afterSha256": "07ff0ca062979cadd75e29a4d20b13ba0763c333462ef8da000d5eadc9e27625",
+        "originalContentPrefixPreserved": true
+      }
+    ]
+  },
+  "reviewRequired": [
+    "apps/api/test/attendance-history-protection.e2e-spec.ts",
+    "apps/api/test/compatibility-plan.e2e-spec.ts",
+    "apps/api/test/helpers/make-up-attendance-fixture.ts",
+    "apps/web/e2e/make-up-bookings-isolated.spec.ts",
+    "apps/web/src/app/globals.css",
+    "apps/web/src/app/make-up-bookings/[id]/page.tsx",
+    "apps/web/src/app/make-up-bookings/page.tsx",
+    "apps/web/src/components/booking-confirm-dialog.tsx",
+    "apps/web/src/components/class-session-attendance.test.tsx",
+    "apps/web/src/components/make-up-booking-form.tsx",
+    "apps/web/src/components/make-up-booking-management.tsx",
+    "apps/web/src/components/make-up-bookings.test.tsx",
+    "apps/web/src/components/management-shell.tsx",
+    "apps/web/src/components/student-credit-balance.tsx",
+    "apps/web/src/components/student-details.tsx",
+    "apps/web/src/lib/booking-api.ts",
+    "apps/web/src/lib/directory-query-state.ts",
+    "apps/web/src/lib/management-api.ts",
+    "docs/make-up-booking-stage7c.md",
+    "docs/make-up-booking-stage7c6a-readiness.md",
+    "docs/make-up-booking-stage7c6a-remediation.md",
+    "docs/make-up-booking-stage7c6b-preflight.md",
+    "docs/make-up-booking-stage7c6c-pilot-approval.md",
+    "docs/stage7c-deployment-source-manifest.json",
+    "docs/stage7c-pilot-compatibility-dry-run.json",
+    "docs/stage7c-pilot-compatibility-input.json",
+    "docs/stage7c6b-deployment-source-manifest.json",
+    "docs/stage7c6b-historical-replay-proposal.md",
+    "docs/stage7c6b-pilot-compatibility-approval.json",
+    "docs/stage7c6b-pilot-compatibility-approval.md",
+    "docs/stage7c6c-compatibility-dry-run.json",
+    "docs/stage7c6c-compatibility-proposal.json",
+    "prisma/migrations/20261111200000_make_up_attendance_history_protection/migration.sql",
+    "scripts/stage7c-compatibility-plan.mjs",
+    "scripts/stage7c-source-manifest.mjs",
+    "docs/stage7c6c-source-freeze-candidate.json"
+  ],
+  "ignoredArtifacts": {
+    "self": "docs/stage7c-deployment-source-manifest.json",
+    "generated": [
+      "node_modules/",
+      ".next/",
+      "dist/",
+      "test-results/",
+      "*.tsbuildinfo"
+    ],
+    "localSecrets": [
+      ".env",
+      ".env.* (except .env.example)",
+      "private keys",
+      "database dumps"
+    ],
+    "runtime": "Supply the existing approved connection through environment; never archive credentials."
+  },
+  "selfExcludedToAvoidCircularHash": "docs/stage7c6c-source-freeze-candidate.json",
+  "selfHashStoredIn": "external C6C evidence/source-freeze-verification.json",
+  "policyProposal": {
+    "allow": 3,
+    "deny": 33,
+    "administratorPending": 36,
+    "mappingsAuthorized": 0
+  },
+  "verificationScope": "Application/schema/migrations/dependencies unchanged from tested C6AR clean export. Only approval documentation/artifacts changed; no test rerun claimed."
+}

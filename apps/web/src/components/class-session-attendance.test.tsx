@@ -374,3 +374,10 @@ describe('Roster changes while attendance is saving', () => {
   expect(screen.getByText('Unsaved choices for removed participants discarded. Saved attendance history is unchanged.')).toBeTruthy();expect(api.patches()).toHaveLength(1);
  });
 });
+
+
+describe('Mixed booking and regular roster presentation',()=>{
+ it('shows both source labels while retaining all four status controls',async()=>{
+  const base=createSnapshot({records:[null,null]});const snapshot:Snapshot={...base,rosterVersion:'a'.repeat(64),participationCounts:{regular:1,makeUp:1},records:base.records.map((r,i)=>i?{...r,enrollmentId:null,bookingId:'booking-1',participantType:'MAKE_UP_BOOKING'}:{...r,participantType:'REGULAR_ENROLLMENT'})};mockApi(snapshot);render(<ClassSessionAttendance sessionId="session-1"/>);await ready();expect(screen.getByText('Enrollment record preserved')).toBeTruthy();expect(screen.getByText('Make-up booking',{exact:true})).toBeTruthy();expect(screen.getAllByRole('radio')).toHaveLength(8);expect(submitButton()).toHaveProperty('disabled',true);
+ });
+});

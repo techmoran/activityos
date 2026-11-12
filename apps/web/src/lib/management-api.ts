@@ -19,7 +19,7 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
 }
 
 export type PaginationMetadata = { page: number; pageSize: number; totalRecords: number; totalPages: number };
-export type PaginatedResult<T> = { data: T[]; pagination: PaginationMetadata };
+export type PaginatedResult<T> = { data: T[]; pagination: PaginationMetadata; asOf?: string };
 
 export async function apiRequestPaginated<T>(path: string, init?: RequestInit): Promise<PaginatedResult<T>> {
   const response = await fetch(`${API_URL}${path}`, { cache: 'no-store', ...init });
@@ -29,6 +29,7 @@ export async function apiRequestPaginated<T>(path: string, init?: RequestInit): 
   const pagination = body?.pagination as PaginationMetadata | undefined;
   return {
     data,
+    ...(typeof body?.asOf === 'string' ? { asOf: body.asOf } : {}),
     pagination: pagination ?? { page: 1, pageSize: 25, totalRecords: data.length, totalPages: data.length ? 1 : 0 },
   };
 }

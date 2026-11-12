@@ -1,0 +1,70 @@
+{
+  "formatVersion": 1,
+  "purpose": "Non-executable provisioning approval package; no administrator evidence or execution authority verified",
+  "expectedDatabase": "activityos",
+  "expectedSchema": "public",
+  "expectedPostgreSQLVersion": "17.11",
+  "organizationId": "e0fbc43b-b467-4927-9b94-eaf4f8150195",
+  "organizationName": "Demo Dance Academy",
+  "policyVersionReference": "Stage 7C.6C compatibility proposal, exact-byte artifact",
+  "policyPath": "docs/stage7c6c-compatibility-proposal.json",
+  "policySha256": "33077667a80c1237f233b8cf4e6b72353ef20b2c03a6fbfd38e7f8abfb9f9adc",
+  "policyDecisionStatus": "OWNER_REPORTED_3_ALLOW_33_DENY",
+  "administratorEvidenceStatus": "PENDING VERIFICATION",
+  "ageRestrictionStatus": "NOT SPECIFIED; PENDING VERIFICATION",
+  "skillLevelRestrictionStatus": "NOT SPECIFIED; PENDING VERIFICATION",
+  "exceptionsStatus": "NOT SPECIFIED; PENDING VERIFICATION",
+  "provisioningAuthorizationStatus": "NOT AUTHORIZED",
+  "executionAllowed": false,
+  "mappingsAuthorized": 0,
+  "mappings": [
+    {
+      "sourceClassGroupId": "1c77a299-967f-4173-9876-4e2248135840",
+      "sourceClassGroupName": "Bharatanatyam \u00b7 Intermediate",
+      "destinationClassGroupId": "1c77a299-967f-4173-9876-4e2248135840",
+      "destinationClassGroupName": "Bharatanatyam \u00b7 Intermediate",
+      "intent": "ENABLE",
+      "reportedAdministratorDecision": "ALLOW",
+      "independentlyVerified": false
+    },
+    {
+      "sourceClassGroupId": "78e76b7d-5f84-41f6-9f87-a1404eb577a3",
+      "sourceClassGroupName": "Contemporary Dance",
+      "destinationClassGroupId": "78e76b7d-5f84-41f6-9f87-a1404eb577a3",
+      "destinationClassGroupName": "Contemporary Dance",
+      "intent": "ENABLE",
+      "reportedAdministratorDecision": "ALLOW",
+      "independentlyVerified": false
+    },
+    {
+      "sourceClassGroupId": "815f0900-9075-4e87-b1cf-e23bc1ac0ef6",
+      "sourceClassGroupName": "Bharatanatyam \u00b7 Beginners",
+      "destinationClassGroupId": "815f0900-9075-4e87-b1cf-e23bc1ac0ef6",
+      "destinationClassGroupName": "Bharatanatyam \u00b7 Beginners",
+      "intent": "ENABLE",
+      "reportedAdministratorDecision": "ALLOW",
+      "independentlyVerified": false
+    }
+  ],
+  "otherDirections": "DENY by absent or disabled pair; all 33 reported DENY, not independently verified",
+  "preconditions": [
+    "Verify administrator identity/authority and original approval evidence bound to exact policy hash",
+    "Obtain explicit age/skill/exception confirmation or documented no-additional-restrictions statement; no inference from silence",
+    "Obtain separate provisioning execution authorization and reviewed executor",
+    "Deploy schema only under a separate migration authorization; current original compatibility table absent",
+    "Reconfirm database/org/6 active group identities, approved expected prior state and no enabled direction outside the three allowed pairs",
+    "Use organization-first transaction and sorted group/pair locks; abort on unexpected prior rows or drift"
+  ],
+  "expectedInitialChangesIfEmpty": {
+    "insert": 3,
+    "update": 0,
+    "delete": 0
+  },
+  "expectedRepeatedDesiredState": {
+    "insert": 0,
+    "update": 0,
+    "noOp": 3
+  },
+  "reversal": "Separately authorized disable of exact newly inserted IDs or restore approved prior enabled state with expected-state assertions; never delete history",
+  "auditRecord": "Retain administrator evidence reference, policy/plan hashes, execution authorization, operator, transaction result, exact pre/post row IDs/values/timestamps and counts"
+}

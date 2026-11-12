@@ -909,3 +909,209 @@ manual-review cases; no automated repair workflow is part of C4. No C5 work bega
 - `apps/api/src/attendance/attendance-participation.service.ts`
 - `apps/api/test/make-up-attendance.e2e-spec.ts`
 - `prisma/migrations/20261111120000_make_up_attendance_participation/migration.sql`
+
+## Stage 7C.5 — Provider Admin make-up booking UI
+
+### Scope and navigation
+
+Implemented frontend-only booking management against the existing C2B/C3 APIs and
+C4 attendance contract. No backend application code, Prisma model, migration SQL,
+production guard or existing attendance business rule was changed. The starting
+working tree was clean on main at `e2f6f28`; the committed C4 checkpoint is preserved.
+
+New routes:
+
+- `/make-up-bookings`: paginated booking history with student, class-group, status
+  and optional persisted session-ID filters; selected-student balance and booking.
+- `/make-up-bookings/[id]`: scoped booking receipt/detail, current destination,
+  source credit/expiration, immutable events/ledger, cancellation and attendance links.
+
+Students have a Make-up Bookings section linking to their filtered workspace.
+The existing credit-balance card and management sidebar also link to bookings.
+Original navigation ordering and the student, credit, absence, calendar and
+attendance workflows remain intact. Existing panels, forms, lookup controls and
+shared pagination are reused without adding dependencies or a design system.
+
+### API reuse and bounded reads
+
+- `GET /students/lookup` and `/class-groups/lookup`: bounded searchable selectors.
+  Student ALL is still represented by an omitted status, not `status=ALL`.
+- `GET /students/:id`: selected student identity in server organization context.
+- `GET /students/:id/make-up-credit-balance`: authoritative displayed balance.
+- `GET /make-up-credits?studentId=...`: bounded 25-row credit selection pages,
+  original expirations and server-provided availability/status; unavailable credits
+  are disabled. No balance is calculated from a partial client list.
+- `GET /make-up-bookings/eligible-sessions`: date-bounded, paginated eligibility,
+  effective destination timezone/time, instructor and returned remaining capacity.
+- `POST /make-up-bookings`: explicit confirmation and server receipt.
+- `GET /make-up-bookings` and `GET /make-up-bookings/:id`: paginated history/detail.
+- `POST /make-up-bookings/:id/cancel`: only `STUDENT_REQUEST` semantics.
+
+The shared paginated client now preserves the existing optional server `asOf`
+metadata. Upcoming-confirmed labels use that snapshot timestamp. The shared URL
+utility adds classGroupId/destinationSessionId while preserving unrelated queries.
+Filters run on the backend; list/search/credit selectors never fetch an unlimited
+collection. Pagination and URL state survive refresh, and backend page correction
+is reflected in the URL. Selected groups outside the first lookup page retain
+their filter identity without calling the mirror-synchronizing class-group detail
+endpoint. Their name is taken from a returned booking/lookup; otherwise the UI uses
+an explicitly generic Selected class group option until a lookup resolves it.
+
+The session filter currently accepts a persisted session UUID; Calendar links and
+booking details identify the exact session. A dedicated searchable session picker
+is not added because the booking contract has no such lookup. Only existing
+persisted eligible sessions can be booked; the UI does not create sessions or book
+virtual projections. No unsafe backend operation was introduced to fill these gaps.
+
+### Confirmation, retry and cancellation
+
+Confirmation shows the student, destination class/time/timezone, credit ID and
+original expiration. Mutation locks synchronously prevent duplicate clicks. No
+booking is optimistically marked confirmed. A successful receipt refreshes booking
+history, credit options and the existing balance card; prior eligibility is
+invalidated and the next selected credit gets a fresh eligibility request.
+
+A command UUID is retained in sessionStorage by exact command identity across
+retry, dialog close and reload. Writes have a 15-second timeout; uncertain results
+keep that key for safe server idempotent replay. Cancellation also retains/fixes
+the original reason once attempted, preventing retries from changing semantics.
+Keys are cleared only after a confirmed successful response. Recovered confirmation
+receipts display the booking's actual returned status, including a booking that
+was subsequently cancelled, rather than falsely presenting it as currently confirmed.
+
+409 responses preserve selection and explain possible seat, credit or booking
+changes. Refresh/reselection remains available; the server revalidates every
+command. 403/503 responses show an unavailable state and disable mutations without
+workarounds. The client supplies no tenant authority, actor identity, guard bypass
+or provider-refund selector. The existing loopback/development API guards are
+unchanged; production mutations were verified to return a real 403 even with the
+local administration flag enabled.
+
+Cancellation requires a reason and explicit confirmation. Expected restoration,
+late forfeiture and restored-but-immediately-expired warnings come from server
+metadata, not browser timing calculations. The 24-hour rule and unchanged original
+expiration are explained. The actual cancellation receipt determines the success
+message; balances are fetched again. Provider refunds remain exclusively in the
+existing guarded class-session cancellation workflow.
+
+### Attendance integration
+
+The existing C4 workspace already displays REGULAR_ENROLLMENT and MAKE_UP_BOOKING
+rows and separate source counts. Its production code was retained unchanged.
+A mixed-roster presentation regression was added; real-browser acceptance exercised
+the actual initialize -> serialized autosave -> all-marked submit workflow.
+Existing Present/Absent/Late/Excused, retry, revision conflict, local-choice
+preservation and explicit roster synchronization behavior is retained.
+
+An isolated draft linked to enrollment A while B became authoritative displayed
+Roster needs manual review and blocked submission. No saved Enrollment reference
+was replaced, and no manual reconciliation workflow was added. Submitted make-up
+attendance made ordinary booking cancellation unavailable in the real UI.
+
+### Executed verification
+
+| Verification | Result |
+|---|---|
+| Stage 7B/C1 credit and ledger foundation regression | 107 passed, four suites |
+| Stage 7C.3 cancellation/enrollment/session regression | 58 passed, three suites |
+| Stage 7C.2A cross-writer concurrency | 20 passed |
+| Stage 7C.2B booking API | 36 passed |
+| Stage 7C.4 attendance integration | 27 passed |
+| Stage 7A absence APIs | 24 passed |
+| Attendance foundation/workspace | 28 passed, two suites |
+| Attendance reporting | 15 passed |
+| API unit tests | 168 passed, 20 suites |
+| Full web tests | 179 passed, 17 files |
+| Real Chromium acceptance | 3 passed |
+| Prisma validation, API/web lint and TypeScript | Passed |
+| API external-output and web production builds | Passed |
+| Tracked and untracked/new-file whitespace checks | Passed |
+
+Total distinct executed cases: 765 (415 isolated PostgreSQL integration, 168 API
+unit, 179 web unit and 3 real-browser scenarios). Reruns are not counted again.
+The 23 booking component cases cover bounded credit/eligible/history reads,
+filters, server balances, empty/loading states, confirmation, duplicate clicks,
+uncertain/idempotent retries, 409/403/404, immutable details, cancellation warnings
+and outcomes, keyboard modal behavior, recovered receipts and restored filter identity.
+The additional mixed-roster regression retains all four controls per student.
+
+Browser acceptance used real API responses against a newly cloned PostgreSQL 17.11
+database `activityos_stage7b1_test_stage7b2_stage7b3_c1_5_browser_111112`:
+
+1. Student profile -> booking -> actual credit debit/history -> mixed attendance
+   initialization/marking/submission -> submitted cancellation restriction -> a
+   second late booking/cancellation with forfeiture -> advance cancellation with
+   restoration and verified seat release -> visible historical identity conflict.
+2. 390px mobile history, URL filtering/reload/refresh, keyboard navigation and
+   no horizontal page overflow.
+3. A real isolated API running production guards returned 403; the UI displayed
+   the permission state and disabled retry. Only that isolated command was forwarded
+   to the production-mode test API; its response was not fabricated.
+
+One initial browser assertion matched a hidden status `<option>` instead of the
+visible booking card. The selector was narrowed; the final complete three-scenario
+run passed. Component test selectors and one unsupported Testing Library type
+option were corrected; no test was disabled or assertion removed. The original
+normal Playwright configuration was not used because it may reuse protected ports.
+The new test requires explicit evidence/configuration, checks the guarded isolated
+API processes, and rejects browser requests to ports 3000/4000.
+
+Evidence and reproducible isolated launch/fixture/configuration scripts are retained:
+`/Users/rrishiraj/ActivityOS-backups/stage7c5-20261112T043705Z`.
+The basename is UTC; execution occurred on November 11 in America/Los_Angeles.
+API ports 4405/4406 and a copied web instance on 3305 were used, with separate
+build output and an external C4 client override. The test bootstrap positively
+verified the isolated database name/version before listening and permitted CORS
+only for the isolated web origin. No application CORS/security configuration changed.
+All three isolated process groups were stopped after acceptance; their databases,
+synthetic audit fixtures, logs and backups were retained. Original API/web processes
+were never used for write acceptance or restarted.
+
+Screenshots were captured and desktop/mobile layouts inspected:
+
+- `booking-confirmed.png`
+- `mixed-attendance-submitted.png`
+- `cancellation-restored.png`
+- `historical-roster-conflict.png`
+- `mobile-booking-history.png`
+- `production-permission-state.png`
+
+### Original preservation and remaining deployment boundary
+
+Before/after canonical snapshots and schema inventories compare exactly for all
+21 application datasets, including 32 sessions, 36 session-history records,
+42 enrollments, 9 sheets, 27 regular attendance records and 42 attendance events.
+All 15 successful migration checksums match; both C1 and C4 remain pending.
+All 21 original protection triggers remain enabled with unchanged definitions.
+All 18 original generated-client files and all 15 pre-existing backup archives
+retain their hashes. PostgreSQL remains 17.11, database activityos/schema public.
+Port 4000 remains owned by API PID 34259 with health 200; its parent watcher 12355
+remains paused. No source API, schema, migration, original record or backup was
+changed. No commit or push occurred.
+
+GO for a separately authorized Stage 7C.6 deployment-readiness review. NO-GO for
+original deployment until that review, backup/restore verification, explicit
+migration authorization and controlled client/runtime cutover. Production auth/RBAC
+is still required before exposing mutations outside the temporary development
+boundary. Manual historical roster reconciliation, virtual-session booking,
+Parent Portal, a dedicated session picker and deeper make-up reporting remain
+outside this milestone. No Stage 7C.6 implementation or deployment began.
+
+### Stage 7C.5 exact changed-file inventory
+
+- `apps/web/src/app/globals.css`
+- `apps/web/src/components/class-session-attendance.test.tsx`
+- `apps/web/src/components/management-shell.tsx`
+- `apps/web/src/components/student-credit-balance.tsx`
+- `apps/web/src/components/student-details.tsx`
+- `apps/web/src/lib/directory-query-state.ts`
+- `apps/web/src/lib/management-api.ts`
+- `docs/make-up-booking-stage7c.md`
+- `apps/web/e2e/make-up-bookings-isolated.spec.ts`
+- `apps/web/src/app/make-up-bookings/[id]/page.tsx`
+- `apps/web/src/app/make-up-bookings/page.tsx`
+- `apps/web/src/components/booking-confirm-dialog.tsx`
+- `apps/web/src/components/make-up-booking-form.tsx`
+- `apps/web/src/components/make-up-booking-management.tsx`
+- `apps/web/src/components/make-up-bookings.test.tsx`
+- `apps/web/src/lib/booking-api.ts`

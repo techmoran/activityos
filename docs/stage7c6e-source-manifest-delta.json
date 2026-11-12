@@ -1,0 +1,41 @@
+{
+  "purpose": "Manifest additions for human review only; does not modify frozen candidate or authorize execution",
+  "baseCandidate": {
+    "path": "docs/stage7c6c-source-freeze-candidate.json",
+    "sha256": "031c80cc6e2ed16bb5f4b056f00c60c6841c634ae9a72561b5cb232d935a9788",
+    "entriesVerifiedUnchanged": 294
+  },
+  "gitHead": "e2f6f289f0ef8be34529bc1cce395a25adac1edf",
+  "manifestDeltaApprovalStatus": "REVIEW REQUIRED",
+  "additions": [
+    {
+      "path": "docs/stage7c6e-administrator-approval-record.md",
+      "sha256": "66adb6fad7407eb3bd1b284f549ba92bfa77165e20e1f1133812779ca1e834c1",
+      "bytes": 14093,
+      "category": "approval-documentation",
+      "administratorEvidenceStatus": "PENDING VERIFICATION"
+    },
+    {
+      "path": "docs/stage7c6e-provisioning-approval-plan.json",
+      "sha256": "705b354925d15f7d016bebb53133812ddec5d5bf8298de990593d436b61dcfb4",
+      "bytes": 3568,
+      "category": "non-executable-approval-plan",
+      "administratorEvidenceStatus": "PENDING VERIFICATION"
+    }
+  ],
+  "supplementalArtifactOutsideBaseRequiringReview": [
+    {
+      "path": "docs/make-up-booking-stage7c6d-recovery-readiness.md",
+      "sha256": "52809944389e01961f0592e16e6d2d2aabae5d1d4e613a9a05e7c9ca7205624e",
+      "category": "recovery-verification-documentation"
+    }
+  ],
+  "selfAddition": {
+    "path": "docs/stage7c6e-source-manifest-delta.json",
+    "sha256": "External closure evidence only; excluded here to avoid recursive hash"
+  },
+  "modifiedBaseEntries": [],
+  "removedBaseEntries": [],
+  "existingApprovalArtifactsModified": false,
+  "futureSteps": "Review these additions, verify administrator evidence/restrictions separately, then explicitly approve a versioned source manifest update; do not silently regenerate the 294-entry candidate."
+}

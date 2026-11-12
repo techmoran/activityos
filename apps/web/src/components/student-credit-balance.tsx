@@ -19,6 +19,7 @@ export function StudentCreditBalance({ studentId }: { studentId: string }) {
       {data.expiryPostingPendingCount > 0 && <p>{data.expiryPostingPendingCount} expired credit(s) await ledger posting. They are already unavailable.</p>}
       <p>As of {creditDate(data.asOf)} · Expired totals include credits awaiting posting.</p>
     </>}
+    <Link href={`/make-up-bookings?studentId=${studentId}`}>Make-up bookings →</Link> ·
     <Link href={`/make-up-credits?studentId=${studentId}`}>View credit history →</Link>
   </section>;
 }

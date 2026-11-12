@@ -1,0 +1,32 @@
+{
+  "expectedDatabase": "activityos",
+  "organizationId": "e0fbc43b-b467-4927-9b94-eaf4f8150195",
+  "policyPath": "docs/stage7c6c-compatibility-proposal.json",
+  "policySha256": "33077667a80c1237f233b8cf4e6b72353ef20b2c03a6fbfd38e7f8abfb9f9adc",
+  "purpose": "Read-only revalidation; not a provisioning executor or authorization",
+  "administratorApprovalStatus": "CONFIRMED AS REPORTED THROUGH CHATGPT; NOT INDEPENDENTLY IDENTITY-VERIFIED",
+  "administratorName": "PENDING",
+  "administratorApprovalTimestamp": "PENDING",
+  "authorityStatus": "CONFIRMED AS REPORTED; NOT INDEPENDENTLY VERIFIED",
+  "ageRestrictionStatus": "EXPLICITLY REPORTED: no additional age restrictions beyond existing enrollment eligibility",
+  "skillRestrictionStatus": "EXPLICITLY REPORTED: no additional skill-level restrictions beyond existing enrollment eligibility",
+  "executionAllowed": false,
+  "mappingsAuthorized": 0,
+  "mappings": [
+    {
+      "sourceClassGroupId": "1c77a299-967f-4173-9876-4e2248135840",
+      "destinationClassGroupId": "1c77a299-967f-4173-9876-4e2248135840",
+      "intent": "ENABLE"
+    },
+    {
+      "sourceClassGroupId": "78e76b7d-5f84-41f6-9f87-a1404eb577a3",
+      "destinationClassGroupId": "78e76b7d-5f84-41f6-9f87-a1404eb577a3",
+      "intent": "ENABLE"
+    },
+    {
+      "sourceClassGroupId": "815f0900-9075-4e87-b1cf-e23bc1ac0ef6",
+      "destinationClassGroupId": "815f0900-9075-4e87-b1cf-e23bc1ac0ef6",
+      "intent": "ENABLE"
+    }
+  ]
+}
