@@ -133,3 +133,30 @@ button,input{font:inherit}button,a{-webkit-tap-highlight-color:transparent}butto
 
 /* Booking workflows reuse the existing panels, forms and pagination. */
 .booking-section{margin-top:20px}.booking-cards{list-style:none;margin:16px 0;padding:0;display:grid;gap:12px}.booking-cards>li{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:16px;border:1px solid #e8e7ee;border-radius:10px}.booking-cards p{margin:6px 0;color:#666579;font-size:12px}.booking-field{display:grid;gap:8px;margin:14px 0;font-size:13px}.booking-field select,.booking-field textarea{width:100%;padding:10px;border:1px solid #e8e7ee;border-radius:7px;font:inherit}.booking-field textarea{min-height:80px}.booking-dialog{max-height:85dvh;overflow:auto;overflow-wrap:anywhere}.booking-dialog p{font-size:13px;line-height:1.6}.booking-section .secondary-button,.booking-cards .secondary-button{display:inline-flex;align-items:center;justify-content:center}.booking-section a:focus-visible,.booking-cards a:focus-visible{outline:2px solid #7654d8;outline-offset:3px}@media(max-width:640px){.booking-cards>li{align-items:stretch;flex-direction:column}.booking-cards .primary-button,.booking-cards .secondary-button{width:100%}.booking-section .credit-links{flex-wrap:wrap}.booking-field select{max-width:100%}.booking-dialog .modal-actions{flex-wrap:wrap}}
+
+/* Policy controls reuse workspace panels; confirmations remain inline and explicit. */
+.policy-preview, .policy-confirmation { margin-top: 18px; padding: 16px; border: 1px solid var(--border, #e2e8f0); border-radius: 12px; background: var(--surface, #f8fafc); }
+.policy-history-entry { padding: 16px 0; border-top: 1px solid var(--border, #e2e8f0); }
+.policy-panel p, .policy-panel dd, .policy-preview dd { overflow-wrap: anywhere; }
+.policy-panel input:not([type="checkbox"]), .policy-panel textarea { max-width: 100%; }
+.workspace-policies > .workspace-section-body > .policy-panel { box-shadow: none; border: 0; }
+@media (max-width: 640px) { .policy-confirmation .modal-actions { flex-wrap: wrap; } }
+
+.policy-panel .management-form { display: grid; gap: 12px; margin-top: 20px; }
+.policy-panel .management-form > small { display: block; line-height: 1.5; }
+.policy-panel .management-form .policy-enable-row { display: flex; flex-direction: row; align-items: center; gap: 10px; }
+.policy-panel .management-form .policy-enable-row input { width: auto; margin: 0; flex: 0 0 auto; }
+
+.settings-hub { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 20px; }
+.settings-card { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 24px; color: inherit; text-decoration: none; }
+.settings-card h2 { font-size: 18px; margin: 0; }
+.settings-card p { margin: 0; line-height: 1.6; color: var(--text-secondary, #64748b); }
+.settings-card-action { display: flex; gap: 8px; align-items: center; margin-top: auto; color: #7950d8; font-weight: 600; }
+a.settings-card:hover, a.settings-card:focus-visible { border-color: #9675e6; }
+.settings-card-placeholder { background: #fafafd; }
+.organization-policy-page .welcome-row { align-items: flex-start; }
+.policy-create-form { display: grid; gap: 16px; }
+.policy-create-form .policy-enable-row { display: flex; flex-direction: row; align-items: center; gap: 10px; }
+.policy-create-form input[type="checkbox"], .policy-create-form input[type="radio"] { width: auto; margin: 0; }
+.organization-policy-page .attendance-report-table td { vertical-align: top; }
+@media (max-width: 640px) { .organization-policy-page .welcome-row { flex-direction: column; gap: 14px; } .policy-create-form .modal-actions { flex-wrap: wrap; } }

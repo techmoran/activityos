@@ -1,0 +1,98 @@
+import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+const evidence = process.env.ACTIVITYOS_SETTINGS_E2E;
+const fixture = evidence ? JSON.parse(readFileSync(path.join(evidence, 'browser-fixture.json'), 'utf8')) : null;
+const api = 'http://127.0.0.1:4537/api/v1';
+test.skip(!evidence, 'Requires an explicitly prepared isolated settings database and runtimes.');
+test.describe.configure({ mode: 'serial' });
+test.beforeAll(() => {
+  expect(fixture.database).toMatch(/^activityos_7d2c_test_/);
+  const pid = readFileSync(path.join(evidence!, 'api.pid'), 'utf8').trim();
+  expect(execFileSync('ps', ['-p', pid, '-o', 'command='], { encoding: 'utf8' })).toContain(path.join(evidence!, 'isolated-api.cjs'));
+});
+test.beforeEach(async ({ page, baseURL }) => {
+  expect(baseURL).toBe('http://127.0.0.1:3437');
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (['3000', '4000'].includes(url.port)) throw Error('Protected runtime access forbidden');
+    return route.continue(); // Real HTTP responses; no response mocking.
+  });
+});
+test('hub, single save, persistence, timed activation and inherited policy', async ({ page, request }) => {
+  await page.goto('/settings');
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+  await expect(page.getByText('Coming Soon', { exact: true })).toHaveCount(5);
+  await expect(page.locator('.settings-card-placeholder a')).toHaveCount(0);
+  await page.getByRole('link', { name: /Absence & Make-up Policy/ }).click();
+  await expect(page).toHaveURL(/\/settings\/absence-make-up-policy$/);
+  const active = page.getByRole('region', { name: 'Active Policy', exact: true });
+  const scheduled = page.getByRole('region', { name: 'Scheduled Policies', exact: true });
+  const history = page.getByRole('region', { name: 'Policy History', exact: true });
+  await expect(active.getByText('Version 1', { exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: '+ New Policy', exact: true }).click();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // Native picker uses the organization's LA timezone, despite this browser being Tokyo.
+  const boundary = Math.ceil((Date.now() + 15000) / 60000) * 60000;
+  const local = new Intl.DateTimeFormat('sv-SE', { timeZone: fixture.org.timezone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(boundary));
+  await page.getByRole('button', { name: '+ New Policy', exact: true }).click();
+  await page.getByLabel('Effective From date').fill(local.slice(0, 10));
+  await page.getByLabel('Effective From time').fill(local.slice(11, 16));
+  await page.getByLabel('Minimum Notice (Hours)').fill('36');
+  await page.getByLabel('Enable Make-up Credits').check();
+  const posts: string[] = [];
+  page.on('request', r => { if (r.method() === 'POST' && r.url().endsWith('/organization/credit-policy-versions')) posts.push(r.postData()!); });
+  const saved = page.waitForResponse(r => r.url() === api + '/organization/credit-policy-versions' && r.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Create Policy', exact: true }).click();
+  expect((await saved).status()).toBe(201);
+  expect(posts).toHaveLength(1);
+  expect(JSON.parse(posts[0]).effectiveFrom).toBe(new Date(boundary).toISOString());
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(scheduled.getByText('Version 2', { exact: true })).toBeVisible();
+  await expect(active.getByText('Version 1', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(scheduled.getByText('Version 2', { exact: true })).toBeVisible();
+  const versionsBefore = (await (await request.get(api + '/organization/credit-policy-versions')).json()).data;
+  // Wait for the real server boundary, not a mocked browser clock. UI refreshes read-only.
+  await expect(active.getByText('Version 2', { exact: true })).toBeVisible({ timeout: 85000 });
+  await expect(history.getByText('Version 1', { exact: true })).toBeVisible();
+  expect((await (await request.get(api + '/organization/credit-policy-versions')).json()).data).toEqual(versionsBefore);
+  const inherited = (await (await request.get(`${api}/class-groups/${fixture.group.id}/credit-policy`)).json()).data;
+  expect(inherited.source).toBe('ORGANIZATION');
+  expect(inherited.resolvedPolicy.minimumNoticeHours).toBe(36);
+  expect(inherited.resolvedPolicy.creditsEnabled).toBe(true);
+  await expect(history.getByRole('button', { name: /edit|delete/i })).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: path.join(evidence!, 'settings-policy-mobile.png'), fullPage: true });
+});
+test('real backend rejection is visible and DST gaps and folds require valid explicit input', async ({ page, request }) => {
+  const created = await request.post(api + '/organization/credit-policy-versions', { data: { effectiveFrom: '2035-01-01T08:00:00Z', minimumNoticeHours: 24, creditsEnabled: true, eligibleAbsenceStatuses: ['ABSENT', 'EXCUSED'], creditQuantity: 1, creditLifetimeDays: 30 } });
+  expect(created.status()).toBe(201);
+  await page.goto('/settings/absence-make-up-policy');
+  await page.getByRole('button', { name: '+ New Policy', exact: true }).click();
+  await page.getByLabel('Effective From date').fill('2034-01-01');
+  await page.getByLabel('Effective From time').fill('09:00');
+  const rejected = page.waitForResponse(r => r.url().endsWith('/organization/credit-policy-versions') && r.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Create Policy', exact: true }).click();
+  expect((await rejected).status()).toBe(409);
+  await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
+  await page.getByLabel('Effective From date').fill('2027-03-14');
+  await page.getByLabel('Effective From time').fill('02:30');
+  await page.getByRole('button', { name: 'Create Policy', exact: true }).click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('does not exist');
+  await page.getByLabel('Effective From date').fill('2037-11-01');
+  await page.getByLabel('Effective From time').fill('01:30');
+  await page.getByRole('button', { name: 'Create Policy', exact: true }).click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('occurs twice');
+  await page.getByRole('radio', { name: /Later/ }).check();
+  const saved = page.waitForResponse(r => r.url().endsWith('/organization/credit-policy-versions') && r.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Create Policy', exact: true }).click();
+  expect((await saved).status()).toBe(201);
+  expect((await saved).request().postDataJSON().effectiveFrom).toBe('2037-11-01T09:30:00.000Z');
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Scheduled Policies' }).getByText('Version 4', { exact: true })).toBeVisible();
+});

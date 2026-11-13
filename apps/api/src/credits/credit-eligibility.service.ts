@@ -1,3 +1,4 @@
+import { recordedPolicy } from '../credit-policies/policy-resolver';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { AbsenceRequest, AttendanceRecord, Prisma } from '@prisma/client';
 
@@ -52,8 +53,8 @@ export class CreditEligibilityService {
     const asOf = clock.asOf;
     const blockers: CreditBlocker[] = [];
     const add = (code: string, message: string) => blockers.push(creditBlocker(code, message));
-    const policy = await tx.organizationMakeUpPolicyVersion.findFirst({ where: { id: a.policyVersionId, organizationId } });
-    const approval = policy?.creditsEnabled === null ? await tx.legacyCreditPolicyApproval.findFirst({ where: { policyVersionId: policy.id, organizationId } }) : null;
+    const policy = await recordedPolicy(tx,a);
+    const approval = policy?.scope === 'ORGANIZATION' && policy.creditsEnabled === null ? await tx.legacyCreditPolicyApproval.findFirst({ where: { policyVersionId: policy.id, organizationId } }) : null;
     const existingCredit = await tx.makeUpCredit.findFirst({ where: { organizationId, absenceRequestId: a.id } });
     if (a.state !== 'ACKNOWLEDGED') add('ABSENCE_NOT_ACKNOWLEDGED', 'Acknowledge this absence before issuing a credit.');
     if (!policy) add('CREDIT_RULES_UNCONFIRMED', 'The recorded policy could not be verified.');
@@ -81,6 +82,6 @@ export class CreditEligibilityService {
       if (periods.length > 1) add('ENROLLMENT_AMBIGUOUS', 'Multiple enrollment periods cover the source session start.');
       else if (periods.length !== 1 || periods[0].id !== a.enrollmentId) add('ENROLLMENT_MISMATCH', 'The exact historical enrollment is not valid at the session start.');
     }
-    return { absence: a, policy, approval, session, mark, response: { absenceRequestId: a.id, asOf, eligible: blockers.length === 0, blockers, sourceSessionId: session?.id ?? null, policy: policy ? { id: policy.id, version: policy.version, creditsEnabled: policy.creditsEnabled, creditQuantity: approval?.creditQuantity ?? policy.creditQuantity, creditLifetimeDays: approval?.creditLifetimeDays ?? policy.creditLifetimeDays, legacyApprovalId: approval?.id ?? null } : null, existingCredit } };
+    return { absence: a, policy, approval, session, mark, response: { absenceRequestId: a.id, asOf, eligible: blockers.length === 0, blockers, sourceSessionId: session?.id ?? null, policy: policy ? { id: policy.id, scope: policy.scope, version: policy.version, creditsEnabled: policy.creditsEnabled, creditQuantity: approval?.creditQuantity ?? policy.creditQuantity, creditLifetimeDays: approval?.creditLifetimeDays ?? policy.creditLifetimeDays, legacyApprovalId: approval?.id ?? null } : null, existingCredit } };
   }
 }

@@ -1,3 +1,4 @@
+import { policyClock, policyRule, recordedPolicy, resolvePolicy } from '../credit-policies/policy-resolver';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { AbsenceRequest, AttendanceStatus, OrganizationMakeUpPolicyVersion, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -15,7 +16,7 @@ export function evaluateAbsence(policy:Pick<OrganizationMakeUpPolicyVersion,'id'
   const eligibility=conflict?'INELIGIBLE':!onTime&&!overrideNotice?'PENDING_REVIEW':qualifies?'ELIGIBLE':'ELIGIBLE_PENDING_ATTENDANCE';
   return {eligibility:eligibility as AbsenceRequest['eligibility'],snapshot:{evaluatedAt:asOf.toISOString(),policyVersionId:policy.id,minimumNoticeHours:policy.minimumNoticeHours,eligibleAbsenceStatuses:policy.eligibleAbsenceStatuses,evaluatedStart:occurrence.startsAt.toISOString(),recordedAt:recordedAt.toISOString(),claimedNoticeAt:claimedNoticeAt?.toISOString()??null,deadline:deadline.toISOString(),noticeResult:onTime?'ON_TIME':'LATE',overrideNotice,attendanceVerification:verified?(qualifies?'VERIFIED':'CONFLICT'):'PENDING',attendanceStatus:mark?.status??null,eligibility,creditIssued:false}};
 }
-const relations={student:{select:{id:true,firstName:true,lastName:true,status:true}},classGroup:{select:{id:true,name:true}},policyVersion:true} satisfies Prisma.AbsenceRequestInclude;
+const relations={student:{select:{id:true,firstName:true,lastName:true,status:true}},classGroup:{select:{id:true,name:true}},policyVersion:true,classGroupPolicyVersion:true} satisfies Prisma.AbsenceRequestInclude;
 @Injectable()
 export class AbsenceRequestsService {
   constructor(private readonly prisma:PrismaService,private readonly occurrences:AbsenceOccurrenceService,private readonly policies:AbsencePolicyService){}
@@ -36,7 +37,7 @@ export class AbsenceRequestsService {
   }
   private identity(o:AbsenceOccurrence):Prisma.AbsenceRequestWhereInput{return o.sourceKind==='RECURRING'?{sourceKind:'RECURRING',recurringScheduleId:o.recurringScheduleId,sourceOccurrenceDate:o.sourceOccurrenceDate}:{sourceKind:'SESSION',rootSessionId:o.rootSessionId};}
   private async mark(tx:Prisma.TransactionClient,org:string,studentId:string,sessionId:string|null){if(!sessionId)return null;const record=await tx.attendanceRecord.findFirst({where:{organizationId:org,studentId,classSessionId:sessionId},select:{status:true,attendanceSheet:{select:{status:true}}}});if(record)return {status:record.status,submitted:record.attendanceSheet.status==='SUBMITTED'};const sheet=await tx.attendanceSheet.findFirst({where:{organizationId:org,classSessionId:sessionId},select:{status:true}});return sheet?.status==='SUBMITTED'?{status:null,submitted:true}:null;}
-  private async detail(tx:Prisma.TransactionClient,org:string,id:string){const value=await tx.absenceRequest.findFirst({where:{id,organizationId:org},include:{...relations,events:{orderBy:[{occurredAt:'asc'},{id:'asc'}]}}});if(!value)throw new NotFoundException('Absence request not found');return value;}
+  private async detail(tx:Prisma.TransactionClient,org:string,id:string){const value=await tx.absenceRequest.findFirst({where:{id,organizationId:org},include:{...relations,events:{orderBy:[{occurredAt:'asc'},{id:'asc'}]}}});if(!value)throw new NotFoundException('Absence request not found');return {...value,resolvedPolicy:await recordedPolicy(tx,value)};}
   private async event(tx:Prisma.TransactionClient,row:AbsenceRequest,type:'RECORDED'|'ACKNOWLEDGED'|'REJECTED'|'WITHDRAWN',previous:AbsenceRequest['state']|null,reason:string,evidence:Prisma.InputJsonValue){await tx.absenceMakeUpEvent.create({data:{organizationId:row.organizationId,absenceRequestId:row.id,eventType:type,previousState:previous,newState:row.state,reason,evidence,actorId:null,occurredAt:new Date()}});}
 
   create(dto:RecordAbsenceDto){return this.run(true,async(tx,org)=>{
@@ -49,12 +50,15 @@ export class AbsenceRequestsService {
     if(dto.sessionId&&o.resolvedSessionId!==dto.sessionId)throw new ConflictException({message:`This lesson was rescheduled. Select its replacement session ${o.resolvedSessionId}.`,reasonCode:'REPLACEMENT_REQUIRED',fields:{sessionId:'Use the current replacement session.'}});
     if(o.cancelled)throw new ConflictException({message:'Cancelled lessons cannot receive a new absence request.',reasonCode:'CANCELLED_OCCURRENCE'});
     const enrollment=await this.enrollment(tx,org.id,dto.studentId,o);
-    const recordedAt=new Date(),claimedNoticeAt=dto.claimedNoticeAt?new Date(dto.claimedNoticeAt):null;
+    const recordedAt=await policyClock(tx),claimedNoticeAt=dto.claimedNoticeAt?new Date(dto.claimedNoticeAt):null;
     if(claimedNoticeAt&&claimedNoticeAt>recordedAt)throw new BadRequestException({message:'Claimed notice cannot be in the future.',fields:{claimedNoticeAt:'Use a past timestamp with an explicit timezone.'}});
-    const policy=await this.policies.current(tx,org.id,recordedAt);
+    let resolution=await resolvePolicy(tx,org.id,o.classGroupId,recordedAt);
+    if(!resolution.resolvedPolicy){await this.policies.current(tx,org.id,recordedAt);resolution=await resolvePolicy(tx,org.id,o.classGroupId,recordedAt);}
+    const policy=resolution.resolvedPolicy;
+    if(!policy)throw new ConflictException({reasonCode:'NO_EFFECTIVE_POLICY',message:'No policy is effective at the notice instant.'});
     const evaluation=evaluateAbsence(policy,o,recordedAt,claimedNoticeAt,await this.mark(tx,org.id,dto.studentId,o.resolvedSessionId),false,recordedAt);
     const {cancelled:_cancelled,...evidence}=o;void _cancelled;
-    const row=await tx.absenceRequest.create({data:{organizationId:org.id,studentId:dto.studentId,enrollmentId:enrollment.id,...evidence,policyVersionId:policy.id,recordedAt,claimedNoticeAt,noticeEvaluation:evaluation.snapshot,eligibility:evaluation.eligibility,reason:dto.reason}});
+    const row=await tx.absenceRequest.create({data:{organizationId:org.id,studentId:dto.studentId,enrollmentId:enrollment.id,...evidence,policyVersionId:policy.scope==='ORGANIZATION'?policy.id:null,classGroupPolicyVersionId:policy.scope==='CLASS_GROUP'?policy.id:null,recordedAt,claimedNoticeAt,noticeEvaluation:{...evaluation.snapshot,policyResolution:JSON.parse(JSON.stringify({...resolution,preview:false}))},eligibility:evaluation.eligibility,reason:dto.reason}});
     await this.event(tx,row,'RECORDED',null,dto.reason,evaluation.snapshot);return {request:await this.detail(tx,org.id,row.id),duplicate:false};
   });}
   get(id:string){return this.run(false,(tx,org)=>this.detail(tx,org.id,id));}
@@ -64,7 +68,7 @@ export class AbsenceRequestsService {
     const [bounds]=await tx.$queryRaw<Array<{start:Date;end:Date}>>`SELECT ${from}::date::timestamp AT TIME ZONE ${org.timezone} AS start,(${to}::date+1)::timestamp AT TIME ZONE ${org.timezone} AS end`;
     const where:Prisma.AbsenceRequestWhereInput={organizationId:org.id,studentId:query.studentId,classGroupId:query.classGroupId,state:query.state,eligibility:query.eligibility,startsAt:{gte:bounds.start,lt:bounds.end}};
     const totalRecords=await tx.absenceRequest.count({where}),totalPages=Math.ceil(totalRecords/query.pageSize),page=Math.min(query.page,Math.max(1,totalPages));
-    const items=await tx.absenceRequest.findMany({where,include:relations,orderBy:[{startsAt:'desc'},{id:'asc'}],skip:(page-1)*query.pageSize,take:query.pageSize});return {organization:org,range:{fromDate:from,toDate:to},items,pagination:{page,pageSize:query.pageSize,totalRecords,totalPages}};
+    const items=await tx.absenceRequest.findMany({where,include:relations,orderBy:[{startsAt:'desc'},{id:'asc'}],skip:(page-1)*query.pageSize,take:query.pageSize});return {organization:org,range:{fromDate:from,toDate:to},items:items.map(row=>({...row,resolvedPolicy:row.classGroupPolicyVersion?policyRule(row.classGroupPolicyVersion,'CLASS_GROUP'):row.policyVersion?policyRule(row.policyVersion,'ORGANIZATION'):null})),pagination:{page,pageSize:query.pageSize,totalRecords,totalPages}};
   });}
   review(id:string,dto:ReviewAbsenceDto){return this.run(true,async(tx,org)=>{
     const old=await this.detail(tx,org.id,id);await this.studentLock(tx,org.id,old.studentId);
@@ -75,7 +79,9 @@ export class AbsenceRequestsService {
       const source:RecordAbsenceDto=old.resolvedSessionId?{studentId:old.studentId,sessionId:old.resolvedSessionId,reason:old.reason}:{studentId:old.studentId,classGroupId:old.classGroupId,scheduleId:old.recurringScheduleId!,sourceOccurrenceDate:old.sourceOccurrenceDate!.toISOString().slice(0,10),expectedScheduleVersionId:old.scheduleVersionId!,expectedTimezoneVersionId:old.timezoneVersionId!,expectedInstructorAssignmentId:old.instructorAssignmentId!,reason:old.reason};
       const o=await this.occurrences.resolve(tx,org.id,source);const period=await this.enrollment(tx,org.id,old.studentId,o);
       if(o.cancelled||period.id!==old.enrollmentId||o.startsAt.getTime()!==old.startsAt.getTime()||o.endsAt.getTime()!==old.endsAt.getTime())throw new ConflictException({message:'The occurrence or enrollment changed. The original evidence is preserved and requires review.',reasonCode:'STALE_OCCURRENCE'});
-      const evaluation=evaluateAbsence(old.policyVersion,o,old.recordedAt,old.claimedNoticeAt,await this.mark(tx,org.id,old.studentId,o.resolvedSessionId),dto.overrideNotice);
+      const appliedPolicy=await recordedPolicy(tx,old);
+      if(!appliedPolicy)throw new ConflictException({reasonCode:'RECORDED_POLICY_MISSING',message:'The original policy requires review; it cannot be replaced by the current default.'});
+      const evaluation=evaluateAbsence(appliedPolicy,o,old.recordedAt,old.claimedNoticeAt,await this.mark(tx,org.id,old.studentId,o.resolvedSessionId),dto.overrideNotice);
       eligibility=evaluation.eligibility==='PENDING_REVIEW'?'INELIGIBLE':evaluation.eligibility;evidence={...evaluation.snapshot,eligibility,resolvedSessionId:o.resolvedSessionId,reviewReason:dto.reason};
     }else if(dto.overrideNotice)throw new BadRequestException('Notice override applies only to acknowledgment.');
     const row=await tx.absenceRequest.update({where:{id,organizationId:org.id},data:{state:dto.decision,eligibility,reviewReason:dto.reason,reviewedAt:new Date(),overrideNotice:dto.overrideNotice}});

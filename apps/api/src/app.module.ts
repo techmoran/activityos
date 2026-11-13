@@ -1,3 +1,5 @@
+import { GroupPolicyService } from './credit-policies/group-policy.service';
+import { GroupPolicyController, SessionPolicyController, EffectiveOrganizationPolicyController } from './credit-policies/group-policy.controller';
 import { AttendanceParticipationService } from './attendance/attendance-participation.service';
 import { BookingCancellationService } from './bookings/booking-cancellation.service';
 import { MakeUpBookingsController } from './bookings/make-up-bookings.controller';
@@ -41,8 +43,8 @@ import { AttendanceRosterResolverService } from './attendance/attendance-roster-
 
 @Module({
   imports: [PrismaModule],
-  controllers: [MakeUpBookingsController, CreditsController, CreditPoliciesController, CreditLifecycleController, StudentCreditBalanceController, AbsenceRequestsController, AbsencePolicyController, AttendanceReportingController, StudentAttendanceHistoryController, AttendanceWorkspaceController, HealthController, DashboardController, StudentsController, InstructorsController, ClassGroupsController, OrganizationController,
+  controllers: [GroupPolicyController, SessionPolicyController, EffectiveOrganizationPolicyController, MakeUpBookingsController, CreditsController, CreditPoliciesController, CreditLifecycleController, StudentCreditBalanceController, AbsenceRequestsController, AbsencePolicyController, AttendanceReportingController, StudentAttendanceHistoryController, AttendanceWorkspaceController, HealthController, DashboardController, StudentsController, InstructorsController, ClassGroupsController, OrganizationController,
     EnrollmentsController, ClassGroupEnrollmentsController, StudentEnrollmentsController, ClassSessionsController],
-  providers: [AttendanceParticipationService, BookingCancellationService, MakeUpBookingsService, DevelopmentBookingAdminGuard, CreditsService, CreditEligibilityService, DevelopmentCreditAdminGuard, AbsenceRequestsService, AbsenceOccurrenceService, AbsencePolicyService, AttendanceReportingService, AttendanceWorkspaceService, DemoOrganizationService, DashboardService, StudentsService, InstructorsService, ClassGroupsService, RecurringScheduleVersionsService, RecurringSchedulePausesService, ClassGroupInstructorAssignmentsService, OccurrenceResolverService, AttendanceRosterResolverService, EnrollmentsService, ClassSessionsService, OrganizationTimezoneService]
+  providers: [GroupPolicyService, AttendanceParticipationService, BookingCancellationService, MakeUpBookingsService, DevelopmentBookingAdminGuard, CreditsService, CreditEligibilityService, DevelopmentCreditAdminGuard, AbsenceRequestsService, AbsenceOccurrenceService, AbsencePolicyService, AttendanceReportingService, AttendanceWorkspaceService, DemoOrganizationService, DashboardService, StudentsService, InstructorsService, ClassGroupsService, RecurringScheduleVersionsService, RecurringSchedulePausesService, ClassGroupInstructorAssignmentsService, OccurrenceResolverService, AttendanceRosterResolverService, EnrollmentsService, ClassSessionsService, OrganizationTimezoneService]
 })
 export class AppModule {}

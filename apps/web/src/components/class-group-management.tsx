@@ -1,5 +1,6 @@
 'use client';
 
+import { ClassGroupPolicySection } from './credit-policy-panel';
 import Link from 'next/link';
 import React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -296,6 +297,7 @@ export function ClassGroupDetails() {
         </section>
         </div>
       </details>
+      <ClassGroupPolicySection groupId={group.id} timezone={group.organization.timezone} />
       <details className="panel workspace-section workspace-sessions">
         <summary><span className="workspace-section-title">Sessions and history</span><span className="workspace-section-meta">{groupSessions.length} saved session{groupSessions.length === 1 ? '' : 's'} · {group.organization.timezone}</span></summary>
         <div className="workspace-section-content">

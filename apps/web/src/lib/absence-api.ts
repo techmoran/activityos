@@ -1,3 +1,4 @@
+import type { PolicyRule } from './policy-api';
 import { ApiError,apiRequest,jsonBody,type PaginationMetadata } from './management-api';
 export type AbsenceRequest = {
  id:string;studentId:string;state:'RECORDED'|'ACKNOWLEDGED'|'REJECTED'|'WITHDRAWN';eligibility:string;reason:string;
@@ -5,7 +6,8 @@ export type AbsenceRequest = {
  startsAt:string;endsAt:string;timeZone:string;recordedAt:string;claimedNoticeAt:string|null;
  sourceKind:'RECURRING'|'SESSION';sourceOccurrenceDate:string|null;rootSessionId:string|null;resolvedSessionId:string|null;
  reviewReason:string|null;withdrawalReason:string|null;overrideNotice:boolean;
- policyVersion:{id:string;version:number;minimumNoticeHours:number};
+ policyVersion:PolicyRule|null;
+ classGroupPolicyVersion?:PolicyRule|null;resolvedPolicy?:PolicyRule|null;
  noticeEvaluation:{noticeResult:string;deadline:string;attendanceVerification:string;creditIssued:false};
  events?:Array<{id:string;eventType:string;occurredAt:string;previousState:string|null;newState:string;reason:string;actorId:string|null}>;
 };

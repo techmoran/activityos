@@ -1,3 +1,4 @@
+import { recordedPolicy } from '../credit-policies/policy-resolver';
 import { ConflictException, HttpException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
@@ -68,7 +69,7 @@ export class CreditsService {
       // and enriches authoritative evidence. Caller timestamps are never supplied.
       const credit = await tx.makeUpCredit.create({ data: {
         organizationId: org, studentId: initial.studentId, absenceRequestId: id,
-        policyVersionId: current.policy.id, enrollmentId: current.absence.enrollmentId,
+        policyVersionId: current.absence.policyVersionId, classGroupPolicyVersionId: current.absence.classGroupPolicyVersionId, enrollmentId: current.absence.enrollmentId,
         classGroupId: current.absence.classGroupId, qualifyingAttendanceRecordId: current.mark.id,
         qualifyingSessionId: current.session.id, legacyApprovalId: current.approval?.id ?? null,
         issuanceEvidence: { command: 'ISSUE', commandFingerprint: fingerprint }, createdByActorId: null
@@ -121,13 +122,13 @@ export class CreditsService {
     return this.run(false, async (tx, org) => {
       const credit = await tx.makeUpCredit.findFirst({ where: { id, organizationId: org }, include: {
         transactions: { orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }] },
-        policyVersion: true, absenceRequest: true, qualifyingAttendanceRecord: true, legacyApproval: true
+        policyVersion: true, classGroupPolicyVersion: true, absenceRequest: true, groupPolicyAbsenceRequest: true, qualifyingAttendanceRecord: true, legacyApproval: true
       } });
       if (!credit) throw new NotFoundException('Credit not found');
       const asOf = await this.clock(tx);
       const [state] = await tx.$queryRaw<CreditLifecycleState[]>(Prisma.sql`${creditStateSql(org, asOf, credit.studentId)}
         SELECT status, available AS "availableQuantity", pending AS "expiryPostingPending" FROM credit_state WHERE id=${credit.id}::uuid`);
-      return { ...credit, ...state, asOf };
+      return { ...credit, absenceRequest:credit.absenceRequest??credit.groupPolicyAbsenceRequest, resolvedPolicy:await recordedPolicy(tx,credit), ...state, asOf };
     });
   }
 

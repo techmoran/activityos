@@ -1,0 +1,1944 @@
+{
+  "branch": "main",
+  "entries": [
+    {
+      "bytes": 96,
+      "path": ".env.example",
+      "runtimeIncluded": false,
+      "sha256": "10862558b954cf89489380a4cac5e85822d660673b9871d8321d6d352d66dd44"
+    },
+    {
+      "bytes": 128,
+      "path": ".gitignore",
+      "runtimeIncluded": true,
+      "sha256": "48c9fa42de3628e978bdce8f6ad75167bab0c13866e094c17d6077c5ec11447e"
+    },
+    {
+      "bytes": 8,
+      "path": ".node-version",
+      "runtimeIncluded": true,
+      "sha256": "6e775beae185bb3f5837d2f6d3fbe910e6f60e18fa507e661e312e84d707a92f"
+    },
+    {
+      "bytes": 14792,
+      "path": "README.md",
+      "runtimeIncluded": true,
+      "sha256": "f266048c5d59c01a0ab659db408dfaaf5c70ee8d262c8908a514b6d688e8a536"
+    },
+    {
+      "bytes": 154,
+      "path": "apps/api/.env.example",
+      "runtimeIncluded": false,
+      "sha256": "c13a27235f2f77428ee24aaff0d432459aa556e1ba5648a8761fc7274b2ce95b"
+    },
+    {
+      "bytes": 251,
+      "path": "apps/api/jest.config.js",
+      "runtimeIncluded": true,
+      "sha256": "a757d74940d08fc6e153a62776ddc7fa5559eca2b3cae8dc5eb0c6a4452838bb"
+    },
+    {
+      "bytes": 204,
+      "path": "apps/api/nest-cli.json",
+      "runtimeIncluded": true,
+      "sha256": "bb4836f0f03d8009be4a7c39270fbd228c331c723b9d9bd1bf6727783481ed05"
+    },
+    {
+      "bytes": 1114,
+      "path": "apps/api/package.json",
+      "runtimeIncluded": true,
+      "sha256": "6e7690cc6aa3c9919023157488a4898a0b3c72ebf2748b8862ae10add6553800"
+    },
+    {
+      "bytes": 7865,
+      "path": "apps/api/src/absences/absence-occurrence.service.ts",
+      "runtimeIncluded": true,
+      "sha256": "c7f4baf614792c352c510eccfe043f62e97ea0f25a99bf377b88429bbf32e580"
+    },
+    {
+      "bytes": 3180,
+      "path": "apps/api/src/absences/absence-policy.service.ts",
+      "runtimeIncluded": true,
+      "sha256": "6a8794b4e0bd8f7aaa7c85b7d5b47de7c97bbe941a11c34f0902018f29849268"
+    },
+    {
+      "bytes": 1581,
+      "path": "apps/api/src/absences/absence-requests.controller.ts",
+      "runtimeIncluded": true,
+      "sha256": "419dff52beae761321b38985e47e4a907a73bd0373ceee56fd6bc8aa3bb84502"
+    },
+    {
+      "bytes": 1426,
+      "path": "apps/api/src/absences/absence-requests.service.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "a9e39234d8f260fdf4b4cd3658e97244b5271c5ca633c958d5eaffe3fa7423dd"
+    },
+    {
+      "bytes": 16248,
+      "path": "apps/api/src/absences/absence-requests.service.ts",
+      "runtimeIncluded": true,
+      "sha256": "a96e3733c4b986eb837b506b6a0c07cdabb1a23f2961890ecc8cd8b1e5b76fec"
+    },
+    {
+      "bytes": 2868,
+      "path": "apps/api/src/absences/dto/absence.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "905711fd04d667e2e79e4950e2e7ef48305f596abf5958a6dc994035df9c734f"
+    },
+    {
+      "bytes": 5026,
+      "path": "apps/api/src/app.module.ts",
+      "runtimeIncluded": true,
+      "sha256": "048bc29d761fdf54ea646d4fa2a0781cf410aa4c329b7c3f36c2599ddff045b2"
+    },
+    {
+      "bytes": 9652,
+      "path": "apps/api/src/attendance/attendance-participation.service.ts",
+      "runtimeIncluded": true,
+      "sha256": "28c419b30792bb603e11db80bc32108a8873fdf3e181496f72823707aa85a227"
+    },
+    {
+      "bytes": 1177,
+      "path": "apps/api/src/attendance/attendance-reporting.controller.ts",
+      "runtimeIncluded": true,
+      "sha256": "374c93b45240bce627c9d69059d1dafdfe89fe243fff064398c0c92014c8314f"
+    },
+    {
+      "bytes": 3857,
+      "path": "apps/api/src/attendance/attendance-reporting.service.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "8e46a68d01ee417f6b8aba27c917370ebb62d8e6d9b67b575f43745e84d7251d"
+    },
+    {
+      "bytes": 16069,
+      "path": "apps/api/src/attendance/attendance-reporting.service.ts",
+      "runtimeIncluded": true,
+      "sha256": "85a674b76b481e756c6ed0d4822eaf865bc55e088c6da3788f2fa86b4fcdfd9d"
+    },
+    {
+      "bytes": 1690,
+      "path": "apps/api/src/attendance/attendance-roster-resolver.service.ts",
+      "runtimeIncluded": true,
+      "sha256": "371e11f94ddf9f2ff93b694925e3dd0f87d9d846f813cb77be5a9eaaf53496b8"
+    },
+    {
+      "bytes": 492,
+      "path": "apps/api/src/attendance/attendance-workspace.controller.ts",
+      "runtimeIncluded": true,
+      "sha256": "f3f3cf357b41503f21b28378dc2c8e5e66cd1f13c4bfcc8d20cdde6ffd7f2d57"
+    },
+    {
+      "bytes": 2938,
+      "path": "apps/api/src/attendance/attendance-workspace.service.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "d7cd15e4c7cf4f6af1a543f20b768de8bfd31c1d63c278e983d900910333322f"
+    },
+    {
+      "bytes": 11868,
+      "path": "apps/api/src/attendance/attendance-workspace.service.ts",
+      "runtimeIncluded": true,
+      "sha256": "b41300d4288fe014d7989e8569b726245c319dcb12370d651fae0b5e107229b8"
+    },
+    {
+      "bytes": 651,
+      "path": "apps/api/src/attendance/dto/attendance-report-query.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "f7965013534b4573376f55f382e97d0b3d410b77d4210776b91df510e7cd9a9f"
+    },
+    {
+      "bytes": 945,
+      "path": "apps/api/src/attendance/dto/list-attendance-workspace.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "4549ee8f8ab70119085255caf706ba08dcdeda64cbb5cbd17272854dd8b0bd75"
+    },
+    {
+      "bytes": 886,
+      "path": "apps/api/src/attendance/dto/update-attendance.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "553553ca3abf4b6c7091aae12c4efb206185ef15ed3c04b41b0f59627f5c5a4c"
+    },
+    {
+      "bytes": 2432,
+      "path": "apps/api/src/bookings/booking-cancellation.service.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "7430c53cfebd323cf4d38fb54db40422951477f5b25de4a3ac9d57be37e8ecec"
+    },
+    {
+      "bytes": 7628,
+      "path": "apps/api/src/bookings/booking-cancellation.service.ts",
+      "runtimeIncluded": true,
+      "sha256": "a204ec2553995bee2c00f0d1e820d45b98e5ef07d2421f7d367ef018f30a2e6e"
+    },
+    {
+      "bytes": 1680,
+      "path": "apps/api/src/bookings/development-booking-admin.guard.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "bdac149ae543c629388203ea8e46c01a7b8feae888ff1994ebfbab2c10ca4268"
+    },
+    {
+      "bytes": 989,
+      "path": "apps/api/src/bookings/development-booking-admin.guard.ts",
+      "runtimeIncluded": true,
+      "sha256": "e8c3cbc3800408ed63c99cde55f5b323e7ac7ed7beee3c332d4897e0eb36bb04"
+    },
+    {
+      "bytes": 8695,
+      "path": "apps/api/src/bookings/make-up-booking.domain.ts",
+      "runtimeIncluded": true,
+      "sha256": "1401967998eedf4c49653894eeeef6dd2fa8a3719f5a828fd21cbcf3e234b23d"
+    },
+    {
+      "bytes": 1409,
+      "path": "apps/api/src/bookings/make-up-booking.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "fd80a6789d3ddb9f0978db8e1a102c5fa0c2cd4d6ce9912bbdace7dc3b19b3fb"
+    },
+    {
+      "bytes": 1267,
+      "path": "apps/api/src/bookings/make-up-bookings.controller.ts",
+      "runtimeIncluded": true,
+      "sha256": "dc02cfd4c09851c1b8170ce2ff75e6ef5d21986691786bac7620d5bb3c26ad1e"
+    },
+    {
+      "bytes": 21166,
+      "path": "apps/api/src/bookings/make-up-bookings.service.ts",
+      "runtimeIncluded": true,
+      "sha256": "163a985a5121d55f0c4b2cfa92a73ce24275799f71c4594019c6ae7c1ba4515e"
+    },
+    {
+      "bytes": 10861,
+      "path": "apps/api/src/class-groups/class-group-instructor-assignments.service.ts",
+      "runtimeIncluded": true,
+      "sha256": "abe74f371583fed990bc8637a32f30dc029b976ee9f14d7d79d538308c7ffb64"
+    },
+    {
+      "bytes": 6723,
+      "path": "apps/api/src/class-groups/class-groups.controller.ts",
+      "runtimeIncluded": true,
+      "sha256": "1f37d08d63d9b506d836993df16fc8341bed3dc97473bc1904f632305359325b"
+    },
+    {
+      "bytes": 8214,
+      "path": "apps/api/src/class-groups/class-groups.service.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "8bd00d5b7c82f6241d9c9ae89651f43d9bb33ba102e04ad87fc5d95a22c0d441"
+    },
+    {
+      "bytes": 23289,
+      "path": "apps/api/src/class-groups/class-groups.service.ts",
+      "runtimeIncluded": true,
+      "sha256": "9b15f3df7c46e305440ebfcc63ff545249311edfaee858c1960017d18aeb8027"
+    },
+    {
+      "bytes": 899,
+      "path": "apps/api/src/class-groups/dto/create-class-group.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "d6f4154687562987ba9855cce106f75f4f714ae313f254d763c0141fb67ea66f"
+    },
+    {
+      "bytes": 352,
+      "path": "apps/api/src/class-groups/dto/create-instructor-assignment.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "344fb30820329649d76dde28a9ccf310420383c8e45e060252401c21293b9841"
+    },
+    {
+      "bytes": 2151,
+      "path": "apps/api/src/class-groups/dto/create-recurring-schedule-version.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "af57358c6ce03b7f373cbbc1cbfb78c6255932d7b755498e5c41e69f1d89d66d"
+    },
+    {
+      "bytes": 659,
+      "path": "apps/api/src/class-groups/dto/list-class-groups-query.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "734b4e4a22f2bcb73a967211e2a704a9ec0b1fd5524f62dd717d5663a35a8629"
+    },
+    {
+      "bytes": 413,
+      "path": "apps/api/src/class-groups/dto/recurring-schedule-pause.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "48a63df706854c4df6f8d3f8b79fe06bf07e29e159ddc9d6fbf62a5d13c5a288"
+    },
+    {
+      "bytes": 2111,
+      "path": "apps/api/src/class-groups/dto/recurring-schedule.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "c1e5a92368f72207e8bc21a51cce2f1167a25afe334424fe4e7a104bbc40a9e8"
+    },
+    {
+      "bytes": 1010,
+      "path": "apps/api/src/class-groups/dto/update-class-group.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "fa2eb536a5e31ac55b6c1edda476dba432a53d481ee51fe26bf7400076314d5b"
+    },
+    {
+      "bytes": 29951,
+      "path": "apps/api/src/class-groups/occurrence-resolver.service.ts",
+      "runtimeIncluded": true,
+      "sha256": "c97e554aace038f395f8d7a9c5425e4e2b0d5a4550cea921dd095ffa7e345386"
+    },
+    {
+      "bytes": 12304,
+      "path": "apps/api/src/class-groups/recurrence-calculator.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "16132aca25eb04a581f4213062546fcac937c6cade5e415aae664c818d292b9f"
+    },
+    {
+      "bytes": 8373,
+      "path": "apps/api/src/class-groups/recurrence-calculator.ts",
+      "runtimeIncluded": true,
+      "sha256": "89a857abd198655a464df71e2236b21589a5983980e1f8e8001ab04064753226"
+    },
+    {
+      "bytes": 5031,
+      "path": "apps/api/src/class-groups/recurrence-rule.ts",
+      "runtimeIncluded": true,
+      "sha256": "980c4caa83e0718826cd5179bb481575c5565ac33af5e846dd2f00b4d4c005b5"
+    },
+    {
+      "bytes": 9305,
+      "path": "apps/api/src/class-groups/recurring-schedule-pauses.service.ts",
+      "runtimeIncluded": true,
+      "sha256": "8abf33be8ac8ec50c01bfc7ca632cdac451adb5e9ad32711008c2f391f4eb8d2"
+    },
+    {
+      "bytes": 6895,
+      "path": "apps/api/src/class-groups/recurring-schedule-versions.service.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "4ff605073d2c0bb91ff0e83e1333766e528fa80be36335b626adcc20dee3e722"
+    },
+    {
+      "bytes": 12543,
+      "path": "apps/api/src/class-groups/recurring-schedule-versions.service.ts",
+      "runtimeIncluded": true,
+      "sha256": "56c7f5916d9f73ee288fa831f0688d7f69cc941e8ae08fe471b1d4029de621ce"
+    },
+    {
+      "bytes": 3041,
+      "path": "apps/api/src/class-sessions/class-sessions.controller.ts",
+      "runtimeIncluded": true,
+      "sha256": "b6ff4dd1e1ae7d7ad14bf941259e3132bb6a2ce3ab8bda24e18551568dcbfdea"
+    },
+    {
+      "bytes": 76510,
+      "path": "apps/api/src/class-sessions/class-sessions.service.ts",
+      "runtimeIncluded": true,
+      "sha256": "7c6f2c0fc85e01b972e87966b87edff72d7e863c158f620c818d2fec8899129a"
+    },
+    {
+      "bytes": 403,
+      "path": "apps/api/src/class-sessions/dto/cancel-class-session.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "27aca80b2e16bbe3035d54378105b6ba7b79f6a35a4f46ab00a55e76df818003"
+    },
+    {
+      "bytes": 462,
+      "path": "apps/api/src/class-sessions/dto/class-sessions-calendar.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "2e06903f8fe3dc220545bc49af0fe951e7aa4f1fe2eaa807f07418180cdf83ac"
+    },
+    {
+      "bytes": 3762,
+      "path": "apps/api/src/class-sessions/dto/class-sessions-dtos.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "30870ef11614cc6e9f5c34891415c5eb9414c374b1c4792a2f150f33f5019a7e"
+    },
+    {
+      "bytes": 759,
+      "path": "apps/api/src/class-sessions/dto/create-class-session.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "6cfd564371a7329b3491bbcc9d65f22e228c85501f95c9eebbd47626a141754c"
+    },
+    {
+      "bytes": 449,
+      "path": "apps/api/src/class-sessions/dto/generate-class-sessions.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "08b7b7ff5db41fa301ad585f010b5f5421691ce37c2a8854b12807b1fa1680b8"
+    },
+    {
+      "bytes": 710,
+      "path": "apps/api/src/class-sessions/dto/list-class-sessions.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "ce57748244807f79845f5acb67676256cc40fababd704e1c4828beab6da5f684"
+    },
+    {
+      "bytes": 319,
+      "path": "apps/api/src/class-sessions/dto/materialize-occurrence.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "ef5cebfa260ce8eee53f61bcdfb809b53e256acb401a3cf0554f2cc9feea4e76"
+    },
+    {
+      "bytes": 741,
+      "path": "apps/api/src/class-sessions/dto/reschedule-class-session.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "ab0bfc27e6a38826905c0d3a6dad394f2e245d33b82c720b9c89da2a391317f2"
+    },
+    {
+      "bytes": 980,
+      "path": "apps/api/src/class-sessions/dto/update-class-session.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "2d3354d3f60261fd0d12d24899d772f352b5a6feedee0b1ff6e4c6ea24c1809f"
+    },
+    {
+      "bytes": 3877,
+      "path": "apps/api/src/class-sessions/session-time.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "20804e9f215b0b127f90c7c5f3517946bb6e5f601b789f7f374fe9cf2c703bae"
+    },
+    {
+      "bytes": 7359,
+      "path": "apps/api/src/class-sessions/session-time.ts",
+      "runtimeIncluded": true,
+      "sha256": "0bb6724330fe1e488b6edeab437038062ebc9a20a222a5ad4ca8d64e6cf21330"
+    },
+    {
+      "bytes": 2969,
+      "path": "apps/api/src/common/database-conflict.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "6ccea7cf31027dc724595a7bc6110d010658d5576628f569219cfaf62cd93d50"
+    },
+    {
+      "bytes": 3522,
+      "path": "apps/api/src/common/database-conflict.ts",
+      "runtimeIncluded": true,
+      "sha256": "1286be326c08a3fb94bf98ac5f433b5e41b7366782cca9ef201cef6d9130ffeb"
+    },
+    {
+      "bytes": 635,
+      "path": "apps/api/src/common/demo-organization.service.ts",
+      "runtimeIncluded": true,
+      "sha256": "b27f1d2a349eeafa623942f6c69d0154f9340b24fb49b720e54c4f50b1ac4697"
+    },
+    {
+      "bytes": 2177,
+      "path": "apps/api/src/common/dto/pagination-query.dto.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "0813d19381900a0a47e016bea98bd37bebd55f98fdd28f306dc1d46d4710c0a0"
+    },
+    {
+      "bytes": 576,
+      "path": "apps/api/src/common/dto/pagination-query.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "01152bcb26313465399a1d3b0630a692e997795fde28f948cbdffd05b9d4f3b6"
+    },
+    {
+      "bytes": 1503,
+      "path": "apps/api/src/common/http-exception.filter.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "d10819f8282b77a8f36bb2572075996488951ee0e1a2853269412a1ab93ab8a6"
+    },
+    {
+      "bytes": 2058,
+      "path": "apps/api/src/common/http-exception.filter.ts",
+      "runtimeIncluded": true,
+      "sha256": "a2a3a299644669685e88f04497de015a66698bccddf5b8776f6faf2090672efd"
+    },
+    {
+      "bytes": 512,
+      "path": "apps/api/src/common/organization-row-lock.ts",
+      "runtimeIncluded": true,
+      "sha256": "e141a6f19005805cac7b5df5448a7849b5fc02f7b3570bf2b47a0a6ae973eee9"
+    },
+    {
+      "bytes": 666,
+      "path": "apps/api/src/common/pagination.ts",
+      "runtimeIncluded": true,
+      "sha256": "02a060bc22334b6474729836dbafdf73aaee74ccd41e4b96e7c7983d0cf1d0e6"
+    },
+    {
+      "bytes": 583,
+      "path": "apps/api/src/common/student-row-lock.ts",
+      "runtimeIncluded": true,
+      "sha256": "a8cc840bb05219531e410be2c08a326e9f43dc57da4edb4fd27eae14ab025c27"
+    },
+    {
+      "bytes": 1289,
+      "path": "apps/api/src/common/validation/person-field.constraints.ts",
+      "runtimeIncluded": true,
+      "sha256": "10ffe7f89a89011cbd3f859fa38f8c1a7f18a4d20d5a8f1e108951e0773575ae"
+    },
+    {
+      "bytes": 1906,
+      "path": "apps/api/src/credit-policies/group-policy.controller.ts",
+      "runtimeIncluded": true,
+      "sha256": "18399acb0be471a429d9fa9ac3d9b1564532918476f852f0469bca21fc550ca4"
+    },
+    {
+      "bytes": 7205,
+      "path": "apps/api/src/credit-policies/group-policy.service.ts",
+      "runtimeIncluded": true,
+      "sha256": "53cd1009a4f777236d4ce75a9a6450c823d08461a763bf4ed276397b0c455052"
+    },
+    {
+      "bytes": 2287,
+      "path": "apps/api/src/credit-policies/policy-resolver.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "a9ab87a614a4a078b8d05341b1ef4c8a365766ee1e4945f300c237527fd23855"
+    },
+    {
+      "bytes": 3204,
+      "path": "apps/api/src/credit-policies/policy-resolver.ts",
+      "runtimeIncluded": true,
+      "sha256": "4a3db75396c3e1c29a2f2863fd01c23723c1fff4b9391a8d5e1856a667d20993"
+    },
+    {
+      "bytes": 1327,
+      "path": "apps/api/src/credit-policies/policy.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "9b5d5b59ec3df2c568c9bff1c4e4f55a77a01734635937fc09623bad506e4f78"
+    },
+    {
+      "bytes": 9029,
+      "path": "apps/api/src/credits/credit-eligibility.service.ts",
+      "runtimeIncluded": true,
+      "sha256": "ff13ed1d910bba69567625114a2e053cd191b421497905a039441830fac92f2e"
+    },
+    {
+      "bytes": 2150,
+      "path": "apps/api/src/credits/credit-lifecycle.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "24ab70ef35a73b4d6c4920cffb6f18136c8d84b59ad6d6fe236b8907799b1e56"
+    },
+    {
+      "bytes": 2775,
+      "path": "apps/api/src/credits/credit-lifecycle.ts",
+      "runtimeIncluded": true,
+      "sha256": "a4ef60c477e61cf763f4e107bce6e78763001b16af5f943d8a28817a0b3920f6"
+    },
+    {
+      "bytes": 818,
+      "path": "apps/api/src/credits/credit.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "b22e66450ffc60fa49cdda276b25d1e36cee705b79240a81fef7517a5b12da8d"
+    },
+    {
+      "bytes": 2625,
+      "path": "apps/api/src/credits/credits.controller.ts",
+      "runtimeIncluded": true,
+      "sha256": "7a74d454d00ae6038babeefa379195f2433e71cd07c9777ecc4c1cddcb5de69d"
+    },
+    {
+      "bytes": 17851,
+      "path": "apps/api/src/credits/credits.service.ts",
+      "runtimeIncluded": true,
+      "sha256": "13b3f9c08e22a6b69a0e40081d34aa37941889d6475a6fd6b71965144ee48964"
+    },
+    {
+      "bytes": 1955,
+      "path": "apps/api/src/credits/credits.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "660f708dc26fe5384b5140892a9b834ad837718345f7a9336024a19591379cbd"
+    },
+    {
+      "bytes": 543,
+      "path": "apps/api/src/credits/development-credit-admin.guard.ts",
+      "runtimeIncluded": true,
+      "sha256": "a4d0c015324a674adafdd51b6e1d3f2ceb5d092718472137f2d9bf68f8c95023"
+    },
+    {
+      "bytes": 325,
+      "path": "apps/api/src/dashboard/dashboard.controller.ts",
+      "runtimeIncluded": true,
+      "sha256": "33d4ecbc43127e5679a067ab0e275ca7d9d53f907fcb75b54958a9318e758f1d"
+    },
+    {
+      "bytes": 5449,
+      "path": "apps/api/src/dashboard/dashboard.service.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "aae5b3d3a9712f8edda2910eada1f4396fde3e515fb5d334e263c3baacb72f5d"
+    },
+    {
+      "bytes": 4810,
+      "path": "apps/api/src/dashboard/dashboard.service.ts",
+      "runtimeIncluded": true,
+      "sha256": "6848d53d384db32db22dbd9733575e9db878ab522a13d2b83c2aaea7732c4d2d"
+    },
+    {
+      "bytes": 153,
+      "path": "apps/api/src/enrollments/dto/create-enrollment.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "a8d74518180b74461e92f02142b33131e7e593dc91c1bcd4def8119dd79a0696"
+    },
+    {
+      "bytes": 269,
+      "path": "apps/api/src/enrollments/dto/list-enrollments-query.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "7f2d8f15948a73f55a3b5e8062dd4dec1a11f4865a33e245110e523a3c99cff9"
+    },
+    {
+      "bytes": 131,
+      "path": "apps/api/src/enrollments/dto/transfer-enrollment.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "17f7151112ce5e34ac8ec04b5596e3504aba930f9cdd957dd1de53bb08bfe51b"
+    },
+    {
+      "bytes": 188,
+      "path": "apps/api/src/enrollments/dto/update-enrollment.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "2620b547b7b26f3ce9dbfc743f5fa189d238c96b3cca82754815fa1d65912218"
+    },
+    {
+      "bytes": 1742,
+      "path": "apps/api/src/enrollments/enrollments.controller.ts",
+      "runtimeIncluded": true,
+      "sha256": "095c47282b93de7b876a64423fc6a5f475c3db0554a47fb98fc0006eea51b9e7"
+    },
+    {
+      "bytes": 12663,
+      "path": "apps/api/src/enrollments/enrollments.service.ts",
+      "runtimeIncluded": true,
+      "sha256": "427cdeadf44b43279957cc37c5e34b186d73291f773b1cb3db84c3fbaa5567ab"
+    },
+    {
+      "bytes": 555,
+      "path": "apps/api/src/health/health.controller.ts",
+      "runtimeIncluded": true,
+      "sha256": "59c2649828888adea524d94b66d183db83457cc6fa7ab217d55e99f406452987"
+    },
+    {
+      "bytes": 929,
+      "path": "apps/api/src/instructors/dto/create-instructor.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "0e0affaafebcb73840d18431685f27248530e22d064f88271e6981858efb78a5"
+    },
+    {
+      "bytes": 636,
+      "path": "apps/api/src/instructors/dto/list-instructors-query.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "8cab495b3ea6203245303065b526076e53c95991225115bc9aabb14d475f2d80"
+    },
+    {
+      "bytes": 1325,
+      "path": "apps/api/src/instructors/dto/update-instructor.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "e6153df9ec1c47623c0767e78d99d2da48ac06d5fd3e4838a91e7ce83726b8e3"
+    },
+    {
+      "bytes": 1118,
+      "path": "apps/api/src/instructors/instructors.controller.ts",
+      "runtimeIncluded": true,
+      "sha256": "80b6935f3b5f8b29d5a434bed250a63cace47eb68341adbd9eb4d29c9ce18b09"
+    },
+    {
+      "bytes": 3916,
+      "path": "apps/api/src/instructors/instructors.service.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "3b39fa5448d5a732f92eb7dd0327733d9c5d4e42ab21bb3103f49fcfa88d41b6"
+    },
+    {
+      "bytes": 6688,
+      "path": "apps/api/src/instructors/instructors.service.ts",
+      "runtimeIncluded": true,
+      "sha256": "0aa6b7252cdb131128afd9a6866e91b723073df5d9b0bfbd957a5bb8f5964d88"
+    },
+    {
+      "bytes": 1052,
+      "path": "apps/api/src/main.ts",
+      "runtimeIncluded": true,
+      "sha256": "f04ffd262639fba76e6c83ca248339eb6228e13fe401ab9a6dc222a0b963d761"
+    },
+    {
+      "bytes": 721,
+      "path": "apps/api/src/organization/dto/update-timezone.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "2d3f7db138762760de08317f14ab8e0e7421db5f26e32da46817874b549fedb9"
+    },
+    {
+      "bytes": 4932,
+      "path": "apps/api/src/organization/organization-timezone.service.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "4e339ff207131273b3aba47ddb876686b351c5f2473cd057ba69752816cd82a4"
+    },
+    {
+      "bytes": 5343,
+      "path": "apps/api/src/organization/organization-timezone.service.ts",
+      "runtimeIncluded": true,
+      "sha256": "1aabd1993975ed503757e7e3b58aee95ef024e4fa4b284e81a17948d4a4568d0"
+    },
+    {
+      "bytes": 592,
+      "path": "apps/api/src/organization/organization.controller.ts",
+      "runtimeIncluded": true,
+      "sha256": "fb34cb6f65825ac443f101c5178bcc83c7ae355badcb3010a5d76124576ec133"
+    },
+    {
+      "bytes": 205,
+      "path": "apps/api/src/prisma/prisma.module.ts",
+      "runtimeIncluded": true,
+      "sha256": "0cded004a66f8e902920bc1762ed229b6514e581d5c6ab601f42691a223eb167"
+    },
+    {
+      "bytes": 543,
+      "path": "apps/api/src/prisma/prisma.service.ts",
+      "runtimeIncluded": true,
+      "sha256": "de7947a41a19f19f63ee18093e95cc3cfd6c75d4cfe4df50ba832c8fe603ca5a"
+    },
+    {
+      "bytes": 926,
+      "path": "apps/api/src/students/dto/create-student.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "52bb8a42752e867fa9f3145c0e8975ff3906dbdca05d46c68ef7e278f08d508c"
+    },
+    {
+      "bytes": 659,
+      "path": "apps/api/src/students/dto/list-students-query.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "3fcea594f99efdc08e2914b896b34920a293ec23338742cb90b59fd50dafb78b"
+    },
+    {
+      "bytes": 3148,
+      "path": "apps/api/src/students/dto/student-dtos.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "6f4fce0834dc958400dc6f8e81f408badfa526227461b2fb04daf214f18aa6dd"
+    },
+    {
+      "bytes": 1313,
+      "path": "apps/api/src/students/dto/update-student.dto.ts",
+      "runtimeIncluded": true,
+      "sha256": "9d756c41ad0bee598ee5ca950733207e056ec05d8fd60ac7636bb2a09b854b91"
+    },
+    {
+      "bytes": 1055,
+      "path": "apps/api/src/students/students.controller.ts",
+      "runtimeIncluded": true,
+      "sha256": "fbabc7787fe8d2ef1f65c38c9553e4e934657ad380fe3f6f5eb356972796dad4"
+    },
+    {
+      "bytes": 6958,
+      "path": "apps/api/src/students/students.service.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "83bcd70c8064790bbad4c22cfd116bf8e127d5e6a490119b9994d25e5fdd49de"
+    },
+    {
+      "bytes": 5877,
+      "path": "apps/api/src/students/students.service.ts",
+      "runtimeIncluded": true,
+      "sha256": "fc2c30c7492e7153d8d13d2116a40dd423ec296435af4e106ed283430bca8284"
+    },
+    {
+      "bytes": 23269,
+      "path": "apps/api/test/absence-requests.e2e-spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "516a67c2310081360f249b2f44a614124f22d1a411ea1304af391900cb37a030"
+    },
+    {
+      "bytes": 35859,
+      "path": "apps/api/test/attendance-foundation.e2e-spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "1908fd21fb88ac9b6ac0be4d6fb55e342c59f6723a0e7317e146c01eca15b258"
+    },
+    {
+      "bytes": 9518,
+      "path": "apps/api/test/attendance-history-protection.e2e-spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "9ff02f800fb0ef1ca6bd7f59b7693575090c6d33e03c4254c53a46578c0c7ae2"
+    },
+    {
+      "bytes": 26733,
+      "path": "apps/api/test/attendance-reporting.e2e-spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "e67181eef80859f14cbb91f6944c2897d9276e8b45d1a8151bcf5150601e4c86"
+    },
+    {
+      "bytes": 19088,
+      "path": "apps/api/test/attendance-workspace.e2e-spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "c6d9ae5c1060b84cdae6cf8e27649d3d4bc7c1e0c86fb734625c139996d12ecd"
+    },
+    {
+      "bytes": 36907,
+      "path": "apps/api/test/booking-cancellation.e2e-spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "24bcff58bd2315c5bf552c0a31d2f19fbb614b7e1792a8761f7ea2c1fa46e089"
+    },
+    {
+      "bytes": 27359,
+      "path": "apps/api/test/booking-cross-writer.e2e-spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "c65d7b209b2a746683a8f3e8b816307542913b7601d011683243cc586521d0d7"
+    },
+    {
+      "bytes": 11680,
+      "path": "apps/api/test/class-group-instructor-assignments.e2e-spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "2baa7fc8a1b18a2402053db8e38f4a17b5ab2dff1c705e0066871d5d25bf5832"
+    },
+    {
+      "bytes": 37868,
+      "path": "apps/api/test/class-sessions-api.e2e-spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "ca4f76a44ee45f1bd954995325ed442535111f41904323b8a7784c9fdba284b3"
+    },
+    {
+      "bytes": 17172,
+      "path": "apps/api/test/class-sessions-generation.e2e-spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "cfaeaabb38d1c0771bb5d7b2c6fa5bbb0090ccbc3c431cc6547849c25ed9f98d"
+    },
+    {
+      "bytes": 10548,
+      "path": "apps/api/test/class-sessions-schema.e2e-spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "ffcb147a9cae1d8541801b2a34268e007727cf250478363f5a20d5a6a46cf15a"
+    },
+    {
+      "bytes": 4333,
+      "path": "apps/api/test/compatibility-plan.e2e-spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "6648a1731889eec9685ff04d17f41d47004c92a551ae1d6d98fb76dbbf8a666c"
+    },
+    {
+      "bytes": 23848,
+      "path": "apps/api/test/credit-issuance.e2e-spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "c7d8bb7b240c2f3efe808dc90a6bba4af84b29c49504cacfbbbdb59c0c00d8dd"
+    },
+    {
+      "bytes": 23651,
+      "path": "apps/api/test/credit-lifecycle.e2e-spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "441b2f82d5e308f266ffa004417f5e15c5ef22a85e4e81d19ee4c201953cbd57"
+    },
+    {
+      "bytes": 12345,
+      "path": "apps/api/test/dashboard.e2e-spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "adcc277010e83c48f8ccd3aa2910c0e208bff20fcab467965f68f93b1027b54e"
+    },
+    {
+      "bytes": 31523,
+      "path": "apps/api/test/enrollments.e2e-spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "4ca9873b000ae8887d5ac354b04d52d179f6ff9025c620cfcc0bdd8d62f29e62"
+    },
+    {
+      "bytes": 17114,
+      "path": "apps/api/test/group-credit-policy.e2e-spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "e2ffef0975b7ded592892eafece00e07d462be2d3319f57d966bc42003fd4181"
+    },
+    {
+      "bytes": 3596,
+      "path": "apps/api/test/helpers/make-up-attendance-fixture.ts",
+      "runtimeIncluded": true,
+      "sha256": "6c4a99a3579f83456febf6ca7ab881424bcdbec330e83df1cf2048e05a3212c4"
+    },
+    {
+      "bytes": 29760,
+      "path": "apps/api/test/instructor-class-management.e2e-spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "725439efd16435813f97c7ee25827074387bbd1274cca40322b4ea6803f68617"
+    },
+    {
+      "bytes": 170,
+      "path": "apps/api/test/jest-integration.json",
+      "runtimeIncluded": true,
+      "sha256": "f2617b5613ada6afd81d4213de119033a542c47d60ac1dcd2de8462bf2026e3c"
+    },
+    {
+      "bytes": 25436,
+      "path": "apps/api/test/make-up-attendance.e2e-spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "19d5031fc9bd8ef5776a1369710e6ac355188ad7734134fc520b99a68ffcc53d"
+    },
+    {
+      "bytes": 41342,
+      "path": "apps/api/test/make-up-booking-api.e2e-spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "e976593799234e35b84752d90e9de091f0972804276bccdc45396086e5d7abe0"
+    },
+    {
+      "bytes": 26019,
+      "path": "apps/api/test/make-up-booking-foundation.e2e-spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "ebd694ac250ba793dd30a78a29efc0cff1e38854fe10a9c148dc5f850ddc1d64"
+    },
+    {
+      "bytes": 21147,
+      "path": "apps/api/test/make-up-credit-foundation.e2e-spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "085dad30c33850b0ca739cde3280dc890a3cdb431b1920d03329915a92ad7801"
+    },
+    {
+      "bytes": 24760,
+      "path": "apps/api/test/occurrence-materialization.e2e-spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "dc581879901340679d22b80ee85b9a7933db2f74292bd459084ecb9ef2e919f4"
+    },
+    {
+      "bytes": 13826,
+      "path": "apps/api/test/occurrence-resolver.e2e-spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "38f1cea8ae9f5ba8f10dfd0823af567fa07845e3e2bc64196d6ec4ac03371333"
+    },
+    {
+      "bytes": 9237,
+      "path": "apps/api/test/organization-timezone.e2e-spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "a174a6a7ee55580feac52e3634650751b2f9b70e4d7f8dcfa0d737316d2312e7"
+    },
+    {
+      "bytes": 10546,
+      "path": "apps/api/test/recurring-schedule-pauses.e2e-spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "22e00a2ce0abda4fb8aacd5ac850ac32910ef2328fdd775072e017b0b045865b"
+    },
+    {
+      "bytes": 18277,
+      "path": "apps/api/test/recurring-schedule-versions.e2e-spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "e8cd79b01782ed7a0577d1a0402d8d483566101e622567be8e9392d48b47bb1c"
+    },
+    {
+      "bytes": 98,
+      "path": "apps/api/tsconfig.build.json",
+      "runtimeIncluded": true,
+      "sha256": "962d430fd16dc54dcfc428b41b59e39571daf4fa5621d901c8e1d8b708660ab3"
+    },
+    {
+      "bytes": 607,
+      "path": "apps/api/tsconfig.json",
+      "runtimeIncluded": true,
+      "sha256": "8dd36146ea7b8f9e94190c1d0819bf76905a39c764a60668710a40010d8c6142"
+    },
+    {
+      "bytes": 51,
+      "path": "apps/web/.env.example",
+      "runtimeIncluded": true,
+      "sha256": "30ee054b89297ca3feefa18c576cdbc6aaccc52aee569a9c36904b41f5619f8e"
+    },
+    {
+      "bytes": 679,
+      "path": "apps/web/AGENTS.md",
+      "runtimeIncluded": true,
+      "sha256": "063098f6cb31bb44c6f8fbea25b3876de7ee1e5f7d00a50dbab506f6415eb7f0"
+    },
+    {
+      "bytes": 3590,
+      "path": "apps/web/e2e/absence-management.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "c0335935c1a13217141e3649e496f00840740aa38c7df2a838cb14076aeee473"
+    },
+    {
+      "bytes": 2850,
+      "path": "apps/web/e2e/attendance-reports.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "e6e44377fa22e2932ca0277f65d13dfcd58b98fb83d4649db311a6e0f0eda5c5"
+    },
+    {
+      "bytes": 4313,
+      "path": "apps/web/e2e/attendance-workspace.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "7a2a39505b858337ae5d7a00734b4591be950c1cef6798bd95953ce806a277e4"
+    },
+    {
+      "bytes": 5458,
+      "path": "apps/web/e2e/attendance.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "a78d87c754c972a8bc6d5aca6ba38a84396dc52b96e64bf51562d562786dd1a6"
+    },
+    {
+      "bytes": 6566,
+      "path": "apps/web/e2e/calendar-click-to-create.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "d40b4c14a8756d5a583abdd4fe172a01ee2efcc396074249d8e7e297e5a0385a"
+    },
+    {
+      "bytes": 2818,
+      "path": "apps/web/e2e/class-sessions-calendar-projection.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "63ad09414b91cc5e8faae32b1795445000084b3e2e8f1f07ff69a97879352e17"
+    },
+    {
+      "bytes": 10307,
+      "path": "apps/web/e2e/class-sessions.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "6ea808c5ae58d7e218e7a1ae9fd237843f281e31a0ee7b618c007ae4ab0ba2ec"
+    },
+    {
+      "bytes": 4608,
+      "path": "apps/web/e2e/credit-management.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "87e091f43d2242d4ad17a13d18e908af5632fcfcb981f8aaa2a4dd77e7bcb429"
+    },
+    {
+      "bytes": 7494,
+      "path": "apps/web/e2e/credit-policy-isolated.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "d094fa49d6e9946ccfa3b6c7455fbd04a3ed03dfa269ed9fcfd14eecee6aa16a"
+    },
+    {
+      "bytes": 1976,
+      "path": "apps/web/e2e/dashboard.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "443264c927164758c13bad69bb7ec19394b038e7a4ea9ec3b4e0dbf4c53bcb09"
+    },
+    {
+      "bytes": 2905,
+      "path": "apps/web/e2e/directory-pagination.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "9010b80fbc2f39ec750c169a21beb758b22b1242f5f7bfd7b5855e8355677acf"
+    },
+    {
+      "bytes": 6954,
+      "path": "apps/web/e2e/enrollment-management.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "c6cd561221403365fd6e4ba52cb85001b82222fe4ed7821dfe7be6198278e2cd"
+    },
+    {
+      "bytes": 18216,
+      "path": "apps/web/e2e/instructor-class-management.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "64b33d2277767085140ed202b8d2a6815f6527a924d801237fadae68911b4ba9"
+    },
+    {
+      "bytes": 8927,
+      "path": "apps/web/e2e/make-up-bookings-isolated.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "8e5d15ae2fb48bfc90dfd9b7142dc21d68182c29f39849368ec6d626b971be92"
+    },
+    {
+      "bytes": 7585,
+      "path": "apps/web/e2e/recurring-attendance.spec.ts",
+      "runtimeIncluded": true,
+      "sha256": "7c9afd75d1c02ec0ba361daa6912b2e557aa28bbc16a7ff5c15096c73c76956a"
+    },
+    {
+      "bytes": 308,
+      "path": "apps/web/eslint.config.mjs",
+      "runtimeIncluded": true,
+      "sha256": "fcd3906d3d2b50d7ee697ebad69899577fa482e279204f1f0de7820a54073fd2"
+    },
+    {
+      "bytes": 288,
+      "path": "apps/web/next-env.d.ts",
+      "runtimeIncluded": true,
+      "sha256": "1862ac4bbbc5192d4bf562161df66ea547ed3e67173100656ab606ae9797db2b"
+    },
+    {
+      "bytes": 129,
+      "path": "apps/web/next.config.ts",
+      "runtimeIncluded": true,
+      "sha256": "1160638210310ed98c5518b330bbd9f77db5e36fbbd3131a846cdcd7c6b3b588"
+    },
+    {
+      "bytes": 919,
+      "path": "apps/web/package.json",
+      "runtimeIncluded": true,
+      "sha256": "9cbc6798dd1999df661e48f89942fd04ed7d0465acf1ff53eaddf555df68c7af"
+    },
+    {
+      "bytes": 711,
+      "path": "apps/web/playwright.config.ts",
+      "runtimeIncluded": true,
+      "sha256": "2138698c1b4cf312703ae3a9759d163fbfc6c6f5af8ead88ac36420778388b73"
+    },
+    {
+      "bytes": 403,
+      "path": "apps/web/playwright.policy-isolated.config.ts",
+      "runtimeIncluded": true,
+      "sha256": "24bb64c286112462be08b4b256243776915bea740204d1860f89d8bc5792bb08"
+    },
+    {
+      "bytes": 226,
+      "path": "apps/web/src/app/absences/[id]/page.tsx",
+      "runtimeIncluded": true,
+      "sha256": "f439be5c3263948859c86b450e6316e6566f015c907746e8a3ddf75606d957c3"
+    },
+    {
+      "bytes": 138,
+      "path": "apps/web/src/app/absences/page.tsx",
+      "runtimeIncluded": true,
+      "sha256": "6297abbe58aac1b1d894febb2fc6313590f41a128f4385ee8a8e37ea27c47504"
+    },
+    {
+      "bytes": 150,
+      "path": "apps/web/src/app/attendance/page.tsx",
+      "runtimeIncluded": true,
+      "sha256": "7827adcc0a4909c2ff47a745d07f7a35ebc03810119109962aa011a6681b5094"
+    },
+    {
+      "bytes": 151,
+      "path": "apps/web/src/app/attendance/reports/page.tsx",
+      "runtimeIncluded": true,
+      "sha256": "5c7ec453f0cc1f7d36fcaef6b06a15bcdd73bdd6e7d03609564631d86d392e1d"
+    },
+    {
+      "bytes": 158,
+      "path": "apps/web/src/app/class-groups/[id]/page.tsx",
+      "runtimeIncluded": true,
+      "sha256": "fedc1edc54cbdfdb3c65f1b6853bd2a5c61f9c079756e556da45f7ca194321d6"
+    },
+    {
+      "bytes": 156,
+      "path": "apps/web/src/app/class-groups/page.tsx",
+      "runtimeIncluded": true,
+      "sha256": "4918faa7fb45c05cb8bfad31b5aad853f1e3ae19eafc06408d0cc98d3d3a3524"
+    },
+    {
+      "bytes": 274,
+      "path": "apps/web/src/app/class-sessions/[id]/attendance/page.tsx",
+      "runtimeIncluded": true,
+      "sha256": "59baeaf9767de13b796de0d7f793fa5f769ca80918b6fee9e443122123e3f4ad"
+    },
+    {
+      "bytes": 163,
+      "path": "apps/web/src/app/class-sessions/page.tsx",
+      "runtimeIncluded": true,
+      "sha256": "3174eb39e44d4d8da5f06eb863185fc66a6b150b429eab102ea8d1827c6c8ecb"
+    },
+    {
+      "bytes": 67485,
+      "path": "apps/web/src/app/globals.css",
+      "runtimeIncluded": true,
+      "sha256": "826d2c37235ace86071e49791b10e9760099da77daf052ae8b6f7bfdeef8d3ee"
+    },
+    {
+      "bytes": 157,
+      "path": "apps/web/src/app/instructors/[id]/page.tsx",
+      "runtimeIncluded": true,
+      "sha256": "201c735b34579177b81837f7cbf07c1a764e9a8fc1773e7522e01f742caf7aa0"
+    },
+    {
+      "bytes": 155,
+      "path": "apps/web/src/app/instructors/page.tsx",
+      "runtimeIncluded": true,
+      "sha256": "38447a7bf9699ded9ec035d53bb51c11647c6287cce3eec4867e832a986634e4"
+    },
+    {
+      "bytes": 359,
+      "path": "apps/web/src/app/layout.tsx",
+      "runtimeIncluded": true,
+      "sha256": "9db6268eab61ab9d6a6fac02964b56a8a68cc921358bdb2e526801c7985b7049"
+    },
+    {
+      "bytes": 123,
+      "path": "apps/web/src/app/loading.tsx",
+      "runtimeIncluded": true,
+      "sha256": "e172fd2d8f9851dc6cfbd45a1565f5895a0148538eaabb89fd0ee97751d080e9"
+    },
+    {
+      "bytes": 156,
+      "path": "apps/web/src/app/make-up-bookings/[id]/page.tsx",
+      "runtimeIncluded": true,
+      "sha256": "5e0b58929678ee805eca9f687df7f6d2162ccfea522033f87179098c68ee6a0f"
+    },
+    {
+      "bytes": 144,
+      "path": "apps/web/src/app/make-up-bookings/page.tsx",
+      "runtimeIncluded": true,
+      "sha256": "11343ac7d86f6cf6e9469ce14dc8b638b59e1f1c02b7a95726e884aafc8107b8"
+    },
+    {
+      "bytes": 139,
+      "path": "apps/web/src/app/make-up-credits/[id]/page.tsx",
+      "runtimeIncluded": true,
+      "sha256": "b9760d969256e6ca343b4fad9d31d5e02c902432ba7b1e1508d5fa960641e43a"
+    },
+    {
+      "bytes": 140,
+      "path": "apps/web/src/app/make-up-credits/page.tsx",
+      "runtimeIncluded": true,
+      "sha256": "8e2cb9305bdb5ee61e5e3e574805e1c040744019708b8945b248de1711505fa9"
+    },
+    {
+      "bytes": 4738,
+      "path": "apps/web/src/app/page.test.tsx",
+      "runtimeIncluded": true,
+      "sha256": "f1a7c831e0eea1e8a895d5c493dd53325311647569052662a43a8b3aed5966f9"
+    },
+    {
+      "bytes": 14501,
+      "path": "apps/web/src/app/page.tsx",
+      "runtimeIncluded": true,
+      "sha256": "b16cb6b071ef0019f8c8e14b22b2d290cf0d3e4933906b886e7133a2b1085f65"
+    },
+    {
+      "bytes": 543,
+      "path": "apps/web/src/app/settings/page.tsx",
+      "runtimeIncluded": true,
+      "sha256": "1de4a06bb9b28294717d0f2760b13793c7cd5ff6cac26c5728696913e18d7c75"
+    },
+    {
+      "bytes": 142,
+      "path": "apps/web/src/app/students/[id]/page.tsx",
+      "runtimeIncluded": true,
+      "sha256": "d9918fe7b6d82c6b7ec46fefaad31cc700ac5d612dcef01a285bced8bafdc1c8"
+    },
+    {
+      "bytes": 142,
+      "path": "apps/web/src/app/students/page.tsx",
+      "runtimeIncluded": true,
+      "sha256": "8cfd056f46d6e7cc5fbb6789803402a2f1aa769833bf91d09b60e7d93476182f"
+    },
+    {
+      "bytes": 9011,
+      "path": "apps/web/src/components/absence-management.test.tsx",
+      "runtimeIncluded": true,
+      "sha256": "ec9c7b00a36a3401a28f6397817cfe0c5ae2269790d4c46f167fe0669a2af885"
+    },
+    {
+      "bytes": 12144,
+      "path": "apps/web/src/components/absence-management.tsx",
+      "runtimeIncluded": true,
+      "sha256": "589992d5c433f1b951b5b030e22a104564c61d82c328e8c50f3580f1a0787ebc"
+    },
+    {
+      "bytes": 606,
+      "path": "apps/web/src/components/attendance-navigation.tsx",
+      "runtimeIncluded": true,
+      "sha256": "53ce879b9c8684b5f57e7eeb87cb2d5bce5e3476a3fa8a756e4bd7a4dcaa179d"
+    },
+    {
+      "bytes": 8730,
+      "path": "apps/web/src/components/attendance-reports.test.tsx",
+      "runtimeIncluded": true,
+      "sha256": "940e0f1858f561997db139127828fd60856b4ddac80b7ccf9b0b25aba9a8350d"
+    },
+    {
+      "bytes": 14578,
+      "path": "apps/web/src/components/attendance-reports.tsx",
+      "runtimeIncluded": true,
+      "sha256": "745e71b1b986d96b21fe5b7aaa0955d51cdc1a62fe580cce5a752883f44ac253"
+    },
+    {
+      "bytes": 11530,
+      "path": "apps/web/src/components/attendance-workspace.test.tsx",
+      "runtimeIncluded": true,
+      "sha256": "34bbd3d58d8ed7db4d4b4f7a2fed1038c5850e2d7bacb23a4847195dd0b72794"
+    },
+    {
+      "bytes": 10969,
+      "path": "apps/web/src/components/attendance-workspace.tsx",
+      "runtimeIncluded": true,
+      "sha256": "916c324c6197a8d26586643c04b905471033575b0349e0afcefdfc80ae532efe"
+    },
+    {
+      "bytes": 1337,
+      "path": "apps/web/src/components/booking-confirm-dialog.tsx",
+      "runtimeIncluded": true,
+      "sha256": "262097703f7887f975f1d2f01f7341acaa5701b1e94b719a316121ef17149958"
+    },
+    {
+      "bytes": 23888,
+      "path": "apps/web/src/components/class-group-management.test.tsx",
+      "runtimeIncluded": true,
+      "sha256": "dd352499aafbf79cbd67fc5cd84c5770630275c8a95fc47e5798c11083712ab5"
+    },
+    {
+      "bytes": 62387,
+      "path": "apps/web/src/components/class-group-management.tsx",
+      "runtimeIncluded": true,
+      "sha256": "615b4b75bd1869d436fab27ba827458b5e520aeafb9714cbdfeeef45a5c74c63"
+    },
+    {
+      "bytes": 29494,
+      "path": "apps/web/src/components/class-session-attendance.test.tsx",
+      "runtimeIncluded": true,
+      "sha256": "b1b15db30159bfab15686ff84cfea845f471f73670d659245c21a003b833e7d3"
+    },
+    {
+      "bytes": 16199,
+      "path": "apps/web/src/components/class-session-attendance.tsx",
+      "runtimeIncluded": true,
+      "sha256": "9cf503ebac53c4727a03fbe0979ff2e5b85ca2a881c1ad361af53aa3972a9d25"
+    },
+    {
+      "bytes": 31987,
+      "path": "apps/web/src/components/class-sessions-calendar.test.tsx",
+      "runtimeIncluded": true,
+      "sha256": "c54483a33ac87fb47340f0d9a7910a72e89ac9de1c504c1ce31bf970959f1606"
+    },
+    {
+      "bytes": 50155,
+      "path": "apps/web/src/components/class-sessions-calendar.tsx",
+      "runtimeIncluded": true,
+      "sha256": "7192a81638897a00a3b4ee02cbd6017663bc6909b68d35314c07e15bbdafe7a1"
+    },
+    {
+      "bytes": 7068,
+      "path": "apps/web/src/components/credit-issuance-panel.test.tsx",
+      "runtimeIncluded": true,
+      "sha256": "92cbf250ebe11faa3499184598a1cd347f86810f12a9b5f4e4a731a0e1b3271b"
+    },
+    {
+      "bytes": 3913,
+      "path": "apps/web/src/components/credit-issuance-panel.tsx",
+      "runtimeIncluded": true,
+      "sha256": "ab9291607e21d0eee03105b2664a7481198e63618510b2e854c6f27e3e2bd711"
+    },
+    {
+      "bytes": 14057,
+      "path": "apps/web/src/components/credit-management.test.tsx",
+      "runtimeIncluded": true,
+      "sha256": "c77d6e12326a42ed871369e229de26bb9b1653d75daab077bb0188aa62861e5a"
+    },
+    {
+      "bytes": 12654,
+      "path": "apps/web/src/components/credit-management.tsx",
+      "runtimeIncluded": true,
+      "sha256": "314700fe2ca33ba1ef723b3e2ef40f0bde24382e1e1c6c223bfcb5ad9bc818be"
+    },
+    {
+      "bytes": 9842,
+      "path": "apps/web/src/components/credit-policy-panel.test.tsx",
+      "runtimeIncluded": true,
+      "sha256": "a0976d0193dd43ea494a35c56548240687d2dd1464747c62bce3ddf7b2b48605"
+    },
+    {
+      "bytes": 12468,
+      "path": "apps/web/src/components/credit-policy-panel.tsx",
+      "runtimeIncluded": true,
+      "sha256": "8d5aef807b77bddab1da5ce8eddf51880b31d7f8ca3b0ee792ec9b273bb38212"
+    },
+    {
+      "bytes": 2306,
+      "path": "apps/web/src/components/directory-pagination.test.tsx",
+      "runtimeIncluded": true,
+      "sha256": "f75269c096aa6ce075de17f9e76d21002f3f13a7268f23bd660632dc7c456904"
+    },
+    {
+      "bytes": 1934,
+      "path": "apps/web/src/components/directory-pagination.tsx",
+      "runtimeIncluded": true,
+      "sha256": "e69ce09d8834889d16be8099c8a8ec97ea1450d9d0ec8a1d08345f8a6f32d5be"
+    },
+    {
+      "bytes": 10678,
+      "path": "apps/web/src/components/enrollment-management.tsx",
+      "runtimeIncluded": true,
+      "sha256": "4b20c19c747334f3181aca36e4837792b41480db3358fc15f33ebe7e4edf6e66"
+    },
+    {
+      "bytes": 2452,
+      "path": "apps/web/src/components/instructor-management.test.tsx",
+      "runtimeIncluded": true,
+      "sha256": "de13518c8f97311f00da78f384a6a83af6da220eacdab851977b98f5010991da"
+    },
+    {
+      "bytes": 15807,
+      "path": "apps/web/src/components/instructor-management.tsx",
+      "runtimeIncluded": true,
+      "sha256": "02232c6c5079aad24dc21f7f92ecb4cca9ae29cad7db6872023c45c0af6cc17f"
+    },
+    {
+      "bytes": 4253,
+      "path": "apps/web/src/components/lookup-select.test.tsx",
+      "runtimeIncluded": true,
+      "sha256": "719dd0e0c7f2a87f76a59d9852c43d16b858963522a3955e8c9b00bd58875663"
+    },
+    {
+      "bytes": 3875,
+      "path": "apps/web/src/components/lookup-select.tsx",
+      "runtimeIncluded": true,
+      "sha256": "6e8c147c219314387b8ce4771919e5bdb691fc86ec64ec06b296aebef161da20"
+    },
+    {
+      "bytes": 9209,
+      "path": "apps/web/src/components/make-up-booking-form.tsx",
+      "runtimeIncluded": true,
+      "sha256": "12556e5c23a491045721d770b8ebc968d33383b4ebaf2f55e0b54abca8445b39"
+    },
+    {
+      "bytes": 12964,
+      "path": "apps/web/src/components/make-up-booking-management.tsx",
+      "runtimeIncluded": true,
+      "sha256": "956c2afc69610629f2dedf46ee445c9069cff54004107e40f757a9ffb403bd5d"
+    },
+    {
+      "bytes": 18797,
+      "path": "apps/web/src/components/make-up-bookings.test.tsx",
+      "runtimeIncluded": true,
+      "sha256": "1cb3d00ab1f52e383ea290e7e65cc369cef343fb9243f4f8cf35102846129dad"
+    },
+    {
+      "bytes": 1484,
+      "path": "apps/web/src/components/management-shell.test.tsx",
+      "runtimeIncluded": true,
+      "sha256": "ab2effe378d1c6dce7aeffa6d937fe8eee4c6d603cf071d16260e9f3ba52d653"
+    },
+    {
+      "bytes": 3831,
+      "path": "apps/web/src/components/management-shell.tsx",
+      "runtimeIncluded": true,
+      "sha256": "2ccc0661121fea1f1725ffd65557050fa065f072b251df592824537b983c24ec"
+    },
+    {
+      "bytes": 3229,
+      "path": "apps/web/src/components/occurrence-attendance-action.tsx",
+      "runtimeIncluded": true,
+      "sha256": "d532bc8b1d0ba092e13c1b510d35bf70b42b3ad3da4664377905d87f23694060"
+    },
+    {
+      "bytes": 1032,
+      "path": "apps/web/src/components/policy-summary.tsx",
+      "runtimeIncluded": true,
+      "sha256": "78eab3ec34ee2f7956d446bd2d1f14d4eb0f7390f92b6cfd0b0deeefbde4bdfa"
+    },
+    {
+      "bytes": 1321,
+      "path": "apps/web/src/components/session-policy-preview.tsx",
+      "runtimeIncluded": true,
+      "sha256": "fd63706767adc7c95ac25c68b9aad07648f0de1ec48cd1157fa9670a63507c09"
+    },
+    {
+      "bytes": 2435,
+      "path": "apps/web/src/components/student-credit-balance.tsx",
+      "runtimeIncluded": true,
+      "sha256": "674e6731be75627800b4f4f28867434419011b16ddb2e8fb80b69f6175ed8169"
+    },
+    {
+      "bytes": 3324,
+      "path": "apps/web/src/components/student-details.tsx",
+      "runtimeIncluded": true,
+      "sha256": "f475515e86535fdb438a8ec19c1fc26aa0d189d3af55bc89de16cfc5ae4860b1"
+    },
+    {
+      "bytes": 11415,
+      "path": "apps/web/src/components/student-directory.test.tsx",
+      "runtimeIncluded": true,
+      "sha256": "bb492fa71e1304fec3b7816c8bcc876c993e1de134dd5d52afd0533c4c275ae1"
+    },
+    {
+      "bytes": 7570,
+      "path": "apps/web/src/components/student-directory.tsx",
+      "runtimeIncluded": true,
+      "sha256": "d8a98b41ebe42741008cf7aa9568013451fd898ea3223df5342932cafc03d61d"
+    },
+    {
+      "bytes": 5540,
+      "path": "apps/web/src/components/student-modal.test.tsx",
+      "runtimeIncluded": true,
+      "sha256": "4b161777196c4b6806eb643af4363bc6d3469cef72f1bd344c669dcd8852b76e"
+    },
+    {
+      "bytes": 7244,
+      "path": "apps/web/src/components/student-modal.tsx",
+      "runtimeIncluded": true,
+      "sha256": "9877c046c5fbbeb076b29b38ccc447918462cb3d455d30f0fdcab46d0367a79a"
+    },
+    {
+      "bytes": 1660,
+      "path": "apps/web/src/lib/absence-api.ts",
+      "runtimeIncluded": true,
+      "sha256": "2721ee759bf373bec05300eb8760236a448275267002f4f66f4f82dfb2a9a760"
+    },
+    {
+      "bytes": 2761,
+      "path": "apps/web/src/lib/attendance-reports-api.ts",
+      "runtimeIncluded": true,
+      "sha256": "f0215771f4725aa314223d111e169e8db7dd9f1d0895421b4f0a995600abdb4f"
+    },
+    {
+      "bytes": 2202,
+      "path": "apps/web/src/lib/attendance-reports-query.ts",
+      "runtimeIncluded": true,
+      "sha256": "dc4fd357a1aa2dd79ad954ef768b7f98f91a1c09868e5e5df27240379f0bb3c7"
+    },
+    {
+      "bytes": 1707,
+      "path": "apps/web/src/lib/attendance-workspace-api.ts",
+      "runtimeIncluded": true,
+      "sha256": "d7d6c8b66af83a543c8b081bf1687b725f6d45b29aa28112a7f397f0345907ee"
+    },
+    {
+      "bytes": 2816,
+      "path": "apps/web/src/lib/attendance-workspace-query.ts",
+      "runtimeIncluded": true,
+      "sha256": "90a07e73e0826289331adee8f40a4208a5de45095c0150f939a01806ab679091"
+    },
+    {
+      "bytes": 3602,
+      "path": "apps/web/src/lib/booking-api.ts",
+      "runtimeIncluded": true,
+      "sha256": "20e623d9993b5c90fba56f38225df1d855c1b9d35d67029d6c80263a3d1b195a"
+    },
+    {
+      "bytes": 2612,
+      "path": "apps/web/src/lib/credit-api.ts",
+      "runtimeIncluded": true,
+      "sha256": "c51e9e2f3046c081a7258d070176623d9d7bc6da017e07cbb007df0ab8b3ec49"
+    },
+    {
+      "bytes": 2576,
+      "path": "apps/web/src/lib/directory-query-state.ts",
+      "runtimeIncluded": true,
+      "sha256": "0d0eaa3f8a60e529936b5d451c77ccae3c13bdfd07a36dfd8e3be73611c220d9"
+    },
+    {
+      "bytes": 4020,
+      "path": "apps/web/src/lib/management-api.ts",
+      "runtimeIncluded": true,
+      "sha256": "5041e349ceb30797d04e48f72f0328f74ef132dd4691667ccdd081f7cd8ed2c9"
+    },
+    {
+      "bytes": 1649,
+      "path": "apps/web/src/lib/policy-api.ts",
+      "runtimeIncluded": true,
+      "sha256": "d7ec244668b8798baddaaf1262a14ea7714069416e0a7c62992448a78c21e545"
+    },
+    {
+      "bytes": 353,
+      "path": "apps/web/src/lib/student-display.test.ts",
+      "runtimeIncluded": true,
+      "sha256": "e895ca91b539bc126560f998fdaed7c7b6e38c208405f684b41f1b73851a7e04"
+    },
+    {
+      "bytes": 147,
+      "path": "apps/web/src/lib/student-display.ts",
+      "runtimeIncluded": true,
+      "sha256": "69b0faa0dffa52c7badc72ecfc308cc8de47024fbe286a8d043214ed9a26ac74"
+    },
+    {
+      "bytes": 12118,
+      "path": "apps/web/src/lib/use-attendance.ts",
+      "runtimeIncluded": true,
+      "sha256": "05a72f37a86be7642dac080ab62cc7498cca7c42f9c4abb0a8b21d0757845b00"
+    },
+    {
+      "bytes": 2494,
+      "path": "apps/web/test-fixtures/attendance-reports.ts",
+      "runtimeIncluded": true,
+      "sha256": "6002bd3f36e7d12ccdc1260492ffaba717c6fc4df05a11c5bc512839bdf0e11b"
+    },
+    {
+      "bytes": 561,
+      "path": "apps/web/tsconfig.json",
+      "runtimeIncluded": true,
+      "sha256": "0eaf5e686c794a7570db8f2e2584fbd290c7e47b9e3a84ab74a15e41dcd0a75b"
+    },
+    {
+      "bytes": 337,
+      "path": "apps/web/vitest.config.ts",
+      "runtimeIncluded": true,
+      "sha256": "b465c05b1aa3fa55675f1e21707d70c66bd05dda820b401bf9e1c38daa975ece"
+    },
+    {
+      "bytes": 531,
+      "path": "docker-compose.yml",
+      "runtimeIncluded": false,
+      "sha256": "97b563f6a1ff2628af47bbf5a6f5e1b393a7fa4b7e1159e020d910b2eeb8c81e"
+    },
+    {
+      "bytes": 18512,
+      "path": "docs/absence-stage7a.md",
+      "runtimeIncluded": true,
+      "sha256": "b7001d39f39013318bc15ab328f99fea7f8c08013ebe2d53ec861cd959bd50c2"
+    },
+    {
+      "bytes": 9249,
+      "path": "docs/attendance-reporting.md",
+      "runtimeIncluded": true,
+      "sha256": "aa2691a38908e8f67f62116fe7d205efd73b81c3a611fedf76dbdf466076bc3e"
+    },
+    {
+      "bytes": 7535,
+      "path": "docs/attendance-workspace.md",
+      "runtimeIncluded": true,
+      "sha256": "eda8fe35ea8d2164720a93c4b1d5c6abcc88259ac0fd9019f4beea54d37a3e62"
+    },
+    {
+      "bytes": 69136,
+      "path": "docs/make-up-booking-stage7c.md",
+      "runtimeIncluded": true,
+      "sha256": "2caf461e0cc7ed9f2833e41c59e2792fb521a479312e0daa63cd7090bf30eb1e"
+    },
+    {
+      "bytes": 12194,
+      "path": "docs/make-up-booking-stage7c2a.md",
+      "runtimeIncluded": true,
+      "sha256": "3feca1bcfbc404c9c34045a52da0f6622d74ebba128cdf1708f502f6a0cb744e"
+    },
+    {
+      "bytes": 36943,
+      "path": "docs/make-up-booking-stage7c6a-readiness.md",
+      "runtimeIncluded": true,
+      "sha256": "19dbd88f62f42f36de2658bf9a9d207556f8dc674b837e23984cf32a193ac860"
+    },
+    {
+      "bytes": 18627,
+      "path": "docs/make-up-booking-stage7c6a-remediation.md",
+      "runtimeIncluded": true,
+      "sha256": "d10df8d909e27fe02c3c0b207186d3efd5f993e1254a286338b432b377621288"
+    },
+    {
+      "bytes": 30731,
+      "path": "docs/make-up-booking-stage7c6b-preflight.md",
+      "runtimeIncluded": true,
+      "sha256": "40c36c3b314327114dcb2b529d5996263c71da3241f15404c9b40e743b9efea9"
+    },
+    {
+      "bytes": 21913,
+      "path": "docs/make-up-booking-stage7c6c-pilot-approval.md",
+      "runtimeIncluded": true,
+      "sha256": "dcd0376fdb3a7a811480d0c7f86e584750d900fb12bba0db6e81f2c6fccee8ec"
+    },
+    {
+      "bytes": 17418,
+      "path": "docs/make-up-booking-stage7c6d-recovery-readiness.md",
+      "runtimeIncluded": true,
+      "sha256": "52809944389e01961f0592e16e6d2d2aabae5d1d4e613a9a05e7c9ca7205624e"
+    },
+    {
+      "bytes": 46077,
+      "path": "docs/make-up-credits-stage7b.md",
+      "runtimeIncluded": true,
+      "sha256": "7d3d9a888d8a07b50d297c15c15f8f343ee1d0554c5af5c762c30cddd23b3f16"
+    },
+    {
+      "bytes": 25917,
+      "path": "docs/migration-history-reconciliation.md",
+      "runtimeIncluded": true,
+      "sha256": "902a44405ab141bf6dd0b562ccebf442da485c56d42058d94531a408a43798a1"
+    },
+    {
+      "bytes": 114326,
+      "path": "docs/stage7c-deployment-source-manifest.json",
+      "runtimeIncluded": true,
+      "sha256": "26ab18fce5c6e4d8110c38ef7ec312b06b10581fa81d0bec330932cb73ed136d"
+    },
+    {
+      "bytes": 1419,
+      "path": "docs/stage7c-pilot-compatibility-dry-run.json",
+      "runtimeIncluded": true,
+      "sha256": "9594ec6388a47cc75e909cd5ed88b20ca3dd1783eeef07fefc256951c023df7e"
+    },
+    {
+      "bytes": 181,
+      "path": "docs/stage7c-pilot-compatibility-input.json",
+      "runtimeIncluded": true,
+      "sha256": "784c342eddd3aa789942420343ba7ef2eea9a2af7ad6fdaada5ec8c91f39ca13"
+    },
+    {
+      "bytes": 138938,
+      "path": "docs/stage7c6b-deployment-source-manifest.json",
+      "runtimeIncluded": true,
+      "sha256": "b538db8519c18881ebc2044cfb2672a7e9e5854228b24d1fba6276cfda5d2fb6"
+    },
+    {
+      "bytes": 5562,
+      "path": "docs/stage7c6b-historical-replay-proposal.md",
+      "runtimeIncluded": true,
+      "sha256": "61d23eb78e8cdc8bd756c52e9a3a2bfebd75e6843812d823ed9c604e9f4da120"
+    },
+    {
+      "bytes": 31887,
+      "path": "docs/stage7c6b-pilot-compatibility-approval.json",
+      "runtimeIncluded": true,
+      "sha256": "c36660d06c03d5904de73860e5a5236d7d24ea121dda0cbd4496d04b8563dc7b"
+    },
+    {
+      "bytes": 12328,
+      "path": "docs/stage7c6b-pilot-compatibility-approval.md",
+      "runtimeIncluded": true,
+      "sha256": "07ff0ca062979cadd75e29a4d20b13ba0763c333462ef8da000d5eadc9e27625"
+    },
+    {
+      "bytes": 3119,
+      "path": "docs/stage7c6c-compatibility-dry-run.json",
+      "runtimeIncluded": true,
+      "sha256": "b41daa387e58a50cdd3d65b2b3e12f2890537e6fa5a775f95b5a265be4651fc7"
+    },
+    {
+      "bytes": 35105,
+      "path": "docs/stage7c6c-compatibility-proposal.json",
+      "runtimeIncluded": true,
+      "sha256": "33077667a80c1237f233b8cf4e6b72353ef20b2c03a6fbfd38e7f8abfb9f9adc"
+    },
+    {
+      "bytes": 140392,
+      "path": "docs/stage7c6c-source-freeze-candidate.json",
+      "runtimeIncluded": true,
+      "sha256": "031c80cc6e2ed16bb5f4b056f00c60c6841c634ae9a72561b5cb232d935a9788"
+    },
+    {
+      "bytes": 18360,
+      "path": "docs/stage7c6e-administrator-approval-record.md",
+      "runtimeIncluded": true,
+      "sha256": "ccfa635e5d3bbb98eeeb9919b4d92dedfe684596c9902dec9386b93bea4f8fc5"
+    },
+    {
+      "bytes": 3568,
+      "path": "docs/stage7c6e-provisioning-approval-plan.json",
+      "runtimeIncluded": true,
+      "sha256": "705b354925d15f7d016bebb53133812ddec5d5bf8298de990593d436b61dcfb4"
+    },
+    {
+      "bytes": 1793,
+      "path": "docs/stage7c6e-source-manifest-delta.json",
+      "runtimeIncluded": true,
+      "sha256": "9e031cc9a44689c886e6d31807645cba9c09d90b2a7c6a5a47202458564fe588"
+    },
+    {
+      "bytes": 1461,
+      "path": "docs/stage7c6f-provisioning-dry-run-input.json",
+      "runtimeIncluded": true,
+      "sha256": "eefe32382eaeb839f87349d06cdc2ca2c81c64960171831955eb740bd82abd5c"
+    },
+    {
+      "bytes": 3119,
+      "path": "docs/stage7c6f-provisioning-dry-run.json",
+      "runtimeIncluded": true,
+      "sha256": "b41daa387e58a50cdd3d65b2b3e12f2890537e6fa5a775f95b5a265be4651fc7"
+    },
+    {
+      "bytes": 8630,
+      "path": "docs/stage7c6f-provisioning-readiness.md",
+      "runtimeIncluded": true,
+      "sha256": "5f57795e834f568a3465a137d5629d11d8a8fa512e142beb5911b6c482aaa0a5"
+    },
+    {
+      "bytes": 46492,
+      "path": "docs/stage7c6g-final-cutover-runbook.md",
+      "runtimeIncluded": true,
+      "sha256": "4a129255c9350a82d2c8eb48b172cb237f2aa963d5ee2e24a9dc93b5e021c835"
+    },
+    {
+      "bytes": 15639,
+      "path": "docs/stage7c6h-isolated-provisioning-rehearsal.md",
+      "runtimeIncluded": true,
+      "sha256": "48aa11d8317b7939308bfc4619d2b20d9f1642b30a5121b28cbadb458516c45b"
+    },
+    {
+      "bytes": 22746,
+      "path": "docs/stage7c7-controlled-local-cutover-report.md",
+      "runtimeIncluded": true,
+      "sha256": "43ba575efa5453006ff15067bd3d193ad18f739c602e421c23c4b74c70ff820d"
+    },
+    {
+      "bytes": 29319,
+      "path": "docs/stage7d1a-hierarchical-credit-policy-architecture.md",
+      "runtimeIncluded": true,
+      "sha256": "566a6dd291ad4387237147c61293be53aedd7fbb72377aa86e0a08fb1c7f24ab"
+    },
+    {
+      "bytes": 19605,
+      "path": "docs/stage7d1b-hierarchical-credit-policy-backend-report.md",
+      "runtimeIncluded": true,
+      "sha256": "8d211221a4a1bdfa9b32ef71bb53d519f4fcbb749e45bc43fba81328055b2ca9"
+    },
+    {
+      "bytes": 14874,
+      "path": "docs/stage7d1c-hierarchical-credit-policy-ui-report.md",
+      "runtimeIncluded": true,
+      "sha256": "fbc5c5401271180701c99b26a7607b7701fbdfc9f8bc0edbbc37dfd71675f97d"
+    },
+    {
+      "bytes": 835,
+      "path": "package.json",
+      "runtimeIncluded": true,
+      "sha256": "f4ab616b2a74538a481f7c1221be64151a6e9738fb262011dc6108230f4fd7aa"
+    },
+    {
+      "bytes": 434,
+      "path": "packages/student-validation/package.json",
+      "runtimeIncluded": true,
+      "sha256": "c1238651959d71fb01a81c5cecede681e278e43df9783d7898e3afa506f830df"
+    },
+    {
+      "bytes": 2671,
+      "path": "packages/student-validation/src/index.cjs",
+      "runtimeIncluded": true,
+      "sha256": "94c295167c61b782a6c55f6b905dca49f87cbff192ac41f3de5c3785e24991f4"
+    },
+    {
+      "bytes": 774,
+      "path": "packages/student-validation/src/index.d.ts",
+      "runtimeIncluded": true,
+      "sha256": "a94c933d59b63b137fdaa07e81222ec546611c23d8984e8fb1e70f91fc0a368b"
+    },
+    {
+      "bytes": 595,
+      "path": "packages/student-validation/src/index.js",
+      "runtimeIncluded": true,
+      "sha256": "60405c4c15167f24ca9c4484327c26909a7bc27dfe12fa47f03f8b31cb1afb2f"
+    },
+    {
+      "bytes": 2082,
+      "path": "packages/student-validation/src/index.test.js",
+      "runtimeIncluded": true,
+      "sha256": "a0b6b85489f9a7d2d3ec0f34edd9f4ec150dc3417588cf7506722d169623c46d"
+    },
+    {
+      "bytes": 343837,
+      "path": "pnpm-lock.yaml",
+      "runtimeIncluded": true,
+      "sha256": "2c3bdb4dbfdead1c7079e515d1a818a776bbc84e1dd0454800403f0a36d9ffd8"
+    },
+    {
+      "bytes": 157,
+      "path": "pnpm-workspace.yaml",
+      "runtimeIncluded": true,
+      "sha256": "51465628b4e59eea0cdaae2358c93d81fcc5d4e8094c64cfc5d9e1901b942d3c"
+    },
+    {
+      "bytes": 5425,
+      "path": "prisma/migrations/20261102000000_init/migration.sql",
+      "runtimeIncluded": true,
+      "sha256": "34aea683bd3de43d4fec2db25bc1a2273aa0e689f39a1695cb90b7be765c7a05"
+    },
+    {
+      "bytes": 1792,
+      "path": "prisma/migrations/20261102010000_instructor_class_schedules/migration.sql",
+      "runtimeIncluded": true,
+      "sha256": "0b0a1649bd2f8842c0ab2e9ba1e33b68c406deaccbba50eef1212bae7d027510"
+    },
+    {
+      "bytes": 1299,
+      "path": "prisma/migrations/20261102020000_enrollment_history/migration.sql",
+      "runtimeIncluded": true,
+      "sha256": "e466e5b60b565bc4a6fa5fcbfd026deb6ad8ba6093799239b81dfb4325be3d95"
+    },
+    {
+      "bytes": 3142,
+      "path": "prisma/migrations/20261102030000_enrollment_integrity_hardening/migration.sql",
+      "runtimeIncluded": true,
+      "sha256": "ef0752602b7254a68a135e57ee2b664be953f5e1f38fdad5502b4937ee07f558"
+    },
+    {
+      "bytes": 5856,
+      "path": "prisma/migrations/20261102100000_class_sessions_database_foundation/migration.sql",
+      "runtimeIncluded": true,
+      "sha256": "51e60a7709912b42b8ccac9479cf640153236664391a4f44473e7b918ca85fb4"
+    },
+    {
+      "bytes": 15952,
+      "path": "prisma/migrations/20261103110000_scheduling_v2_database_foundation/migration.sql",
+      "runtimeIncluded": true,
+      "sha256": "86bac61dc01b57c78b8553f0e534f935347acf812f4ab33246c951b0d47ad91f"
+    },
+    {
+      "bytes": 241,
+      "path": "prisma/migrations/20261103115000_scheduling_v2_timezone_snapshot_provenance/migration.sql",
+      "runtimeIncluded": true,
+      "sha256": "5c5b5a3f643ab6aff2e956845e7bd091a2088857bcdd9a2a055958fb09fdd86c"
+    },
+    {
+      "bytes": 3079,
+      "path": "prisma/migrations/20261103120000_scheduling_v2_timezone_version_lifecycle/migration.sql",
+      "runtimeIncluded": true,
+      "sha256": "a8b8ab83cf16ac824e5e4736c0499308bf5ab3e2fd877623af591462de5b1753"
+    },
+    {
+      "bytes": 284,
+      "path": "prisma/migrations/20261103130000_scheduling_v2_monthly_last_weekday_enum/migration.sql",
+      "runtimeIncluded": true,
+      "sha256": "05e18535948c1cace2552a12c1ffb85313891630c5dac34fc28ad170dbc9a4b0"
+    },
+    {
+      "bytes": 1187,
+      "path": "prisma/migrations/20261103130100_scheduling_v2_monthly_last_weekday_constraint/migration.sql",
+      "runtimeIncluded": true,
+      "sha256": "2843f4cb23a324868c6b887faacfbcfdb6c91d66ae64c521068dbb59876fed96"
+    },
+    {
+      "bytes": 5727,
+      "path": "prisma/migrations/20261104100000_class_session_occurrence_identity/migration.sql",
+      "runtimeIncluded": true,
+      "sha256": "7923f3e67cb4ee0c38d54ed689eddf8dd9d6fa98768f27d091c916f32639744b"
+    },
+    {
+      "bytes": 7486,
+      "path": "prisma/migrations/20261106100000_attendance_database_foundation/migration.sql",
+      "runtimeIncluded": true,
+      "sha256": "e70aac69bfff486124fcbc0abb2e9d4907438d44ca011d49ee1762908831d488"
+    },
+    {
+      "bytes": 195,
+      "path": "prisma/migrations/20261107100000_attendance_roster_submission_event/migration.sql",
+      "runtimeIncluded": true,
+      "sha256": "fa3c4ca1e307810551e6b81f8b9b0e42d518b3dec108d1bf31e2a3e8aa350ba6"
+    },
+    {
+      "bytes": 13632,
+      "path": "prisma/migrations/20261109080000_absence_policy_foundation/migration.sql",
+      "runtimeIncluded": true,
+      "sha256": "807d35674a2d6db15b3601442979d3ae06db6c0eea0477443fefb74bb8b23fd3"
+    },
+    {
+      "bytes": 20655,
+      "path": "prisma/migrations/20261109110000_make_up_credit_foundation/migration.sql",
+      "runtimeIncluded": true,
+      "sha256": "87fa1d2493c329664dd678ddc22856980da80d00ead2596c2b8c6d7e6865798c"
+    },
+    {
+      "bytes": 32714,
+      "path": "prisma/migrations/20261111010000_make_up_booking_foundation/migration.sql",
+      "runtimeIncluded": true,
+      "sha256": "2cb5d159307212970d69dcca697178f7fbc8b1c8c95cada7f9f3168c001a72fb"
+    },
+    {
+      "bytes": 6221,
+      "path": "prisma/migrations/20261111120000_make_up_attendance_participation/migration.sql",
+      "runtimeIncluded": true,
+      "sha256": "00be4538d9ad294389e1d5831a3b0c9ebfe479df2fe9a8a8ab2ec5a5d71f3f30"
+    },
+    {
+      "bytes": 1349,
+      "path": "prisma/migrations/20261111200000_make_up_attendance_history_protection/migration.sql",
+      "runtimeIncluded": true,
+      "sha256": "ff86887551cbb0558b1843c125c6e228af01841d0003f742e34dc669992dfd1e"
+    },
+    {
+      "bytes": 17906,
+      "path": "prisma/migrations/20261113070000_hierarchical_credit_policy/migration.sql",
+      "runtimeIncluded": true,
+      "sha256": "34d0c27e4cc2b93ccb89ae2e18c85aedca4667c44a8fbeffeb58cad300109977"
+    },
+    {
+      "bytes": 65,
+      "path": "prisma/migrations/migration_lock.toml",
+      "runtimeIncluded": true,
+      "sha256": "da12fa8151832c7297598b1504d698d41d7b1f6331b5bb7f458e8725356ba9c8"
+    },
+    {
+      "bytes": 58535,
+      "path": "prisma/schema.prisma",
+      "runtimeIncluded": true,
+      "sha256": "949321bba56d2549ec2592fa94d297139d7694d0a5d5398482bdfb3dd453220e"
+    },
+    {
+      "bytes": 3428,
+      "path": "prisma/seed.ts",
+      "runtimeIncluded": true,
+      "sha256": "04d983236156e9b31d8613146878b1ffddad18259ab2fe8dbae096510ab33f32"
+    },
+    {
+      "bytes": 12157,
+      "path": "prisma/tests/scheduling-v2-foundation.sql",
+      "runtimeIncluded": true,
+      "sha256": "b82b8798a997b50745b1f37c4a0abc45ea4061efb1fc4cbc896755a230f7e5ef"
+    },
+    {
+      "bytes": 4782,
+      "path": "scripts/stage7c-compatibility-plan.mjs",
+      "runtimeIncluded": true,
+      "sha256": "ee48a695a6913e3db4dab5c1e577796ab18f9d873305782cdee9e95983a02f7d"
+    },
+    {
+      "bytes": 4988,
+      "path": "scripts/stage7c-source-manifest.mjs",
+      "runtimeIncluded": true,
+      "sha256": "71915e8a16ef2cf3cf0980d4f69a93069ca1f401f4683694ff705799573ead55"
+    },
+    {
+      "bytes": 194,
+      "path": "tsconfig.base.json",
+      "runtimeIncluded": true,
+      "sha256": "a9b9a0d2504c7b6fd0794b0c967530eb28f3beb965bda99a3a74b8dcbe212e2e"
+    },
+    {
+      "bytes": 317,
+      "path": "turbo.json",
+      "runtimeIncluded": true,
+      "sha256": "23280da903af310120824c91ea6d8b74785ea75591a5ed5c20711cb4e5971b02"
+    }
+  ],
+  "head": "53ce38c142beffc99191a10cda0ff6fd0d3ee979",
+  "note": "Credential-bearing development templates are hash-only review entries, not copied to release. New Stage7D2A manifest/runbook are supplemental artifacts, excluded from this pre-existing source inventory.",
+  "runtimeExclusions": [
+    ".env.example",
+    "apps/api/.env.example",
+    "docker-compose.yml"
+  ]
+}

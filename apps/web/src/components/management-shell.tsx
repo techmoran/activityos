@@ -5,7 +5,7 @@ import React from 'react';
 import { useState } from 'react';
 import { Activity, CalendarDays, ChevronDown, Clock3, GraduationCap, LayoutDashboard, Menu, Settings2, Users, X } from 'lucide-react';
 
-export function ManagementShell({ active, title, children }: { active: 'instructors' | 'classes' | 'students' | 'sessions' | 'attendance' | 'credits' | 'bookings'; title: string; children: React.ReactNode }) {
+export function ManagementShell({ active, title, children }: { active: 'instructors' | 'classes' | 'students' | 'sessions' | 'attendance' | 'credits' | 'bookings' | 'settings'; title: string; children: React.ReactNode }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   return <div className="app-shell">
     {mobileNavOpen && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)} />}
@@ -25,7 +25,7 @@ export function ManagementShell({ active, title, children }: { active: 'instruct
         <Link className={`nav-link ${active === 'attendance' ? 'active' : ''}`} href="/attendance"><Users size={18} /><span>Attendance</span></Link>
         <Link className={`nav-link ${active === 'credits' ? 'active' : ''}`} href="/make-up-credits"><GraduationCap size={18} /><span>Make-up credits</span></Link>
         <Link className={`nav-link ${active === 'bookings' ? 'active' : ''}`} href="/make-up-bookings"><CalendarDays size={18} /><span>Make-up bookings</span></Link>
-        <Link className="nav-link muted-link" href="/#settings"><Settings2 size={18} /><span>Settings</span></Link>
+        <Link className={`nav-link ${active === 'settings' ? 'active' : ''}`} href="/settings"><Settings2 size={18} /><span>Settings</span></Link>
       </nav>
       <div className="sidebar-bottom"><div className="help-card"><strong>Need a hand?</strong><p>We’re here to help you get set up.</p><a href="mailto:support@activityos.ai">Visit help center →</a></div><div className="profile-row"><span className="profile-avatar">DA</span><span className="profile-copy"><strong>Dance Admin</strong><small>Administrator</small></span></div></div>
     </aside>

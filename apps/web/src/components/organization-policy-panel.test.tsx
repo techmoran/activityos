@@ -1,0 +1,35 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { OrganizationPolicyPanel } from './organization-policy-panel';
+import { SettingsHub } from './settings-hub';
+const rule={id:'p',version:1,creditsEnabled:false,minimumNoticeHours:24,effectiveFrom:'2020-01-01T00:00:00Z',effectiveTo:null};
+const empty={items:[],pagination:{page:1,pageSize:25,totalRecords:0,totalPages:0}};
+const value={asOf:'2030-01-01T00:00:00Z',current:rule,scheduled:empty,history:empty};
+const response=(data:unknown)=>new Response(JSON.stringify({data}));
+function api(options:{reject?:boolean;kind?:string}={}){
+ const fetcher=vi.fn(async(url:RequestInfo|URL,init?:RequestInit)=>{
+  if(init?.method==='POST')return options.reject?new Response(JSON.stringify({error:{message:'Append policy versions after the latest effective boundary.',fields:{effectiveFrom:'Choose a date after the pending version.'}}}),{status:409}):response({id:'new'});
+  if(String(url).endsWith('/organization'))return response({timezone:'America/Los_Angeles'});
+  if(String(url).includes('effective-instant'))return response(options.kind==='NONEXISTENT'?{kind:'NONEXISTENT',asOf:value.asOf,timeZone:'America/Los_Angeles'}:options.kind==='AMBIGUOUS'&&!String(url).includes('resolution=')?{kind:'AMBIGUOUS',asOf:value.asOf,timeZone:'America/Los_Angeles',earlier:'2035-11-04T08:30:00Z',later:'2035-11-04T09:30:00Z'}:{kind:'RESOLVED',instant:'2035-01-15T17:00:00Z',asOf:value.asOf,timeZone:'America/Los_Angeles',ambiguous:false});
+  return response(value);
+ });vi.stubGlobal('fetch',fetcher);return fetcher;
+}
+afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.restoreAllMocks();});
+async function open(){await screen.findByRole('heading',{name:'Active Policy'});await userEvent.click(screen.getByRole('button',{name:'+ New Policy'}));}
+function date(){fireEvent.change(screen.getByLabelText('Effective From date'),{target:{value:'2035-01-15'}});}
+describe('Organization policy UX',()=>{
+ it('Settings is a hub with one real policy link and five non-navigating Coming Soon cards',()=>{
+  render(<SettingsHub/>);const policy=screen.getByRole('link',{name:/Absence & Make-up Policy/});expect(policy.getAttribute('href')).toBe('/settings/absence-make-up-policy');expect(screen.getAllByText('Coming Soon')).toHaveLength(5);for(const name of ['Organization Profile','Notifications','Payments','Users & Permissions','General Preferences'])expect(screen.getByRole('region',{name:`${name} · Coming Soon`}).querySelector('a')).toBeNull();
+ });
+ it('has an active summary and hides the creation form by default',async()=>{api();render(<OrganizationPolicyPanel/>);await screen.findByText('Credits disabled');expect(screen.getByText('Active',{exact:true})).toBeTruthy();expect(screen.queryByLabelText('Effective From date')).toBeNull();expect(screen.getByRole('heading',{name:'Scheduled Policies'})).toBeTruthy();expect(screen.getByRole('heading',{name:'Policy History'})).toBeTruthy();});
+ it('opens and cancels without a policy POST',async()=>{const f=api();render(<OrganizationPolicyPanel/>);await open();expect(screen.getByRole('dialog',{name:'New Organization Policy'})).toBeTruthy();await userEvent.click(screen.getByRole('button',{name:'Cancel'}));expect(screen.queryByRole('dialog')).toBeNull();expect(f.mock.calls.filter(([,i])=>i?.method==='POST')).toHaveLength(0);});
+ it('one Create Policy click resolves organization time, posts once, closes and refreshes',async()=>{const f=api();render(<OrganizationPolicyPanel/>);await open();date();await userEvent.click(screen.getByRole('checkbox'));await userEvent.click(screen.getByRole('button',{name:'Create Policy'}));await screen.findByText(/Policy created/);expect(screen.queryByRole('dialog')).toBeNull();const posts=f.mock.calls.filter(([,i])=>i?.method==='POST');expect(posts).toHaveLength(1);expect(JSON.parse(String(posts[0][1]?.body))).toMatchObject({effectiveFrom:'2035-01-15T17:00:00Z',creditsEnabled:true});expect(f.mock.calls.some(([u])=>String(u).includes('/effective-instant?date=2035-01-15&time=09%3A00'))).toBe(true);});
+ it('shows backend validation errors inside the open form and keeps values',async()=>{api({reject:true});render(<OrganizationPolicyPanel/>);await open();date();await userEvent.click(screen.getByRole('button',{name:'Create Policy'}));const dialog=screen.getByRole('dialog');await within(dialog).findByText(/Choose a date after the pending version/);expect((screen.getByLabelText('Effective From date') as HTMLInputElement).value).toBe('2035-01-15');expect(screen.queryByText(/Policy created/)).toBeNull();});
+ it('rejects missing dates and noninteger/empty notice hours before resolving',async()=>{const f=api();render(<OrganizationPolicyPanel/>);await open();await userEvent.click(screen.getByRole('button',{name:'Create Policy'}));await screen.findByRole('alert');date();fireEvent.change(screen.getByLabelText('Minimum Notice (Hours)'),{target:{value:'1.5'}});await userEvent.click(screen.getByRole('button',{name:'Create Policy'}));expect(f.mock.calls.some(([u])=>String(u).includes('effective-instant'))).toBe(false);});
+ it('reports a spring-forward gap with no policy write',async()=>{const f=api({kind:'NONEXISTENT'});render(<OrganizationPolicyPanel/>);await open();date();await userEvent.click(screen.getByRole('button',{name:'Create Policy'}));await screen.findByText(/does not exist because the clocks move forward/);expect(f.mock.calls.filter(([,i])=>i?.method==='POST')).toHaveLength(0);});
+ it('requires explicit fold resolution before creating',async()=>{const f=api({kind:'AMBIGUOUS'});render(<OrganizationPolicyPanel/>);await open();date();await userEvent.click(screen.getByRole('button',{name:'Create Policy'}));await screen.findByText(/This time occurs twice/);expect(f.mock.calls.filter(([,i])=>i?.method==='POST')).toHaveLength(0);await userEvent.click(screen.getByRole('radio',{name:/Later/}));await userEvent.click(screen.getByRole('button',{name:'Create Policy'}));await screen.findByText(/Policy created/);expect(f.mock.calls.some(([u])=>String(u).includes('resolution=LATER'))).toBe(true);});
+ it('guards duplicate clicks while resolution is pending',async()=>{let finish!:(v:Response)=>void;const f=api();f.mockImplementation(async(url,init)=>String(url).includes('effective-instant')?new Promise<Response>(resolve=>{finish=resolve;}):init?.method==='POST'?response({id:'new'}):String(url).endsWith('/organization')?response({timezone:'UTC'}):response(value));render(<OrganizationPolicyPanel/>);await open();date();const button=screen.getByRole('button',{name:'Create Policy'});fireEvent.click(button);fireEvent.click(button);await waitFor(()=>expect(f.mock.calls.filter(([u])=>String(u).includes('effective-instant'))).toHaveLength(1));finish(response({kind:'RESOLVED',instant:'2035-01-15T17:00:00Z',asOf:value.asOf,timeZone:'UTC'}));await screen.findByText(/Policy created/);expect(f.mock.calls.filter(([,i])=>i?.method==='POST')).toHaveLength(1);});
+});

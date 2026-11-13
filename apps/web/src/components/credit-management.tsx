@@ -8,6 +8,7 @@ import { useDirectoryQueryState } from '@/lib/directory-query-state';
 import { ManagementShell } from './management-shell';
 import { DirectoryPagination } from './directory-pagination';
 import { LookupSelect } from './lookup-select';
+import { PolicySummary } from './policy-summary';
 import { StudentCreditBalance } from './student-credit-balance';
 import type { AbsenceRequest } from '@/lib/absence-api';
 const name = (student?: CreditStudent) => student ? `${student.firstName} ${student.lastName}` : 'View student';
@@ -36,7 +37,7 @@ export function CreditHistoryView() {
       }).catch(cause => { if (!abort.signal.aborted) setError(creditError(cause)); }).finally(() => { if (!abort.signal.aborted) setLoading(false); });
     }, 0); return () => { window.clearTimeout(timer); abort.abort(); };
   }, [query.page, query.pageSize, query.studentId, query.sortOrder, refresh, update]);
-  return <ManagementShell active="credits" title="Make-up credits"><section className="welcome-row"><div><div className="eyebrow">PROVIDER OPERATIONS</div><h1>Make-up credits</h1><p>Review balances and immutable credit history. Credits do not book classes automatically.</p></div><Link className="secondary-button" href="/absences">Absences & credit policies</Link></section>
+  return <ManagementShell active="credits" title="Make-up credits"><section className="welcome-row"><div><div className="eyebrow">PROVIDER OPERATIONS</div><h1>Make-up credits</h1><p>Review balances and immutable credit history. Credits do not book classes automatically.</p></div><Link className="secondary-button" href="/absences">Absences</Link></section>
     <section className="panel absence-panel"><div className="absence-filters"><LookupSelect<CreditStudent> endpoint="/students/lookup" label="Student filter" value={query.studentId} selectedOption={names[query.studentId]} onChange={id => update({ studentId: id }, true)} renderOption={name} />
       <label>Issued order<select aria-label="Issued order" value={query.sortOrder} onChange={e => update({ sortOrder: e.target.value as 'asc' | 'desc' }, true)}><option value="asc">Oldest first</option><option value="desc">Newest first</option></select></label>
       <button className="secondary-button" onClick={() => update({ studentId: '' }, true)}>Clear student filter</button><button className="secondary-button" onClick={() => setRefresh(n => n + 1)}>Refresh credits</button></div>
@@ -80,7 +81,7 @@ export function CreditDetails({ id }: { id: string }) {
     {!data && !error && <p role="status">Loading credit details…</p>}{error && <p role="alert">{error}</p>}{success && <p role="status">{success}</p>}
     {data && <><section className="panel absence-panel"><h2>{source ? name(source.student) : 'Credit details'}</h2><p><span className="status-pill status-inactive">{status(data)}</span> · Available quantity: {data.availableQuantity}</p><p>Issued {creditDate(data.issuedAt)} · Expires {creditDate(data.expiresAt)}</p><p>As of {creditDate(data.asOf)} · Dates shown in your browser timezone.</p>
       <div className="credit-links"><Link href={`/students/${data.studentId}`}>Student profile</Link><Link href={`/absences/${data.absenceRequestId}`}>Source absence</Link><Link href={`/class-groups/${data.classGroupId}`}>{source?.classGroup.name ?? 'Source class group'}</Link><Link href={`/class-sessions?sessionId=${data.qualifyingSessionId}`}>Source session in Calendar</Link><Link href={`/class-sessions/${data.qualifyingSessionId}/attendance`}>Qualifying attendance</Link></div>
-      <p>Policy version {data.policyVersion.version} · Minimum notice {data.policyVersion.minimumNoticeHours} hours.</p>
+      <PolicySummary policy={data.resolvedPolicy ?? data.classGroupPolicyVersion ?? data.policyVersion} source={data.classGroupPolicyVersion ? 'CLASS_GROUP' : data.resolvedPolicy?.scope} timeZone={source?.timeZone} />
       <h3>Issuance evidence</h3>{source?.startsAt && <p>Source class: {source.classGroup.name} · {new Date(source.startsAt).toLocaleString(undefined, { timeZone: source.timeZone })} · {source.timeZone}</p>}<p>Attendance: {data.issuanceEvidence.attendanceStatus ?? 'See qualifying attendance'} · Roster revision: {data.issuanceEvidence.sheetRevision ?? 'Not recorded'}</p><p>Quantity: {data.issuanceEvidence.quantity ?? 'Not recorded'} · Lifetime: {data.issuanceEvidence.lifetimeHours ?? 'Not recorded'} elapsed hours · Notice override: {data.issuanceEvidence.noticeOverride ? 'Explicitly reviewed' : 'None'}</p><p>Evidence and ledger history cannot be edited.</p>
       {data.expiryPostingPending && <p>This credit is expired and already unavailable. Its ledger expiration is awaiting posting.</p>}
       {!blocked && <div className="credit-links">{expireAllowed && <button className="secondary-button" disabled={busy || settling} onClick={() => { setConfirm('expire'); setError(''); }}>Expire Credit</button>}{revokeAllowed && <button className="secondary-button" disabled={busy || settling} onClick={() => { setConfirm('revoke'); setError(''); }}>Revoke Credit</button>}</div>}
