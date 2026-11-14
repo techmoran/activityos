@@ -6,9 +6,11 @@ import request = require('supertest');
 import { AppModule } from '../src/app.module';
 import { HttpExceptionFilter } from '../src/common/http-exception.filter';
 import { getGenerationDates, getIsoWeekday, getTodayInTimezone, resolveLocalDateTime } from '../src/class-sessions/session-time';
+import { ClassSessionsService } from '../src/class-sessions/class-sessions.service';
+import { characterizeLegacyGeneration, LegacyTestHost } from './fixtures/legacy-generation-characterization';
 import { PrismaService } from '../src/prisma/prisma.service';
 
-describe('Recurring class session generation API (PostgreSQL integration)', () => {
+describe('Retired generator characterization ONLY (isolated test harness, not production API)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let organizationId: string;
@@ -20,6 +22,8 @@ describe('Recurring class session generation API (PostgreSQL integration)', () =
   const timeZone = 'America/Los_Angeles';
 
   beforeAll(async () => {
+    const db = process.env.LEGACY_CHARACTERIZATION_DATABASE;
+    if (!db?.startsWith('activityos_8b2a_') || new URL(process.env.DATABASE_URL ?? '').pathname !== `/${db}`) throw Error('New isolated characterization database required');
     originalOrganizationSlug = process.env.DEMO_ORGANIZATION_SLUG;
     const suffix = Date.now();
     const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -37,6 +41,11 @@ describe('Recurring class session generation API (PostgreSQL integration)', () =
     app.useGlobalFilters(new HttpExceptionFilter());
     await app.init();
     prisma = app.get(PrismaService);
+    const [identity] = await prisma.$queryRaw<Array<{ db: string; version: string }>>`SELECT current_database() db,current_setting('server_version') version`;
+    if (identity.db !== db || identity.version !== '17.11') throw Error('Wrong isolated database identity');
+    // Deliberate test-only binding preserves historical algorithm assertions; production stays Gone.
+    const service = app.get(ClassSessionsService);
+    Object.defineProperty(service, 'generateFromSchedule', { value: characterizeLegacyGeneration.bind(service as unknown as LegacyTestHost) });
 
     const organization = await prisma.organization.create({
       data: { name: 'Temporary Session Generation Test Org', slug: `integration-session-generation-${suffix}`, timezone: timeZone }
@@ -66,19 +75,7 @@ describe('Recurring class session generation API (PostgreSQL integration)', () =
   });
 
   afterAll(async () => {
-    if (organizationId && foreignOrganizationId) {
-      await prisma.$transaction(async (tx) => {
-        await tx.classSessionHistory.deleteMany({ where: { organizationId: { in: [organizationId, foreignOrganizationId] } } });
-        await tx.classSession.deleteMany({ where: { organizationId: { in: [organizationId, foreignOrganizationId] }, rescheduledFromSessionId: { not: null } } });
-        await tx.classSession.deleteMany({ where: { organizationId: { in: [organizationId, foreignOrganizationId] } } });
-        await tx.recurringScheduleVersion.deleteMany({ where: { organizationId: { in: [organizationId, foreignOrganizationId] } } });
-        await tx.recurringSchedule.deleteMany({ where: { organizationId: { in: [organizationId, foreignOrganizationId] } } });
-        await tx.organizationTimezoneVersion.deleteMany({ where: { organizationId: { in: [organizationId, foreignOrganizationId] } } });
-        await tx.classGroup.deleteMany({ where: { organizationId: { in: [organizationId, foreignOrganizationId] } } });
-        await tx.instructor.deleteMany({ where: { organizationId: { in: [organizationId, foreignOrganizationId] } } });
-        await tx.organization.deleteMany({ where: { id: { in: [organizationId, foreignOrganizationId] } } });
-      });
-    }
+    // Retain isolated synthetic tenants/history; never clean a protected database.
     if (originalOrganizationSlug === undefined) delete process.env.DEMO_ORGANIZATION_SLUG;
     else process.env.DEMO_ORGANIZATION_SLUG = originalOrganizationSlug;
     await app.close();

@@ -83,6 +83,7 @@ function mockCalendar(options: { calendar?: typeof diagnosticFixture | { timeZon
       created = { ...persisted, id: 'created-session', sessionDate: body.sessionDate, startTime: body.startTime, endTime: body.endTime, instructorId: body.instructorId };
       return ok(created);
     }
+    if (url.endsWith('/instructor-assignments')) return ok({ assignments: [{ effectiveFrom: '2020-01-01', effectiveTo: null, instructor: group.instructor }] });
     if (url.includes('/class-groups/lookup')) return { ok: true, json: async () => ({ data: [group], pagination: { page: 1, pageSize: 25, totalRecords: 1, totalPages: 1 } }) };
     if (url.includes('/instructors/lookup')) return { ok: true, json: async () => ({ data: instructors, pagination: { page: 1, pageSize: 25, totalRecords: instructors.length, totalPages: 1 } }) };
     if (url.endsWith('/class-groups?status=ALL')) return ok([group]);
@@ -207,10 +208,10 @@ describe('Calendar click-to-create', () => {
     fixedClock(); const api = mockCalendar({ calendar: emptyCalendar() }); const user = userEvent.setup();
     render(<ClassSessionsCalendar />);
     await user.click(await screen.findByRole('button', { name: 'Create session on November 1, 2026' }));
-    expect(screen.getByRole('heading', { name: 'Create one-time session' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Schedule Class' })).toBeTruthy();
     expect(screen.getByLabelText('Date')).toHaveProperty('value', '2026-11-01');
-    expect(screen.getByLabelText('Starts at')).toHaveProperty('value', '17:00');
-    expect(screen.getByLabelText('Ends at')).toHaveProperty('value', '18:00');
+    expect(screen.getByLabelText('Start Time hour')).toHaveProperty('value', '5');
+    expect(screen.getByLabelText('End Time hour')).toHaveProperty('value', '6');
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-11-02' } });
     expect(screen.getByLabelText('Date')).toHaveProperty('value', '2026-11-02');
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
@@ -221,8 +222,8 @@ describe('Calendar click-to-create', () => {
     fixedClock(); mockCalendar({ calendar: emptyCalendar() }); const user = userEvent.setup(); render(<ClassSessionsCalendar />);
     await user.click(await screen.findByRole('button', { name: 'Create session on November 1, 2026 at 8:00 AM (America/Los_Angeles)' }));
     expect(screen.getByLabelText('Date')).toHaveProperty('value', '2026-11-01');
-    expect(screen.getByLabelText('Starts at')).toHaveProperty('value', '08:00');
-    expect(screen.getByLabelText('Ends at')).toHaveProperty('value', '09:00');
+    expect(screen.getByLabelText('Start Time hour')).toHaveProperty('value', '8');
+    expect(screen.getByLabelText('End Time hour')).toHaveProperty('value', '9');
   });
 
   it('saves through the existing endpoint exactly once and refreshes persisted calendar entries', async () => {
@@ -232,13 +233,13 @@ describe('Calendar click-to-create', () => {
     await chooseGroup(user);
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-10-31' } });
     const readsBefore = api.requests.filter((url) => url.includes('/calendar?')).length;
-    const form = screen.getByRole('button', { name: 'Save session' }).closest('form')!;
+    const form = within(screen.getByRole('dialog')).getByRole('button', { name: 'Schedule Class' }).closest('form')!;
     fireEvent.submit(form); fireEvent.submit(form);
     const creates = () => api.calls.filter((c) => c.url.endsWith('/class-sessions') && c.init?.method === 'POST');
     expect(creates()).toHaveLength(1);
     expect(JSON.parse(String(creates()[0].init?.body))).toEqual({ sessionDate: '2026-10-31', startTime: '08:00', endTime: '09:00', instructorId: group.instructorId, classGroupId: group.id });
     await act(async () => release());
-    expect(await screen.findByText('Session saved.')).toBeTruthy();
+    expect(await screen.findByText('Class scheduled successfully.')).toBeTruthy();
     expect(api.requests.filter((url) => url.includes('/calendar?')).length).toBeGreaterThan(readsBefore);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(await screen.findByRole('button', { name: /Bharatanatyam Beginners.*8:00 AM–9:00 AM/ })).toBeTruthy();
@@ -247,18 +248,18 @@ describe('Calendar click-to-create', () => {
   it('keeps API validation errors and selected date/time visible', async () => {
     fixedClock(); mockCalendar({ calendar: emptyCalendar(), createError: true }); const user = userEvent.setup(); render(<ClassSessionsCalendar />);
     await user.click(await screen.findByRole('button', { name: 'Create session on November 1, 2026 at 8:00 AM (America/Los_Angeles)' }));
-    await chooseGroup(user); await user.click(screen.getByRole('button', { name: 'Save session' }));
+    await chooseGroup(user); await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Schedule Class' }));
     expect((await screen.findAllByText('This instructor already has a session at that time.')).length).toBeGreaterThan(0);
-    expect(screen.getByLabelText('Date')).toHaveProperty('value', '2026-11-01'); expect(screen.getByLabelText('Starts at')).toHaveProperty('value', '08:00');
-    expect(screen.queryByText('Session saved.')).toBeNull();
+    expect(screen.getByLabelText('Date')).toHaveProperty('value', '2026-11-01'); expect(screen.getByLabelText('Start Time hour')).toHaveProperty('value', '8');
+    expect(screen.queryByText('Class scheduled successfully.')).toBeNull();
   });
 
   it('preserves toolbar creation and derives today from the organization timezone', async () => {
     fixedClock(); mockCalendar({ calendar: emptyCalendar() }); const user = userEvent.setup(); render(<ClassSessionsCalendar />);
     await screen.findByRole('button', { name: 'Create session on November 1, 2026' });
-    await user.click(screen.getByRole('button', { name: 'One-time Session' }));
+    await user.click(screen.getByRole('button', { name: 'Schedule Class' }));
     expect(screen.getByLabelText('Date')).toHaveProperty('value', '2026-11-01');
-    expect(screen.getByLabelText('Starts at')).toHaveProperty('value', '17:00');
+    expect(screen.getByLabelText('Start Time hour')).toHaveProperty('value', '5');
   });
 
   it.each([
@@ -275,11 +276,11 @@ describe('Calendar click-to-create', () => {
   it('supports Enter/Space activation and focuses the existing creation form', async () => {
     fixedClock(); mockCalendar({ calendar: emptyCalendar() }); const user = userEvent.setup(); render(<ClassSessionsCalendar />);
     const date = await screen.findByRole('button', { name: 'Create session on November 1, 2026' }); date.focus();
-    await user.keyboard('{Enter}'); expect(screen.getByRole('heading', { name: 'Create one-time session' })).toBeTruthy();
+    await user.keyboard('{Enter}'); expect(screen.getByRole('heading', { name: 'Schedule Class' })).toBeTruthy();
     expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true);
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
     const slot = screen.getByRole('button', { name: 'Create session on November 1, 2026 at 8:00 AM (America/Los_Angeles)' }); slot.focus();
-    await user.keyboard(' '); expect(screen.getByLabelText('Starts at')).toHaveProperty('value', '08:00');
+    await user.keyboard(' '); expect(screen.getByLabelText('Start Time hour')).toHaveProperty('value', '8');
   });
 
   it('keeps persisted event content clicks in details and never opens creation or writes', async () => {
@@ -288,7 +289,7 @@ describe('Calendar click-to-create', () => {
     await user.click(within(card).getByText(group.name));
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     expect(within(screen.getByRole('dialog')).getByRole('link', { name: 'Attendance' })).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: 'Create one-time session' })).toBeNull(); expect(api.calls.every((c) => !c.init?.method)).toBe(true);
+    expect(screen.queryByRole('heading', { name: 'Schedule Class' })).toBeNull(); expect(api.calls.every((c) => !c.init?.method)).toBe(true);
   });
 
   it('keeps projected event content clicks read-only and does not materialize them', async () => {
@@ -297,7 +298,7 @@ describe('Calendar click-to-create', () => {
     await user.click(within(card).getByText(group.name));
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     expect(within(screen.getByRole('dialog')).getByRole('heading', { name: 'Recurring timetable entry' })).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: 'Create one-time session' })).toBeNull(); expect(api.calls.every((c) => !c.init?.method)).toBe(true);
+    expect(screen.queryByRole('heading', { name: 'Schedule Class' })).toBeNull(); expect(api.calls.every((c) => !c.init?.method)).toBe(true);
   });
 
   it('offers no slot target where an event occupies the hour', async () => {
@@ -418,4 +419,17 @@ describe('Calendar absence entry points',()=>{
   await waitFor(()=>expect(document.querySelector('.calendar-session-card.status-scheduled')).toBeTruthy());fireEvent.click(document.querySelector('.calendar-session-card.status-scheduled')!);
   expect(new URL((await screen.findByRole('link',{name:'Record absence'})).getAttribute('href')!,'http://localhost').searchParams.get('sessionId')).toBe(persisted.id);
  });
+});
+
+it('contains bulk generation without changing one-time creation or calendar projections', async () => {
+  const { calls } = mockCalendar();
+  render(<ClassSessionsCalendar />);
+  await screen.findByText('About bulk session generation');
+  expect(screen.queryByRole('button', { name: /generate sessions/i })).toBeNull();
+  await userEvent.click(screen.getByText('About bulk session generation'));
+  expect(screen.getByText(/Bulk session generation is temporarily unavailable/)).toBeTruthy();
+  await userEvent.click(screen.getByRole('button', { name: 'Schedule Class' }));
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+  expect(calls.some(call => call.url.endsWith('/generate'))).toBe(false);
 });

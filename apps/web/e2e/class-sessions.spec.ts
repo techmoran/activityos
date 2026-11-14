@@ -10,12 +10,11 @@ function addDays(value: string, amount: number) {
   return date.toISOString().slice(0, 10);
 }
 
-test('provider calendar supports generation, filtering, session edits, cancellation, rescheduling, and reload persistence', async ({ page }) => {
+test('provider calendar contains legacy generation and supports filtering, session edits, cancellation, rescheduling, and reload persistence', async ({ page }) => {
   const groupName = process.env.E14_TEST_GROUP_NAME ?? 'E1.4 Browser Lab';
   const timeZone = process.env.E14_TEST_TIMEZONE ?? 'America/Los_Angeles';
   const instructorName = process.env.E14_TEST_INSTRUCTOR_NAME ?? 'E1.4 Browser Instructor';
   const today = dateInZone(timeZone);
-  const generationEnd = addDays(today, 14);
   const calendarWrites: string[] = [];
   const persistedSessionDetailReads: string[] = [];
   page.on('request', (request) => {
@@ -61,19 +60,9 @@ test('provider calendar supports generation, filtering, session edits, cancellat
   await page.getByRole('button', { name: 'List' }).click();
   await page.getByRole('button', { name: 'Week', exact: true }).click();
 
-  await page.getByRole('button', { name: 'Generate Sessions' }).click();
-  const generationDialog = page.getByRole('dialog');
-  await generationDialog.getByLabel('Class group').selectOption({ label: groupName });
-  await generationDialog.getByLabel('Recurring schedule').selectOption({ index: 1 });
-  await generationDialog.getByLabel('Start date').fill(today);
-  await generationDialog.getByLabel('End date').fill(generationEnd);
-  await generationDialog.getByLabel('DST repeated time').selectOption('LATER');
-  const generationResponse = page.waitForResponse((response) => response.url().includes('/generate') && response.request().method() === 'POST');
-  await generationDialog.getByRole('button', { name: 'Generate sessions' }).click();
-  expect((await generationResponse).status()).toBe(201);
-  await expect(generationDialog.getByText('Generation results')).toBeVisible();
-  await expect(generationDialog.getByText(/created/i)).toBeVisible();
-  await generationDialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Generate Sessions' })).toHaveCount(0);
+  await page.getByText('About bulk session generation', { exact: true }).click();
+  await expect(page.getByText(/Bulk session generation is temporarily unavailable/)).toBeVisible();
 
   await page.getByRole('button', { name: 'List' }).click();
   await expect(page.locator('.session-list-row').filter({ hasText: groupName }).first()).toBeVisible();
@@ -83,15 +72,15 @@ test('provider calendar supports generation, filtering, session edits, cancellat
   await expect(page.locator('.session-list-row').filter({ hasText: groupName }).first()).toBeVisible();
 
   const oneTimeDate = addDays(today, 1);
-  await page.getByRole('button', { name: 'One-time Session' }).click();
+  await page.getByRole('button', { name: 'Schedule Class' }).click();
   const createDialog = page.getByRole('dialog');
   await createDialog.getByLabel('Class group').selectOption({ label: groupName });
   await createDialog.getByLabel('Date', { exact: true }).fill(oneTimeDate);
   await createDialog.getByLabel('Instructor').selectOption({ label: instructorName });
-  await createDialog.getByLabel('Starts at').fill('11:00');
-  await createDialog.getByLabel('Ends at').fill('12:00');
+  await createDialog.getByLabel('Start Time hour').selectOption('11'); await createDialog.getByLabel('Start Time AM/PM').selectOption('AM');
+  await createDialog.getByLabel('End Time hour').selectOption('12'); await createDialog.getByLabel('End Time AM/PM').selectOption('PM');
   const createResponse = page.waitForResponse((response) => response.url().endsWith('/api/v1/class-sessions') && response.request().method() === 'POST');
-  await createDialog.getByRole('button', { name: 'Save session' }).click();
+  await createDialog.getByRole('button', { name: 'Schedule Class', exact: true }).click();
   expect((await createResponse).status()).toBe(201);
   await expect(page.locator('.session-list-row').filter({ hasText: '11:00 AM' })).toBeVisible();
 
@@ -122,15 +111,15 @@ test('provider calendar supports generation, filtering, session edits, cancellat
   await expect(page.locator('.session-list-row').filter({ hasText: '3:00 PM' })).toBeVisible();
 
   await page.locator('.session-filters select').nth(2).selectOption('');
-  await page.getByRole('button', { name: 'One-time Session' }).click();
+  await page.getByRole('button', { name: 'Schedule Class' }).click();
   const cancelTargetDate = addDays(oneTimeDate, 3);
   const secondCreate = page.getByRole('dialog');
   await secondCreate.getByLabel('Class group').selectOption({ label: groupName });
   await secondCreate.getByLabel('Date', { exact: true }).fill(cancelTargetDate);
   await secondCreate.getByLabel('Instructor').selectOption({ label: instructorName });
-  await secondCreate.getByLabel('Starts at').fill('09:00');
-  await secondCreate.getByLabel('Ends at').fill('10:00');
-  await secondCreate.getByRole('button', { name: 'Save session' }).click();
+  await secondCreate.getByLabel('Start Time hour').selectOption('9'); await secondCreate.getByLabel('Start Time AM/PM').selectOption('AM');
+  await secondCreate.getByLabel('End Time hour').selectOption('10'); await secondCreate.getByLabel('End Time AM/PM').selectOption('AM');
+  await secondCreate.getByRole('button', { name: 'Schedule Class', exact: true }).click();
   const cancelRow = page.locator('.session-list-row').filter({ hasText: '9:00 AM' });
   await expect(cancelRow).toBeVisible();
   await cancelRow.getByRole('button', { name: 'Cancel' }).click();

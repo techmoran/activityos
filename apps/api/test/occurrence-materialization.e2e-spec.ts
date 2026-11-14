@@ -170,12 +170,12 @@ describe('Stage 6A occurrence materialization (isolated PostgreSQL, retained aud
     await post(f, { ...f.dto, expectedScheduleVersionId: 'invalid' }).expect(400); expect(await sessionRows(f)).toHaveLength(0);
   });
 
-  it('legacy generation recognizes moved stable identities without recreating them', async () => {
+  it('retired generation rejects moved stable identities without recreating them', async () => {
     const future = shift(getTodayInTimezone('America/Los_Angeles'), 7); const f = await fixture({ day: future }); const created = await post(f).expect(201);
     await request(app.getHttpServer()).patch(`/api/v1/class-sessions/${created.body.data.session.id}`).send({ sessionDate: shift(f.day, 1), startTime: '12:00', endTime: '13:00' }).expect(200);
     const count = await prisma.classSessionHistory.count({ where: { organizationId: f.org.id } });
-    const response = await request(app.getHttpServer()).post(`/api/v1/class-groups/${f.group.id}/schedules/${f.schedule.id}/generate`).send({ fromDate: f.day, toDate: f.day }).expect(201);
-    expect(response.body.data.createdCount).toBe(0); expect(response.body.data.alreadyExistingCount).toBe(1); expect(await sessionRows(f)).toHaveLength(1); expect(await prisma.classSessionHistory.count({ where: { organizationId: f.org.id } })).toBe(count);
+    const response = await request(app.getHttpServer()).post(`/api/v1/class-groups/${f.group.id}/schedules/${f.schedule.id}/generate`).send({ fromDate: f.day, toDate: f.day }).expect(410);
+    expect(response.body.error.reasonCode).toBe('LEGACY_SESSION_GENERATION_DISABLED'); expect(await sessionRows(f)).toHaveLength(1); expect(await prisma.classSessionHistory.count({ where: { organizationId: f.org.id } })).toBe(count);
   });
 
   it('initializes exact historical enrollment periods, saves attendance and submits without rewriting history', async () => {

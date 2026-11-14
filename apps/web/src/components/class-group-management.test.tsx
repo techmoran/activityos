@@ -331,3 +331,17 @@ describe('Class Group schedule version UI', () => {
     expect(screen.getByText(/The compatibility instructor changes only when this local date becomes effective/)).toBeTruthy();
   });
 });
+
+it('opens the shared Schedule Class dialog with the exact group and cancels without writes', async () => {
+  const api = mockApi(); const user = userEvent.setup(); render(<ClassGroupDetails />);
+  const launch = await screen.findByRole('button', { name: 'Schedule Class' });
+  await user.click(launch);
+  const dialog = screen.getByRole('dialog');
+  expect(within(dialog).getByRole('heading', { name: 'Schedule Class' })).toBeTruthy();
+  expect(within(dialog).getByLabelText('Class group', { selector: 'select' })).toHaveProperty('value', group.id);
+  await waitFor(() => expect(within(dialog).getByLabelText('Instructor', { selector: 'select' })).toHaveProperty('value', group.instructorId));
+  expect(within(dialog).getByRole('radio', { name: /Recurring/ })).toHaveProperty('disabled', true);
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('dialog')).toBeNull(); expect(document.activeElement).toBe(launch);
+  expect(api.calls.filter((c) => c.init?.method === 'POST')).toHaveLength(0);
+});

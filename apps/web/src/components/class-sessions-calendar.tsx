@@ -1,14 +1,14 @@
 'use client';
 
+import { ScheduleClassDialog } from './schedule-class-dialog';
 import { SessionPolicyPreview } from './session-policy-preview';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useOccurrenceAttendance, OccurrenceAttendanceConfirmation } from './occurrence-attendance-action';
-import { CalendarDays, ChevronLeft, ChevronRight, List, LoaderCircle, Plus, RefreshCw, X } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, List, LoaderCircle, Plus, X } from 'lucide-react';
 import { ManagementShell } from './management-shell';
 import { LookupSelect } from './lookup-select';
-import { apiRequestPaginated } from '@/lib/management-api';
 import { ApiError, apiRequest, jsonBody, type ClassGroup, type Instructor } from '@/lib/management-api';
 
 type SessionStatus = 'SCHEDULED' | 'CANCELLED' | 'COMPLETED' | 'PROJECTED';
@@ -67,16 +67,8 @@ type CalendarDiagnosticItem = {
   scheduleId?: string; date?: string; rangeEnd?: string; startTime?: string; endTime?: string;
   timeZone?: string; message: string; relatedOccurrenceKeys?: string[]; conflictKind?: 'CLASS_GROUP' | 'INSTRUCTOR';
 };
-type GenerationResult = {
-  classGroupId: string; scheduleId: string; fromDate: string; toDate: string; timeZone: string;
-  createdCount: number; alreadyExistingCount: number; skippedCount: number; dstAmbiguityCount: number;
-  dstResolvedCount: number; conflictCount: number;
-  createdSessions: { id: string; sessionDate: string; startTime: string; endTime: string }[];
-  skippedOccurrences: { sessionDate: string; startTime: string; endTime: string; reason: string; affectedLocalTimes?: string[] }[];
-  conflicts: { sessionDate: string; type: string; conflictingClassGroupName: string; startTime: string; endTime: string }[];
-};
 type View = 'week' | 'list';
-type Dialog = 'create' | 'edit' | 'reschedule' | 'cancel' | 'generate' | 'details' | 'projection-details' | 'materialize' | null;
+type Dialog = 'create' | 'edit' | 'reschedule' | 'cancel' | 'details' | 'projection-details' | 'materialize' | null;
 
 const EMPTY_FORM = { sessionDate: '', startTime: '17:00', endTime: '18:00', classGroupId: '', instructorId: '', ambiguousTimeResolution: '' };
 
@@ -221,9 +213,9 @@ export function ClassSessionsCalendar() {
   const [apiDiagnostics, setApiDiagnostics] = useState<ApiDiagnostic[]>([]);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [catalogLoading, setCatalogLoading] = useState(true);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [calendarRefresh, setCalendarRefresh] = useState(0);
   const [classGroupFilter, setClassGroupFilter] = useState('');
   const [instructorFilter, setInstructorFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -233,12 +225,6 @@ export function ClassSessionsCalendar() {
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [cancelReason, setCancelReason] = useState('');
-  const [generationGroupId, setGenerationGroupId] = useState('');
-  const [generationScheduleId, setGenerationScheduleId] = useState('');
-  const [generationFrom, setGenerationFrom] = useState('');
-  const [generationTo, setGenerationTo] = useState('');
-  const [generationResolution, setGenerationResolution] = useState('');
-  const [generationResult, setGenerationResult] = useState<GenerationResult | null>(null);
   const createActionHandled = useRef(false);
   const sessionSaveLock = useRef(false);
   const sessionDialog = useRef<HTMLElement>(null);
@@ -249,19 +235,14 @@ export function ClassSessionsCalendar() {
     timeZone, entries: sessions, skippedOccurrences, pauseSuppressedOccurrences, unresolvedOccurrences, diagnostics: apiDiagnostics
   }, groups), [timeZone, sessions, skippedOccurrences, pauseSuppressedOccurrences, unresolvedOccurrences, apiDiagnostics, groups]);
   const visibleInstructors = instructors.filter((instructor) => instructor.status === 'ACTIVE' || instructor.id === selected?.instructorId);
-  const selectedGroup = groups.find((group) => group.id === generationGroupId);
-  const generationSchedules = selectedGroup?.recurringSchedules ?? [];
 
   const loadCatalog = useCallback(async () => {
-    setCatalogLoading(true);
     try {
       const organization = await apiRequest<{ id: string; name: string; timezone: string }>('/organization');
       const zone = organization.timezone;
       setTimeZone(zone);
       setWeekStart((current) => current || mondayOf(localDateInZone(zone)));
       const today = localDateInZone(zone);
-      setGenerationFrom(today);
-      setGenerationTo(shiftDate(today, 55));
       const params = new URLSearchParams(window.location.search);
       const sessionId = params.get('sessionId');
       if (sessionId && /^[0-9a-f-]{36}$/i.test(sessionId)) {
@@ -270,15 +251,11 @@ export function ClassSessionsCalendar() {
       }
       if (params.get('action') === 'create' && !createActionHandled.current) {
         createActionHandled.current = true;
-        const firstResult = await apiRequestPaginated<ClassGroup>('/class-groups/lookup?page=1&pageSize=1&status=ACTIVE');
-        const firstGroup = firstResult.data[0];
-        if (firstGroup) setGroups([firstGroup]);
         setSelected(null);
-        setForm({ ...EMPTY_FORM, sessionDate: today, classGroupId: firstGroup?.id ?? '', instructorId: firstGroup?.instructorId ?? '' });
+        setForm({ ...EMPTY_FORM, sessionDate: today });
         setError(''); setSuccess(''); setDialog('create');
       }
     } catch (loadError) { setError(errorText(loadError)); }
-    finally { setCatalogLoading(false); }
   }, []);
 
   const loadSessions = useCallback(async () => {
@@ -308,7 +285,7 @@ export function ClassSessionsCalendar() {
   useEffect(() => {
     const task = window.setTimeout(() => { void loadSessions(); }, 0);
     return () => window.clearTimeout(task);
-  }, [loadSessions]);
+  }, [loadSessions, calendarRefresh]);
 
   const openCreate = useCallback((initialDate?: string, initialStartTime?: string) => {
     if (busy || dialog) return;
@@ -361,9 +338,7 @@ export function ClassSessionsCalendar() {
     setBusy(true); setError(''); setSuccess('');
     try {
       const body = { sessionDate: form.sessionDate, startTime: form.startTime, endTime: form.endTime, instructorId: form.instructorId, ...(form.ambiguousTimeResolution ? { ambiguousTimeResolution: form.ambiguousTimeResolution } : {}) };
-      if (dialog === 'create') {
-        await apiRequest<Session>('/class-sessions', { method: 'POST', ...jsonBody({ ...body, classGroupId: form.classGroupId }) });
-      } else if (selected && dialog === 'edit') {
+      if (selected && dialog === 'edit') {
         await apiRequest<Session>(`/class-sessions/${selected.id}`, { method: 'PATCH', ...jsonBody(body) });
       } else if (selected && dialog === 'reschedule') {
         await apiRequest<{ original: Session; replacement: Session }>(`/class-sessions/${selected.id}/reschedule`, { method: 'POST', ...jsonBody(body) });
@@ -385,21 +360,6 @@ export function ClassSessionsCalendar() {
     finally { setBusy(false); }
   }
 
-  async function generateSessions(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy || !generationGroupId || !generationScheduleId) return;
-    setBusy(true); setError(''); setSuccess(''); setGenerationResult(null);
-    try {
-      const result = await apiRequest<GenerationResult>(`/class-groups/${generationGroupId}/schedules/${generationScheduleId}/generate`, {
-        method: 'POST', ...jsonBody({ fromDate: generationFrom, toDate: generationTo, ...(generationResolution ? { ambiguousTimeResolution: generationResolution } : {}) })
-      });
-      setGenerationResult(result);
-      setSuccess(`Generation finished: ${result.createdCount} created, ${result.alreadyExistingCount} already existed, ${result.skippedCount} skipped.`);
-      await loadSessions();
-    } catch (generationError) { setError(errorText(generationError)); }
-    finally { setBusy(false); }
-  }
-
   function jumpToToday() { setWeekStart(mondayOf(localDateInZone(timeZone))); }
   function changeWeek(amount: number) { if (weekStart) setWeekStart(shiftDate(weekStart, amount * 7)); }
   const weekTitle = weekStart ? `${dateLabel(weekStart, { month: 'long', day: 'numeric' })} – ${dateLabel(weekEnd, { month: 'long', day: 'numeric', year: 'numeric' })}` : 'Loading week…';
@@ -408,9 +368,10 @@ export function ClassSessionsCalendar() {
     <section className="sessions-page">
       <div className="welcome-row sessions-welcome">
         <div><div className="eyebrow"><CalendarDays size={13} /> PROVIDER SCHEDULE</div><h1>Class Sessions</h1><p>Manage upcoming classes in your organization’s local time.</p></div>
-        <div className="session-top-actions"><button className="secondary-button" disabled={catalogLoading} onClick={() => { setGenerationResult(null); setError(''); setDialog('generate'); }}><RefreshCw size={15} /> Generate Sessions</button><button className="primary-button" onClick={() => openCreate()}><Plus size={16} /> One-time Session</button></div>
+        <div className="session-top-actions"><button className="primary-button" disabled={!weekStart} onClick={() => openCreate()}><Plus size={16} /> Schedule Class</button></div>
       </div>
       {error && <div className="error-banner" role="alert">{error}<button onClick={() => setError('')}>Dismiss</button></div>}
+      <details className="calendar-generation-notice"><summary>About bulk session generation</summary><p>Bulk session generation is temporarily unavailable while scheduling is being improved. Existing classes and calendar sessions remain available.</p></details>
       {success && <div className="session-success" role="status">{success}<button aria-label="Dismiss message" onClick={() => setSuccess('')}><X size={15} /></button></div>}
       <section className="panel sessions-toolbar">
         <div className="session-week-controls"><button className="secondary-button today-button" onClick={jumpToToday}>Today</button><button className="icon-button week-arrow" aria-label="Previous week" onClick={() => changeWeek(-1)}><ChevronLeft size={18} /></button><button className="icon-button week-arrow" aria-label="Next week" onClick={() => changeWeek(1)}><ChevronRight size={18} /></button><h2>{weekTitle}</h2></div>
@@ -443,7 +404,8 @@ export function ClassSessionsCalendar() {
       <footer className="sessions-footer">{sessions.length} timetable entr{sessions.length === 1 ? 'y' : 'ies'} in this week · Organization timezone: {timeZone}</footer>
     </section>
 
-    {dialog && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy && !materialization.busy) { setDialog(null); setError(''); } }}>
+    {dialog === 'create' && <ScheduleClassDialog timeZone={timeZone} initialDate={form.sessionDate} initialStartTime={form.startTime} onClose={() => setDialog(null)} onScheduled={(session) => { setDialog(null); setWeekStart(mondayOf(session.sessionDate)); setClassGroupFilter(''); setInstructorFilter(''); setStatusFilter(''); setSuccess('Class scheduled successfully.'); setCalendarRefresh((value) => value + 1); }} />}
+    {dialog && dialog !== 'create' && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy && !materialization.busy) { setDialog(null); setError(''); } }}>
       <section ref={sessionDialog} className="student-modal session-modal" role="dialog" aria-modal="true" aria-labelledby="session-dialog-title">
         <div className="modal-heading"><div className="modal-icon"><CalendarDays size={18} /></div><button className="icon-button" aria-label="Close dialog" disabled={busy || materialization.busy} onClick={() => { setDialog(null); setError(''); }}><X size={18} /></button></div>
         {dialog === 'details' && selected && <>
@@ -464,10 +426,10 @@ export function ClassSessionsCalendar() {
           busy={materialization.busy} error={materialization.error} needsRefresh={materialization.needsRefresh}
           onBack={() => setDialog('projection-details')} onRefresh={() => { setDialog(null); setSelectedProjection(null); void loadSessions(); }}
           onConfirm={() => { void materialization.confirm(selectedProjection); }} />}
-        {(dialog === 'create' || dialog === 'edit' || dialog === 'reschedule') && <>
-          <div className="modal-intro"><h2 id="session-dialog-title">{dialog === 'create' ? 'Create one-time session' : dialog === 'edit' ? 'Edit session' : 'Reschedule session'}</h2><p>Enter local date and time for {timeZone}. The API resolves timezone and daylight-saving rules.</p></div>
+        {(dialog === 'edit' || dialog === 'reschedule') && <>
+          <div className="modal-intro"><h2 id="session-dialog-title">{dialog === 'edit' ? 'Edit session' : 'Reschedule session'}</h2><p>Enter local date and time for {timeZone}. The API resolves timezone and daylight-saving rules.</p></div>
           <form className="management-form session-form" onSubmit={saveSession}>
-            {dialog === 'create' && <LookupSelect<ClassGroup> endpoint="/class-groups/lookup" label="Class group" status="ACTIVE" value={form.classGroupId} selectedOption={groups.find((group) => group.id === form.classGroupId)} onChange={(id, group) => { if (group) setGroups((current) => current.some((item) => item.id === group.id) ? current : [...current, group]); setForm((current) => ({ ...current, classGroupId: id, instructorId: group?.instructorId ?? '' })); if (group && !instructors.some((item) => item.id === group.instructor.id)) setInstructors((current) => [...current, group.instructor]); }} renderOption={(group) => group.name} placeholder="Search active groups" />}
+
             <div className="form-grid"><label>Date<input required type="date" value={form.sessionDate} onChange={(event) => changeForm('sessionDate', event.target.value)} /></label><LookupSelect<Instructor> endpoint="/instructors/lookup" label="Instructor" status="ALL" value={form.instructorId} selectedOption={visibleInstructors.find((instructor) => instructor.id === form.instructorId)} onChange={(id, instructor) => { if (instructor) setInstructors((current) => current.some((item) => item.id === instructor.id) ? current : [...current, instructor]); changeForm('instructorId', id); }} renderOption={(instructor) => `${instructor.firstName} ${instructor.lastName}${instructor.status === 'INACTIVE' ? ' (inactive)' : ''}`} placeholder="Search instructors" /><label>Starts at<input required type="time" value={form.startTime} onChange={(event) => changeForm('startTime', event.target.value)} /></label><label>Ends at<input required type="time" value={form.endTime} onChange={(event) => changeForm('endTime', event.target.value)} /></label></div>
             <label>DST repeated time<select value={form.ambiguousTimeResolution} onChange={(event) => changeForm('ambiguousTimeResolution', event.target.value)}><option value="">Use backend default; report ambiguous dates</option><option value="EARLIER">Use earlier occurrence</option><option value="LATER">Use later occurrence</option></select><small>Only applies when a local time occurs twice during the autumn clock change.</small></label>
             {error && <div className="form-error" role="alert">{error}</div>}
@@ -478,18 +440,7 @@ export function ClassSessionsCalendar() {
           <div className="modal-intro"><h2 id="session-dialog-title">Cancel session?</h2><p>{selected.classGroup.name} · {dateLabel(selected.sessionDate)} · {timeLabel(selected.startTime)}–{timeLabel(selected.endTime)}</p></div>
           <form className="management-form session-form" onSubmit={cancelSession}><label>Reason<input required maxLength={500} value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} /></label>{error && <div className="form-error" role="alert">{error}</div>}<div className="modal-actions"><button type="button" className="secondary-button" disabled={busy} onClick={() => setDialog('details')}>Keep session</button><button className="primary-button danger-primary" disabled={busy}>{busy ? 'Cancelling…' : 'Confirm cancellation'}</button></div></form>
         </>}
-        {dialog === 'generate' && <>
-          <div className="modal-intro"><h2 id="session-dialog-title">Generate sessions</h2><p>Generate recurring occurrences up to eight weeks ahead. The server uses the organization timezone: <strong>{timeZone}</strong>.</p></div>
-          <form className="management-form session-form" onSubmit={generateSessions}>
-            <LookupSelect<ClassGroup> endpoint="/class-groups/lookup" label="Class group" status="ACTIVE" value={generationGroupId} selectedOption={selectedGroup} onChange={(id, group) => { if (group) setGroups((current) => current.some((item) => item.id === group.id) ? current : [...current, group]); setGenerationGroupId(id); setGenerationScheduleId(group?.recurringSchedules[0]?.id ?? ''); setGenerationResult(null); }} renderOption={(group) => group.name} placeholder="Search active groups" />
-            <label>Recurring schedule<select required value={generationScheduleId} onChange={(event) => setGenerationScheduleId(event.target.value)}><option value="">Choose a weekly schedule</option>{generationSchedules.map((schedule) => <option value={schedule.id} key={schedule.id}>{['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][schedule.dayOfWeek]} · {timeLabel(schedule.startTime)}–{timeLabel(schedule.endTime)}</option>)}</select></label>
-            <div className="form-grid"><label>Start date<input required type="date" value={generationFrom} onChange={(event) => setGenerationFrom(event.target.value)} /></label><label>End date<input required type="date" value={generationTo} onChange={(event) => setGenerationTo(event.target.value)} /></label></div>
-            <label>DST repeated time<select value={generationResolution} onChange={(event) => setGenerationResolution(event.target.value)}><option value="">Report ambiguous occurrences without creating them</option><option value="EARLIER">Resolve using earlier occurrence</option><option value="LATER">Resolve using later occurrence</option></select><small>The backend reports nonexistent local times and conflicts as skipped dates.</small></label>
-            {error && <div className="form-error" role="alert">{error}</div>}
-            {generationResult && <div className="generation-report" role="status"><strong>Generation results</strong><div className="generation-counts"><span><b>{generationResult.createdCount}</b> created</span><span><b>{generationResult.alreadyExistingCount}</b> already existed</span><span><b>{generationResult.skippedCount}</b> skipped</span><span><b>{generationResult.conflictCount}</b> conflicts</span><span><b>{generationResult.dstAmbiguityCount}</b> ambiguous</span></div>{(generationResult.skippedOccurrences.length > 0 || generationResult.conflicts.length > 0) && <ul>{generationResult.skippedOccurrences.map((item, index) => <li key={`skip-${index}`}>{dateLabel(item.sessionDate)} · {humanReason(item.reason)} · {timeLabel(item.startTime)}–{timeLabel(item.endTime)}</li>)}{generationResult.conflicts.map((item, index) => <li key={`conflict-${index}`}>{dateLabel(item.sessionDate)} · conflict with {item.conflictingClassGroupName} ({timeLabel(item.startTime)}–{timeLabel(item.endTime)})</li>)}</ul>}</div>}
-            <div className="modal-actions"><button type="button" className="secondary-button" disabled={busy} onClick={() => setDialog(null)}>Close</button><button className="primary-button" disabled={busy || !generationScheduleId}>{busy ? 'Generating…' : 'Generate sessions'}</button></div>
-          </form>
-        </>}
+
       </section>
     </div>}
   </ManagementShell>;
