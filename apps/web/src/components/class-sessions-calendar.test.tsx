@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mockScheduleClassGeometry } from './schedule-class-test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -9,6 +10,8 @@ const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: navigate }) }));
 vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a> }));
 vi.mock('./management-shell', () => ({ ManagementShell: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
+
+beforeEach(mockScheduleClassGeometry);
 
 afterEach(() => {
   cleanup();
@@ -198,9 +201,9 @@ const emptyCalendar = () => ({ timeZone, entries: [], skippedOccurrences: [], pa
 const fixedClock = (instant = '2026-11-02T03:30:00.000Z') => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(instant)); };
 async function chooseGroup(user: ReturnType<typeof userEvent.setup>) {
   const dialog = screen.getByRole('dialog');
-  await within(dialog).findByRole('option', { name: group.name });
-  await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Class group' }), group.id);
-  await waitFor(() => expect(within(dialog).getByRole('combobox', { name: 'Instructor' })).toHaveProperty('value', group.instructorId));
+  await user.click(within(dialog).getByRole('combobox', { name: 'Class Group' }));
+  await user.click(await within(await screen.findByRole('listbox', { name: 'Class Group suggestions' })).findByRole('option', { name: group.name }));
+  await waitFor(() => expect(within(dialog).getByRole('combobox', { name: 'Instructor' })).toHaveProperty('value', 'Mirror Instructor'));
 }
 
 describe('Calendar click-to-create', () => {

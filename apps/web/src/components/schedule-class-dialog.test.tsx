@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
+import { mockScheduleClassGeometry } from './schedule-class-test-utils';
 import React from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ScheduleClassDialog, oneHourLater, organizationToday } from './schedule-class-dialog';
@@ -9,6 +10,8 @@ const instructor = { id: 'teacher', firstName: 'Assigned', lastName: 'Teacher', 
 const future = { ...instructor, id: 'future', firstName: 'Future' };
 const group = { id: 'group', name: 'Dance', status: 'ACTIVE', instructorId: 'stale-mirror', instructor: { ...instructor, id: 'stale-mirror' } } as unknown as ClassGroup;
 const props = { timeZone: 'America/Los_Angeles', initialDate: '2026-11-16', initialStartTime: '16:00', initialGroup: group, onClose: vi.fn(), onScheduled: vi.fn() };
+beforeEach(mockScheduleClassGeometry);
+
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); props.onClose.mockClear(); props.onScheduled.mockClear(); });
 function mockApi(reject?: Record<string, unknown>, gate?: Promise<void>) {
  const calls: { url: string; init?: RequestInit }[] = [];
@@ -23,21 +26,21 @@ function mockApi(reject?: Record<string, unknown>, gate?: Promise<void>) {
  })); return calls;
 }
 const save = () => within(screen.getByRole('dialog')).getByRole('button', { name: 'Schedule Class' });
-async function ready() { await waitFor(() => expect(screen.getByLabelText('Instructor', { selector: 'select' })).toHaveProperty('value', 'teacher')); }
+async function ready() { await waitFor(() => expect(screen.getByRole('combobox', { name: 'Instructor' })).toHaveProperty('value', 'Assigned Teacher')); }
 describe('Schedule Class', () => {
  it('uses one-time only, live 12-hour summary and date-effective assignment instead of mirror', async () => {
   mockApi(); render(<ScheduleClassDialog {...props} />); await ready();
-  expect(screen.getByRole('radio', { name: 'One-time' })).toHaveProperty('checked', true);
-  expect(screen.getByRole('radio', { name: /Recurring/ })).toHaveProperty('disabled', true);
+  expect(screen.getByRole('group', { name: 'Schedule type' }).textContent).toContain('One-time');
+  expect(screen.getByText('Recurring · Coming soon').getAttribute('aria-disabled')).toBe('true');
   expect(screen.getByLabelText('Start Time AM/PM')).toHaveProperty('value', 'PM');
   expect(screen.getByRole('region', { name: 'Schedule summary' }).textContent).toContain('4:00 PM – 5:00 PM');
   fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2027-01-01' } });
-  await waitFor(() => expect(screen.getByLabelText('Instructor', { selector: 'select' })).toHaveProperty('value', 'future'));
+  await waitFor(() => expect(screen.getByRole('combobox', { name: 'Instructor' })).toHaveProperty('value', 'Future Teacher'));
   expect(screen.getByRole('region', { name: 'Schedule summary' }).textContent).toContain('Future Teacher');
  });
  it('requires fields and validates same-day order without a write', async () => {
   const calls = mockApi(); render(<ScheduleClassDialog {...props} initialGroup={undefined} initialStartTime="23:30" />);
-  fireEvent.click(save()); expect(screen.getByText('Choose an active class group.')).toBeTruthy(); expect(screen.getByText(/End time must be later/)).toBeTruthy();
+  fireEvent.click(save()); expect(screen.getByText('Select a class from the suggestions.')).toBeTruthy(); expect(screen.getByText(/End time must be later/)).toBeTruthy();
   expect(calls.filter((c) => c.init?.method)).toHaveLength(0); expect(oneHourLater('23:30')).toBe('');
  });
  it('submits local wall-clock values once, disables while pending and reports success', async () => {
@@ -83,4 +86,51 @@ it('does not blindly repeat a creation after a transport failure with an unknown
   render(<ScheduleClassDialog {...props} />); await ready(); fireEvent.click(save());
   await screen.findByText(/this class may already be scheduled/); expect(save()).toHaveProperty('disabled', true);
   expect(props.onScheduled).not.toHaveBeenCalled(); expect(calls.filter((c) => c.init?.method)).toHaveLength(0);
+});
+
+it('rejects free class text, clears a preselected ID on editing and submits only an explicitly selected result', async () => {
+  const calls = mockApi(); const user = userEvent.setup(); render(<ScheduleClassDialog {...props} />); await ready();
+  const field = screen.getByRole('combobox', { name: 'Class Group' }); await user.type(field, ' not a selected record');
+  fireEvent.click(save()); expect(screen.getByText('Select a class from the suggestions.')).toBeTruthy(); expect(calls.filter((c) => c.init?.method)).toHaveLength(0);
+  await user.clear(field); await user.type(field, 'Dance'); await user.click(await screen.findByRole('option', { name: 'Dance' })); await ready();
+  fireEvent.click(save()); await waitFor(() => expect(props.onScheduled).toHaveBeenCalledOnce());
+  expect(JSON.parse(String(calls.find((c) => c.init?.method === 'POST')?.init?.body)).classGroupId).toBe('group');
+});
+
+it('preserves an explicit instructor across date changes, but clearing it does not silently restore the default', async () => {
+  const calls = mockApi(); const user = userEvent.setup(); render(<ScheduleClassDialog {...props} />); await ready();
+  const field = screen.getByRole('combobox', { name: 'Instructor' }); await user.click(field); await user.click(await screen.findByRole('option', { name: 'Future Teacher' }));
+  fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-01' } }); expect(field).toHaveProperty('value', 'Future Teacher');
+  await user.click(screen.getByRole('button', { name: 'Clear Instructor' })); expect(field).toHaveProperty('value', '');
+  fireEvent.click(save()); expect(screen.getByText('Choose an active instructor.')).toBeTruthy(); expect(calls.filter((c) => c.init?.method)).toHaveLength(0);
+});
+
+it('focuses the first invalid field and links errors without losing entered values', async () => {
+ mockApi(); render(<ScheduleClassDialog {...props} initialGroup={undefined} />);
+ fireEvent.submit(save().closest('form')!); const input = screen.getByRole('combobox', { name: 'Class Group' });
+ await waitFor(() => expect(document.activeElement).toBe(input));
+ const id = input.getAttribute('aria-describedby')!; expect(document.getElementById(id)?.textContent).toBe('Select a class from the suggestions.');
+ expect(screen.getByLabelText('Date')).toHaveProperty('value', '2026-11-16');
+});
+it('shows invalid range before submission, associates all end controls and focuses the failed end field', async () => {
+ const calls = mockApi(); render(<ScheduleClassDialog {...props} />); await ready();
+ fireEvent.change(screen.getByLabelText('End Time hour'), { target: { value: '3' } });
+ const field = screen.getByLabelText('End Time hour'); expect(field.getAttribute('aria-invalid')).toBe('true');
+ expect(document.getElementById(field.getAttribute('aria-describedby')!)?.textContent).toContain('End time must be later');
+ expect(screen.getByRole('region', { name: 'Schedule summary' }).textContent).toContain('Check the time range');
+ fireEvent.submit(save().closest('form')!); await waitFor(() => expect(document.activeElement).toBe(field));
+ expect(calls.filter((c) => c.init?.method)).toHaveLength(0);
+});
+it('starts with a neutral instructor hint instead of an assignment warning', () => {
+ mockApi(); render(<ScheduleClassDialog {...props} initialGroup={undefined} />);
+ expect(screen.getByText('Select a class to suggest its instructor.')).toBeTruthy();
+ expect(screen.queryByText(/No single active assignment/)).toBeNull();
+});
+
+it('links and focuses a missing date, and focuses an API DST resolution error after rendering', async () => {
+ mockApi(); const view = render(<ScheduleClassDialog {...props} />); await ready();
+ const date = screen.getByLabelText('Date'); fireEvent.change(date, { target: { value: '' } }); fireEvent.submit(save().closest('form')!);
+ await waitFor(() => expect(document.activeElement).toBe(date)); expect(date.getAttribute('aria-invalid')).toBe('true'); expect(document.getElementById(date.getAttribute('aria-describedby')!)?.textContent).toBe('Choose a valid date.');
+ view.unmount(); mockApi({ message: 'Choose a DST occurrence.', fields: { ambiguousTimeResolution: 'Choose EARLIER or LATER.' } }); render(<ScheduleClassDialog {...props} />); await ready(); fireEvent.submit(save().closest('form')!);
+ const resolution = await screen.findByLabelText('Repeated local time'); await waitFor(() => expect(document.activeElement).toBe(resolution)); expect(document.getElementById(resolution.getAttribute('aria-describedby')!)?.textContent).toContain('EARLIER or LATER');
 });

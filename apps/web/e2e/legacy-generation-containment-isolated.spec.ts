@@ -29,7 +29,7 @@ for(const mobile of [false,true])test(`bulk generation unavailable; one-time and
 });
 test('real API blocks direct bulk calls while one-time save and safe occurrence persistence work',async({page,request})=>{
  await page.goto('/class-sessions');await page.getByRole('button',{name:'Schedule Class',exact:true}).click();const dialog=page.getByRole('dialog');
- await dialog.getByRole('combobox',{name:'Class group',exact:true}).selectOption(fixture.group.id);await dialog.getByRole('combobox',{name:'Instructor',exact:true}).selectOption(fixture.instructor.id);
+ await dialog.getByRole('combobox',{name:'Class Group',exact:true}).click();await dialog.page().getByRole('listbox',{name:'Class Group suggestions'}).getByRole('option',{name:fixture.group.name,exact:true}).click();await expect(dialog.getByRole('combobox',{name:'Instructor',exact:true})).toHaveValue(`${fixture.instructor.firstName} ${fixture.instructor.lastName}`);
  const today=fixture.session.sessionDate.slice(0,10);await dialog.getByLabel('Date',{exact:true}).fill(today);await dialog.getByLabel('Start Time hour').selectOption('2'); await dialog.getByLabel('Start Time AM/PM').selectOption('PM');await dialog.getByLabel('End Time hour').selectOption('3'); await dialog.getByLabel('End Time AM/PM').selectOption('PM');
  const saved=page.waitForResponse(r=>r.url()===api+'/class-sessions'&&r.request().method()==='POST');await dialog.getByRole('button',{name:'Schedule Class',exact:true}).click();expect((await saved).status()).toBe(201);const session=(await (await saved).json()).data;expect(session.classGroup.id).toBe(fixture.group.id);
  const before=(await(await request.get(api+`/class-sessions?classGroupId=${fixture.group.id}`)).json());

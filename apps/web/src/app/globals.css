@@ -183,3 +183,38 @@ a.settings-card:hover, a.settings-card:focus-visible { border-color: #9675e6; }
 .schedule-class-dialog .management-form .schedule-type label { display: flex; flex-direction: row; align-items: center; gap: 6px; }
 .schedule-class-dialog .management-form .schedule-type input { width: 16px; height: 16px; padding: 0; margin: 0; }
 .schedule-class-dialog .modal-actions { position: sticky; bottom: -1px; background: white; padding: 12px 0 2px; border-top: 1px solid #e8e7ee; }
+
+/* Single-field entity lookup, currently used only by Schedule Class. */
+.entity-autocomplete { position: relative; min-width: 0; }
+.entity-autocomplete-input { position: relative; }
+.entity-autocomplete-input input { padding-right: 36px; }
+.entity-autocomplete-clear { position: absolute; right: 5px; top: 3px; height: 32px; width: 30px; border: 0; border-radius: 6px; background: transparent; color: #686078; font-size: 22px; }
+.entity-autocomplete-popup { position: relative; z-index: 2; margin-top: 4px; border: 1px solid #ded8ec; border-radius: 9px; background: #fff; box-shadow: 0 6px 18px #24104412; overflow: hidden; }
+.entity-autocomplete-popup ul { list-style: none; margin: 0; padding: 4px; max-height: 210px; overflow-y: auto; }
+.entity-autocomplete-popup li { padding: 10px; border-radius: 5px; cursor: pointer; font-size: 12px; overflow-wrap: anywhere; }
+.entity-autocomplete-popup li.is-active, .entity-autocomplete-popup li:hover { background: #f1edfc; color: #6040b0; }
+.entity-autocomplete-popup li[aria-selected="true"] { font-weight: 700; }
+.entity-autocomplete-status { padding: 8px 12px; color: #6b6478; font-size: 11px; }
+.entity-autocomplete-pages { display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px 10px; }
+.entity-autocomplete-pages button { border: 1px solid #e8e2f2; background: #fff; border-radius: 5px; padding: 7px; font-size: 10px; color: #6040b0; }
+.entity-autocomplete button:focus-visible, .entity-autocomplete input:focus-visible { outline: 2px solid #7654d8; outline-offset: 2px; }
+.schedule-class-dialog .management-form .entity-autocomplete > label { margin-bottom: 6px; }
+
+/* Stage 8B.2D.2: scoped accessibility and space-aware suggestions. */
+.schedule-class-dialog .entity-autocomplete input::placeholder { color: #64748b; opacity: 1; }
+.schedule-type-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 12px; }
+.schedule-type-summary strong { background: #f1edfc; color: #6040b0; border-radius: 6px; padding: 5px 9px; }
+.schedule-type-summary [aria-disabled="true"] { color: #64748b; font-size: 11px; }
+.schedule-class-dialog .schedule-preview { gap: 4px; padding: 12px; font-size: 13px; }
+.entity-autocomplete-popup { display: flex; flex-direction: column; font-family: inherit; }
+.entity-autocomplete-popup ul { min-height: 0; flex: 1 1 auto; max-height: none; overflow-y: auto; }
+.entity-autocomplete-status, .entity-autocomplete-pages { flex: 0 0 auto; }
+.entity-autocomplete-popup button:focus-visible { outline: 2px solid #7654d8; outline-offset: 1px; }
+.schedule-class-dialog .schedule-time-field select[aria-invalid="true"] { border-color: #b42318; }
+@media (pointer: coarse) {
+  .schedule-class-dialog input, .schedule-class-dialog select, .schedule-class-dialog .modal-actions button { min-height: 44px; }
+  .schedule-class-dialog .entity-autocomplete-clear { width: 44px; height: 44px; top: 0; right: 0; }
+  .schedule-class-dialog .entity-autocomplete-input input { padding-right: 48px; }
+  .schedule-class-dialog .icon-button { min-width: 44px; min-height: 44px; }
+  .entity-autocomplete-popup li { min-height: 44px; }
+}

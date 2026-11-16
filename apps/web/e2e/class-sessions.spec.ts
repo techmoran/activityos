@@ -74,9 +74,11 @@ test('provider calendar contains legacy generation and supports filtering, sessi
   const oneTimeDate = addDays(today, 1);
   await page.getByRole('button', { name: 'Schedule Class' }).click();
   const createDialog = page.getByRole('dialog');
-  await createDialog.getByLabel('Class group').selectOption({ label: groupName });
+  await createDialog.getByRole('combobox', { name: 'Class Group', exact: true }).fill(groupName);
+  await page.getByRole('listbox', { name: 'Class Group suggestions' }).getByRole('option', { name: groupName, exact: true }).click();
   await createDialog.getByLabel('Date', { exact: true }).fill(oneTimeDate);
-  await createDialog.getByLabel('Instructor').selectOption({ label: instructorName });
+  await createDialog.getByRole('combobox', { name: 'Instructor', exact: true }).fill(instructorName);
+  await page.getByRole('listbox', { name: 'Instructor suggestions' }).getByRole('option', { name: instructorName, exact: true }).click();
   await createDialog.getByLabel('Start Time hour').selectOption('11'); await createDialog.getByLabel('Start Time AM/PM').selectOption('AM');
   await createDialog.getByLabel('End Time hour').selectOption('12'); await createDialog.getByLabel('End Time AM/PM').selectOption('PM');
   const createResponse = page.waitForResponse((response) => response.url().endsWith('/api/v1/class-sessions') && response.request().method() === 'POST');
@@ -114,9 +116,11 @@ test('provider calendar contains legacy generation and supports filtering, sessi
   await page.getByRole('button', { name: 'Schedule Class' }).click();
   const cancelTargetDate = addDays(oneTimeDate, 3);
   const secondCreate = page.getByRole('dialog');
-  await secondCreate.getByLabel('Class group').selectOption({ label: groupName });
+  await secondCreate.getByRole('combobox', { name: 'Class Group', exact: true }).fill(groupName);
+  await page.getByRole('listbox', { name: 'Class Group suggestions' }).getByRole('option', { name: groupName, exact: true }).click();
   await secondCreate.getByLabel('Date', { exact: true }).fill(cancelTargetDate);
-  await secondCreate.getByLabel('Instructor').selectOption({ label: instructorName });
+  await secondCreate.getByRole('combobox', { name: 'Instructor', exact: true }).fill(instructorName);
+  await page.getByRole('listbox', { name: 'Instructor suggestions' }).getByRole('option', { name: instructorName, exact: true }).click();
   await secondCreate.getByLabel('Start Time hour').selectOption('9'); await secondCreate.getByLabel('Start Time AM/PM').selectOption('AM');
   await secondCreate.getByLabel('End Time hour').selectOption('10'); await secondCreate.getByLabel('End Time AM/PM').selectOption('AM');
   await secondCreate.getByRole('button', { name: 'Schedule Class', exact: true }).click();
