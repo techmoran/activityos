@@ -1,4 +1,4 @@
-import { ArgumentsHost, ForbiddenException, Logger } from '@nestjs/common';
+import { ArgumentsHost, ConflictException, ForbiddenException, Logger } from '@nestjs/common';
 import { HttpExceptionFilter } from './http-exception.filter';
 
 describe('HTTP database error boundary',()=>{
@@ -16,4 +16,10 @@ describe('HTTP database error boundary',()=>{
     const log=jest.spyOn(Logger.prototype,'error').mockImplementation(()=>undefined);
     try{const result=invoke(new Error('Private SQL details'));expect(result.status).toBe(500);expect(result.body.error.message).toBe('Internal server error');expect(JSON.stringify(result.body)).not.toContain('Private');expect(log).toHaveBeenCalled();}finally{log.mockRestore();}
   });
+});
+
+describe('Scheduling conflict HTTP serialization',()=>{
+ const send=(exception:ConflictException)=>{const response={status:jest.fn().mockReturnThis(),json:jest.fn()};const host={switchToHttp:()=>({getResponse:()=>response,getRequest:()=>({url:'/isolated-test'})})} as unknown as ArgumentsHost;new HttpExceptionFilter().catch(exception,host);return response;};
+ it('retains structured scheduling diagnostics and bounds the result',()=>{const response=send(new ConflictException({reasonCode:'SCHEDULING_CONFLICT',message:'Conflict',conflicts:Array.from({length:101},()=>({conflictType:'CLASS_GROUP'}))}));expect(response.status).toHaveBeenCalledWith(409);expect(response.json.mock.calls[0][0].error).toMatchObject({reasonCode:'SCHEDULING_CONFLICT',checkedWindowDays:56});expect(response.json.mock.calls[0][0].error.conflicts).toHaveLength(100);});
+ it('does not add arbitrary diagnostic payloads from unrelated errors',()=>{const response=send(new ConflictException({message:'Other',conflicts:[{private:'not a scheduling response'}]}));expect(response.json.mock.calls[0][0].error).not.toHaveProperty('conflicts');});
 });

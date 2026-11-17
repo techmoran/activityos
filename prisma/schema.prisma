@@ -8,6 +8,8 @@ datasource db {
 }
 
 model Organization {
+  recurringCreationCommands RecurringScheduleCreationCommand[]
+
   groupPolicyVersions   ClassGroupMakeUpPolicyVersion[]
   groupPolicyEvents     ClassGroupMakeUpPolicyEvent[]
   makeUpCompatibilities ClassGroupMakeUpCompatibility[]
@@ -120,6 +122,8 @@ model ClassGroup {
 }
 
 model RecurringSchedule {
+  creationCommands RecurringScheduleCreationCommand[]
+
   absenceRequests AbsenceRequest[]
 
   id             String                     @id @default(uuid()) @db.Uuid
@@ -237,6 +241,8 @@ model OrganizationTimezoneVersion {
 }
 
 model RecurringScheduleVersion {
+  creationCommands RecurringScheduleCreationCommand[]
+
   absenceRequests AbsenceRequest[]
 
   id                      String                      @id @default(uuid()) @db.Uuid
@@ -917,4 +923,28 @@ model ClassGroupMakeUpPolicyEvent {
   @@unique([organizationId, commandKey], map: "group_policy_event_command_key")
   @@index([organizationId, classGroupId, occurredAt, id], map: "group_policy_event_history_idx")
   @@map("class_group_make_up_policy_events")
+}
+
+model RecurringScheduleCreationCommand {
+  id                 String                   @id @default(uuid()) @db.Uuid
+  organizationId     String                   @map("organization_id") @db.Uuid
+  operationType      String                   @default("CREATE_RECURRING_SCHEDULE") @map("operation_type") @db.VarChar(40)
+  idempotencyKey     String                   @map("idempotency_key") @db.Uuid
+  fingerprintVersion Int                      @default(1) @map("fingerprint_version")
+  requestFingerprint String                   @map("request_fingerprint") @db.VarChar(64)
+  normalizedRequest  Json                     @map("normalized_request") @db.JsonB
+  state              String                   @default("SUCCEEDED") @db.VarChar(16)
+  classGroupId       String                   @map("class_group_id") @db.Uuid
+  scheduleId         String                   @map("schedule_id") @db.Uuid
+  initialVersionId   String                   @map("initial_version_id") @db.Uuid
+  resultPayload      Json                     @map("result_payload") @db.JsonB
+  createdAt          DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime                 @default(now()) @map("updated_at") @db.Timestamptz(6)
+  organization       Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  schedule           RecurringSchedule        @relation(fields: [scheduleId, organizationId, classGroupId], references: [id, organizationId, classGroupId], onDelete: Restrict)
+  initialVersion     RecurringScheduleVersion @relation(fields: [initialVersionId, scheduleId, organizationId, classGroupId], references: [id, scheduleId, organizationId, classGroupId], onDelete: Restrict)
+
+  @@unique([organizationId, operationType, idempotencyKey], map: "recurring_creation_command_key")
+  @@index([organizationId, createdAt, id], map: "recurring_creation_command_history_idx")
+  @@map("recurring_schedule_creation_commands")
 }

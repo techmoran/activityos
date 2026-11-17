@@ -1,0 +1,13 @@
+# Stage 8B.2C.2 unresolved blockers
+
+2026-11-16. Overall recurring activation / original cutover: **NO-GO**.
+
+| Severity / blocker | Evidence and impact | Smallest safe follow-up / authorization |
+|---|---|---|
+| Critical: authenticated application identity and membership absent | Prisma schema, DemoOrganizationService and development guards provide no actual user/membership/role model. No recurring HTTP route was added. Cannot establish tenant administrator access or test unauthorized/revoked requests truthfully | Approve authentication/organization-membership architecture and implementation scope; then implement HTTP command with real guards, DTO/key/conflict serialization and all16 requested authenticated cases. Never substitute database login for user identity |
+| High: transport fault/performance gap | Internal result replay/process restart,44 PG cases and measured commands pass; authenticated HTTP response loss/restart and HTTP latency were not exercised | After auth foundation, run real isolated HTTP concurrent/key/rollback/response-loss tests and define/measure transport thresholds; no original writes needed |
+| High: supplemental credit regression incomplete |27 issuance tests pass,2 fail because historical legacy policy candidates were not supplied. Lifecycle/booking supplemental suites not run after this failure | Prepare approved historical fixtures solely in a new isolated clone, supply exact candidates and rerun relevant credit/booking regressions without rewriting original policies or relaxing assertions |
+| High: dependency/security activation review | Target Next16.4.5 isolated patch passes;9 pre-existing unrelated audit findings remain (including2 high/2 critical), original runtime unchanged | Separate scoped dependency triage and authorization if updates exceed Next remediation. Do not claim current original runtime patched or whole app security clean |
+| Bounded model / deployment prerequisites |56-date finite command; caps fail closed. No infinite-future guarantee for open-ended existing rules, no global SQL exclusion. Historical clean-install replay remains limited | Explicitly accept bounded product contract; future writers join protocol. Preserve historical migrations; separate deployment authorization and fresh backup/restore/source checks required |
+
+No original migration, provisioning, runtime restart, client replacement, backup modification, Git stage/commit/push or public deployment was authorized/performed. Existing recurring option remains disabled. Full evidence and affected source paths: [closure report](stage8b2c2-recurring-safety-closure-report.md).

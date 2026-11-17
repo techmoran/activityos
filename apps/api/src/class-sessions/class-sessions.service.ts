@@ -1,3 +1,4 @@
+import { SchedulingSafetyService, schedulingTransaction, safetyEnabled } from '../class-groups/scheduling-safety.service';
 import { AttendanceParticipationService } from '../attendance/attendance-participation.service';
 import { BookingCancellationService } from '../bookings/booking-cancellation.service';
 import { MaterializeOccurrenceDto } from './dto/materialize-occurrence.dto';
@@ -59,7 +60,8 @@ export class ClassSessionsService {
     private readonly attendanceRosterResolver: AttendanceRosterResolverService,
     @Optional() private readonly instructorAssignments?: ClassGroupInstructorAssignmentsService,
     @Optional() private readonly bookingCancellation?: BookingCancellationService,
-    @Optional() private readonly attendanceParticipation?: AttendanceParticipationService
+    @Optional() private readonly attendanceParticipation?: AttendanceParticipationService,
+    @Optional() private readonly schedulingSafety?: SchedulingSafetyService
   ) {}
 
   async list(query: ListClassSessionsDto) {
@@ -374,7 +376,7 @@ export class ClassSessionsService {
 
   async createOneTime(dto: CreateClassSessionDto) {
     const organizationId = await this.demoOrganization.getId();
-    return this.prisma.$transaction(async (tx) => {
+    return schedulingTransaction(this.prisma, this.schedulingSafety, organizationId, [dto.sessionDate].filter((value): value is string => !!value), async (tx) => {
       await this.lockOrganization(tx, organizationId);
       await this.lockClassGroupSchedule(tx, organizationId, dto.classGroupId);
       await this.lockClassGroupRow(tx, organizationId, dto.classGroupId);
@@ -413,7 +415,7 @@ export class ClassSessionsService {
       throw new BadRequestException({ message: 'Provide at least one session field to update', fields: { session: 'No editable fields were provided.' } });
     }
     const organizationId = await this.demoOrganization.getId();
-    return this.prisma.$transaction(async (tx) => {
+    return schedulingTransaction(this.prisma, this.schedulingSafety, organizationId, [dto.sessionDate].filter((value): value is string => !!value), async (tx) => {
       await this.lockOrganization(tx, organizationId);
       const initial = await tx.classSession.findFirst({ where: { id, organizationId }, select: { classGroupId: true } });
       if (!initial) throw new NotFoundException('Class session not found');
@@ -460,7 +462,7 @@ export class ClassSessionsService {
   async cancelSession(id: string, dto: CancelClassSessionDto,providerBookingCancellationAuthorized=false) {
     if(process.env.NODE_ENV==='production')throw new ForbiddenException({reasonCode:'BOOKING_ADMIN_AUTHORIZATION_REQUIRED',message:'Session cancellation requires authenticated administration in production.'});
     const organizationId = await this.demoOrganization.getId();
-    return this.prisma.$transaction(async (tx) => {
+    return schedulingTransaction(this.prisma, this.schedulingSafety, organizationId, [], async (tx) => {
       await tx.$executeRawUnsafe("SET LOCAL TIME ZONE 'UTC'");
       await tx.$executeRawUnsafe("SET LOCAL lock_timeout='5s'");
       await tx.$executeRawUnsafe("SET LOCAL statement_timeout='15s'");
@@ -488,7 +490,7 @@ export class ClassSessionsService {
 
   async rescheduleSession(id: string, dto: RescheduleClassSessionDto) {
     const organizationId = await this.demoOrganization.getId();
-    return this.prisma.$transaction(async (tx) => {
+    return schedulingTransaction(this.prisma, this.schedulingSafety, organizationId, [dto.sessionDate].filter((value): value is string => !!value), async (tx) => {
       await this.lockOrganization(tx, organizationId);
       const initial = await tx.classSession.findFirst({ where: { id, organizationId }, select: { classGroupId: true } });
       if (!initial) throw new NotFoundException('Class session not found');
@@ -550,7 +552,7 @@ export class ClassSessionsService {
     catch { throw new BadRequestException({ message: 'Use a valid local occurrence date.', fields: { sourceOccurrenceDate: 'Use a valid YYYY-MM-DD calendar date.' } }); }
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
-        return await this.prisma.$transaction(async (tx) => {
+        return await schedulingTransaction(this.prisma, this.schedulingSafety, organizationId, [dto.sourceOccurrenceDate].filter((value): value is string => !!value), async (tx) => {
           await this.lockOrganization(tx, organizationId);
           await this.lockClassGroupSchedule(tx, organizationId, classGroupId);
           await this.lockClassGroupRow(tx, organizationId, classGroupId);
@@ -611,7 +613,7 @@ export class ClassSessionsService {
             ambiguousTimeResolution: occurrence.ambiguousTimeResolution
           });
           return { data: { session: await this.getSessionDetail(tx, organizationId, created.id), created: true } };
-        }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 15000 });
+        }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 15000, passThroughRaces: true });
       } catch (error) {
         // The failed transaction has ended before relookup; never query an aborted transaction.
         if (error instanceof Prisma.PrismaClientKnownRequestError && ['P2002', 'P2034'].includes(error.code)) {
@@ -1037,6 +1039,7 @@ export class ClassSessionsService {
     excludeSessionId?: string;
     excludeScheduleId?: string;
   }) {
+    if (!(this.schedulingSafety && safetyEnabled())) {
     const dayOfWeek = getIsoWeekday(args.sessionDate);
     const schedules = await tx.recurringSchedule.findMany({
       where: {
@@ -1056,6 +1059,7 @@ export class ClassSessionsService {
         message: `The instructor has a recurring schedule conflict with "${scheduleConflict.classGroup.name}" on ${args.sessionDate}.`,
         fields: { instructorId: `Overlaps ${scheduleConflict.startTime}–${scheduleConflict.endTime} with class group "${scheduleConflict.classGroup.name}" (schedule ${scheduleConflict.id}).` }
       });
+    }
     }
     const sessionConflict = await tx.classSession.findFirst({
       where: {

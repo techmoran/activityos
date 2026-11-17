@@ -196,7 +196,7 @@ describe('Class session management API (PostgreSQL integration)', () => {
     await createSession({ sessionDate: '2027-03-14', startTime: '02:30', endTime: '03:30' }).expect(400);
     await createSession({ sessionDate: '2027-11-07', startTime: '01:30', endTime: '02:30' }).expect(400);
     await createSession({ sessionDate: '2027-11-07', startTime: '01:30', endTime: '02:30', ambiguousTimeResolution: 'EARLIER' }).expect(201);
-    const later = await createSession({ instructorId: instructorBId, sessionDate: '2027-11-07', startTime: '01:30', endTime: '02:30', ambiguousTimeResolution: 'LATER' }).expect(201);
+    const later = await createSession({ classGroupId: groupBId, instructorId: instructorBId, sessionDate: '2027-11-07', startTime: '01:30', endTime: '02:30', ambiguousTimeResolution: 'LATER' }).expect(201);
     expect(later.body.data.startsAt).toBe('2027-11-07T09:30:00.000Z');
     await createSession({ classGroupId: foreignGroupId, sessionDate: '2030-02-04' }).expect(404);
     await createSession({ instructorId: foreignInstructorId, sessionDate: '2030-02-04' }).expect(400);
@@ -213,12 +213,17 @@ describe('Class session management API (PostgreSQL integration)', () => {
     const schedule = await prisma.recurringSchedule.create({
       data: { organizationId, classGroupId: groupAId, dayOfWeek: getIsoWeekday(date), startTime: '17:00', endTime: '18:00' }
     });
+    await createScheduleVersion(schedule, date); // Valid structured recurrence, not an orphan legacy template.
     await createSession({ sessionDate: date, startTime: '17:30', endTime: '18:30' })
-      .expect(400).expect((response) => expect(response.body.error.fields.instructorId).toContain(schedule.id));
+      .expect(process.env.SCHEDULING_SAFETY_ENABLED === 'true' ? 409 : 400).expect((response) => {
+        if (process.env.SCHEDULING_SAFETY_ENABLED === 'true') { expect(response.body.error.reasonCode).toBe('SCHEDULING_CONFLICT'); expect(JSON.stringify(response.body.error.conflicts)).toContain(schedule.id); }
+        else expect(response.body.error.fields.instructorId).toContain(schedule.id);
+      });
     const adjacent = await createSession({ sessionDate: date, startTime: '18:00', endTime: '19:00' }).expect(201);
     await createSession({ classGroupId: groupBId, sessionDate: date, startTime: '18:30', endTime: '19:30' })
       .expect(400).expect((response) => expect(response.body.error.fields.instructorId).toContain(adjacent.body.data.id));
     await createSession({ classGroupId: groupBId, sessionDate: date, startTime: '19:00', endTime: '20:00' }).expect(201);
+    await prisma.recurringScheduleVersion.deleteMany({ where: { scheduleId: schedule.id, organizationId } });
     await prisma.recurringSchedule.delete({ where: { id: schedule.id } });
   });
 

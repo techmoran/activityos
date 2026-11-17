@@ -1,3 +1,4 @@
+import { SchedulingSafetyService, schedulingTransaction, safetyEnabled } from './scheduling-safety.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { ClassGroupStatus, Prisma, RecurrenceFrequency } from '@prisma/client';
 import { getIsoWeekday, getTodayInTimezone } from '../class-sessions/session-time';
@@ -33,7 +34,8 @@ export class ClassGroupsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly demoOrganization: DemoOrganizationService,
-    @Optional() private readonly instructorAssignments?: ClassGroupInstructorAssignmentsService
+    @Optional() private readonly instructorAssignments?: ClassGroupInstructorAssignmentsService,
+    @Optional() private readonly schedulingSafety?: SchedulingSafetyService
   ) {}
 
   async list(query: Partial<ListClassGroupsQueryDto> = {}) {
@@ -92,7 +94,7 @@ export class ClassGroupsService {
     const organizationId = await this.demoOrganization.getId();
     await this.assertActiveInstructor(dto.instructorId, organizationId);
     const group = this.instructorAssignments
-      ? await this.prisma.$transaction(async (tx) => {
+      ? await schedulingTransaction(this.prisma, this.schedulingSafety, organizationId, [], async (tx) => {
           const created = await tx.classGroup.create({
             data: {
               organizationId, instructorId: dto.instructorId, name: dto.name,
@@ -121,7 +123,7 @@ export class ClassGroupsService {
     if (dto.instructorId !== undefined && !this.instructorAssignments) data.instructor = { connect: { id_organizationId: { id: dto.instructorId, organizationId } } };
     if (Object.keys(data).length === 0 && dto.instructorId === undefined) throw new BadRequestException('Provide at least one field to update');
 
-    const group = await this.prisma.$transaction(async (tx) => {
+    const group = await schedulingTransaction(this.prisma, this.schedulingSafety, organizationId, [], async (tx) => {
       // Instructor reassignment shares schedule's lock order: advisory lock first, row lock second.
       // Future enrollment writes that can change the ACTIVE count must also lock this row
       // before changing enrollment state; see README's capacity locking invariant.
@@ -195,7 +197,7 @@ export class ClassGroupsService {
 
   async createSchedule(classGroupId: string, dto: CreateRecurringScheduleDto) {
     const organizationId = await this.demoOrganization.getId();
-    await this.instructorAssignments?.synchronizeCurrentMirrors(organizationId, classGroupId);
+    if (!(this.schedulingSafety && safetyEnabled())) await this.instructorAssignments?.synchronizeCurrentMirrors(organizationId, classGroupId);
     this.validateTimeRange(dto.startTime, dto.endTime);
     const recurrence = normalizeRecurrenceRule(dto, dto.dayOfWeek);
     if (dto.dayOfWeek !== undefined && recurrence.frequency === RecurrenceFrequency.WEEKLY && !recurrence.weekdays.includes(dto.dayOfWeek)) {
@@ -203,7 +205,7 @@ export class ClassGroupsService {
     }
     let schedule;
     try {
-      schedule = await this.prisma.$transaction(async (tx) => {
+      schedule = await schedulingTransaction(this.prisma, this.schedulingSafety, organizationId, [], async (tx) => {
         await this.lockOrganizationSchedules(tx, organizationId);
         await this.lockClassGroupSchedule(tx, organizationId, classGroupId);
         const group = await this.getGroupForSchedule(classGroupId, organizationId, tx);
@@ -336,6 +338,8 @@ export class ClassGroupsService {
   }
 
   private async assertNoScheduleConflict(organizationId: string, classGroupId: string, instructorId: string, dayOfWeek: number, startTime: string, endTime: string, excludeId?: string, client: Prisma.TransactionClient | PrismaService = this.prisma) {
+    if (this.schedulingSafety && safetyEnabled()) return; // Authoritative transaction-wide comparison replaces legacy weekly approximation.
+
     const existing = await client.recurringSchedule.findMany({
       where: {
         organizationId, dayOfWeek, archivedAt: null,

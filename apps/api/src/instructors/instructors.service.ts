@@ -1,3 +1,4 @@
+import { SchedulingSafetyService, schedulingTransaction } from '../class-groups/scheduling-safety.service';
 import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { normalizeStudentEmail, normalizeStudentName, normalizeStudentPhone } from '@activityos/student-validation';
@@ -14,7 +15,8 @@ export class InstructorsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly demoOrganization: DemoOrganizationService,
-    @Optional() private readonly instructorAssignments?: ClassGroupInstructorAssignmentsService
+    @Optional() private readonly instructorAssignments?: ClassGroupInstructorAssignmentsService,
+    @Optional() private readonly schedulingSafety?: SchedulingSafetyService
   ) {}
 
   async list(query: Partial<ListInstructorsQueryDto> = {}) {
@@ -112,10 +114,10 @@ export class InstructorsService {
     if (dto.phone !== undefined) data.phone = normalizeStudentPhone(dto.phone) ?? null;
     if (dto.status !== undefined) data.status = dto.status;
     if (Object.keys(data).length === 0) throw new BadRequestException('Provide at least one field to update');
-    const instructor = await this.prisma.instructor.update({
+    const instructor = await schedulingTransaction(this.prisma, this.schedulingSafety, organizationId, [], async tx => tx.instructor.update({
       where: { id_organizationId: { id, organizationId } }, data,
       select: { id: true, firstName: true, lastName: true, email: true, phone: true, status: true, createdAt: true, updatedAt: true }
-    });
+    }));
     return { data: instructor };
   }
 }

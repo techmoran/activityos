@@ -29,6 +29,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
         message,
         ...(fields ? { fields } : {}),
         ...(typeof raw === 'object' && raw !== null && 'reasonCode' in raw && typeof raw.reasonCode === 'string' ? { reasonCode: raw.reasonCode } : {}),
+        ...(typeof raw === 'object' && raw !== null && 'reasonCode' in raw && raw.reasonCode === 'SCHEDULING_CONFLICT' && 'conflicts' in raw && Array.isArray(raw.conflicts) ? { conflicts: raw.conflicts.slice(0,100), checkedWindowDays: 56 } : {}),
         path: request.url,
         timestamp: new Date().toISOString()
       }

@@ -1,3 +1,5 @@
+import { Optional } from '@nestjs/common';
+import { SchedulingSafetyService, schedulingTransaction } from './scheduling-safety.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { getCalendarDates, getTodayInTimezone } from '../class-sessions/session-time';
@@ -22,7 +24,9 @@ function view(pause: PauseRow, today: string) {
 
 @Injectable()
 export class RecurringSchedulePausesService {
-  constructor(private readonly prisma: PrismaService, private readonly demoOrganization: DemoOrganizationService) {}
+  constructor(private readonly prisma: PrismaService, private readonly demoOrganization: DemoOrganizationService,
+    @Optional() private readonly schedulingSafety?: SchedulingSafetyService
+  ) {}
 
   async list(classGroupId: string, scheduleId: string) {
     const organizationId = await this.demoOrganization.getId();
@@ -40,7 +44,7 @@ export class RecurringSchedulePausesService {
 
   async create(classGroupId: string, scheduleId: string, dto: CreateRecurringSchedulePauseDto) {
     const organizationId = await this.demoOrganization.getId();
-    return this.prisma.$transaction(async (tx) => {
+    return schedulingTransaction(this.prisma, this.schedulingSafety, organizationId, [dto.startsOn, dto.endsBefore].filter((value): value is string => !!value), async (tx) => {
       const { timezone } = await this.lockSchedule(tx, organizationId, classGroupId, scheduleId, true);
       this.validateDate(dto.startsOn, 'startsOn', timezone);
       if (dto.endsBefore) this.validateDate(dto.endsBefore, 'endsBefore', timezone);
@@ -84,7 +88,7 @@ export class RecurringSchedulePausesService {
 
   async resume(classGroupId: string, scheduleId: string, pauseId: string, dto: ResumeRecurringSchedulePauseDto) {
     const organizationId = await this.demoOrganization.getId();
-    return this.prisma.$transaction(async (tx) => {
+    return schedulingTransaction(this.prisma, this.schedulingSafety, organizationId, [dto.resumedOn].filter((value): value is string => !!value), async (tx) => {
       const { timezone } = await this.lockSchedule(tx, organizationId, classGroupId, scheduleId, false);
       const pause = await tx.recurringSchedulePause.findFirst({ where: { id: pauseId, scheduleId, classGroupId, organizationId } });
       if (!pause) throw new NotFoundException('Recurring schedule pause not found');
@@ -110,7 +114,7 @@ export class RecurringSchedulePausesService {
 
   async cancel(classGroupId: string, scheduleId: string, pauseId: string) {
     const organizationId = await this.demoOrganization.getId();
-    return this.prisma.$transaction(async (tx) => {
+    return schedulingTransaction(this.prisma, this.schedulingSafety, organizationId, [], async (tx) => {
       const { timezone } = await this.lockSchedule(tx, organizationId, classGroupId, scheduleId, false);
       const pause = await tx.recurringSchedulePause.findFirst({ where: { id: pauseId, scheduleId, classGroupId, organizationId } });
       if (!pause) throw new NotFoundException('Recurring schedule pause not found');

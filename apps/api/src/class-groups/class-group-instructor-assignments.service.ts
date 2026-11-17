@@ -1,3 +1,5 @@
+import { Optional } from '@nestjs/common';
+import { SchedulingSafetyService, schedulingTransaction } from './scheduling-safety.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, RecurrenceVersionProvenance } from '@prisma/client';
 import { getCalendarDates, getTodayInTimezone } from '../class-sessions/session-time';
@@ -9,7 +11,9 @@ function dateOnly(value: Date): string { return value.toISOString().slice(0, 10)
 
 @Injectable()
 export class ClassGroupInstructorAssignmentsService {
-  constructor(private readonly prisma: PrismaService, private readonly demoOrganization: DemoOrganizationService) {}
+  constructor(private readonly prisma: PrismaService, private readonly demoOrganization: DemoOrganizationService,
+    @Optional() private readonly schedulingSafety?: SchedulingSafetyService
+  ) {}
 
   async list(classGroupId: string) {
     const organizationId = await this.demoOrganization.getId();
@@ -37,7 +41,7 @@ export class ClassGroupInstructorAssignmentsService {
 
   async create(classGroupId: string, dto: CreateInstructorAssignmentDto) {
     const organizationId = await this.demoOrganization.getId();
-    return this.prisma.$transaction(async (tx) => {
+    return schedulingTransaction(this.prisma, this.schedulingSafety, organizationId, [dto.effectiveFrom], async (tx) => {
       const { timezone } = await this.lockGroup(tx, organizationId, classGroupId);
       return this.transitionWithinTransaction(tx, organizationId, classGroupId, dto, timezone);
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });

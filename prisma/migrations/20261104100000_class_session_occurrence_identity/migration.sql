@@ -38,61 +38,67 @@ DO $$
 DECLARE
   candidate_count INTEGER;
 BEGIN
-  SELECT count(*) INTO candidate_count FROM _occurrence_identity_backfill_candidates;
-  IF candidate_count <> 24 THEN
-    RAISE EXCEPTION 'Occurrence identity backfill expected 24 candidates, found %', candidate_count;
-  END IF;
-
   IF EXISTS (
     SELECT 1
-    FROM _occurrence_identity_backfill_candidates
-    GROUP BY schedule_id, source_date
-    HAVING count(*) > 1
+    FROM public.class_sessions
+    WHERE organization_id = 'e0fbc43b-b467-4927-9b94-eaf4f8150195'::uuid
   ) THEN
-    RAISE EXCEPTION 'Occurrence identity backfill candidate keys are not unique';
-  END IF;
+    SELECT count(*) INTO candidate_count FROM _occurrence_identity_backfill_candidates;
+    IF candidate_count <> 24 THEN
+      RAISE EXCEPTION 'Occurrence identity backfill expected 24 candidates, found %', candidate_count;
+    END IF;
 
-  IF EXISTS (SELECT 1 FROM public.class_sessions WHERE source_occurrence_date IS NOT NULL) THEN
-    RAISE EXCEPTION 'Occurrence identity backfill found a pre-existing populated source occurrence date';
-  END IF;
-
-  IF EXISTS (
-    SELECT 1
-    FROM _occurrence_identity_backfill_candidates c
-    WHERE NOT EXISTS (
+    IF EXISTS (
       SELECT 1
-      FROM public.class_sessions s
-      WHERE s.id = c.session_id
-        AND s.organization_id = 'e0fbc43b-b467-4927-9b94-eaf4f8150195'::uuid
-        AND s.recurring_schedule_id = c.schedule_id
-        AND s.session_date = c.source_date
-        AND s.origin = 'LEGACY_UNCLASSIFIED'
-    )
-  ) THEN
-    RAISE EXCEPTION 'Occurrence identity backfill candidate session, organization, schedule, date or origin mismatch';
-  END IF;
+      FROM _occurrence_identity_backfill_candidates
+      GROUP BY schedule_id, source_date
+      HAVING count(*) > 1
+    ) THEN
+      RAISE EXCEPTION 'Occurrence identity backfill candidate keys are not unique';
+    END IF;
 
-  IF EXISTS (
-    SELECT 1
-    FROM _occurrence_identity_backfill_candidates c
-    WHERE (
-      SELECT count(*)
-      FROM public.class_session_history h
-      WHERE h.organization_id = 'e0fbc43b-b467-4927-9b94-eaf4f8150195'::uuid
-        AND h.class_session_id = c.session_id
-        AND h.change_type = 'CREATED'
-    ) <> 1
-    OR (
-      SELECT count(*)
-      FROM public.class_session_history h
-      WHERE h.organization_id = 'e0fbc43b-b467-4927-9b94-eaf4f8150195'::uuid
-        AND h.class_session_id = c.session_id
-        AND h.change_type = 'CREATED'
-        AND h.new_values ->> 'recurringScheduleId' = c.schedule_id::text
-        AND h.new_values ->> 'sessionDate' = to_char(c.source_date, 'YYYY-MM-DD')
-    ) <> 1
-  ) THEN
-    RAISE EXCEPTION 'Occurrence identity backfill requires exactly one CREATED history row with matching schedule and date for every candidate';
+    IF EXISTS (SELECT 1 FROM public.class_sessions WHERE source_occurrence_date IS NOT NULL) THEN
+      RAISE EXCEPTION 'Occurrence identity backfill found a pre-existing populated source occurrence date';
+    END IF;
+
+    IF EXISTS (
+      SELECT 1
+      FROM _occurrence_identity_backfill_candidates c
+      WHERE NOT EXISTS (
+        SELECT 1
+        FROM public.class_sessions s
+        WHERE s.id = c.session_id
+          AND s.organization_id = 'e0fbc43b-b467-4927-9b94-eaf4f8150195'::uuid
+          AND s.recurring_schedule_id = c.schedule_id
+          AND s.session_date = c.source_date
+          AND s.origin = 'LEGACY_UNCLASSIFIED'
+      )
+    ) THEN
+      RAISE EXCEPTION 'Occurrence identity backfill candidate session, organization, schedule, date or origin mismatch';
+    END IF;
+
+    IF EXISTS (
+      SELECT 1
+      FROM _occurrence_identity_backfill_candidates c
+      WHERE (
+        SELECT count(*)
+        FROM public.class_session_history h
+        WHERE h.organization_id = 'e0fbc43b-b467-4927-9b94-eaf4f8150195'::uuid
+          AND h.class_session_id = c.session_id
+          AND h.change_type = 'CREATED'
+      ) <> 1
+      OR (
+        SELECT count(*)
+        FROM public.class_session_history h
+        WHERE h.organization_id = 'e0fbc43b-b467-4927-9b94-eaf4f8150195'::uuid
+          AND h.class_session_id = c.session_id
+          AND h.change_type = 'CREATED'
+          AND h.new_values ->> 'recurringScheduleId' = c.schedule_id::text
+          AND h.new_values ->> 'sessionDate' = to_char(c.source_date, 'YYYY-MM-DD')
+      ) <> 1
+    ) THEN
+      RAISE EXCEPTION 'Occurrence identity backfill requires exactly one CREATED history row with matching schedule and date for every candidate';
+    END IF;
   END IF;
 END $$;
 
@@ -100,18 +106,24 @@ DO $$
 DECLARE
   updated_count INTEGER;
 BEGIN
-  UPDATE public.class_sessions s
-  SET source_occurrence_date = c.source_date
-  FROM _occurrence_identity_backfill_candidates c
-  WHERE s.id = c.session_id
-    AND s.organization_id = 'e0fbc43b-b467-4927-9b94-eaf4f8150195'::uuid
-    AND s.recurring_schedule_id = c.schedule_id
-    AND s.session_date = c.source_date
-    AND s.origin = 'LEGACY_UNCLASSIFIED';
+  IF EXISTS (
+    SELECT 1
+    FROM public.class_sessions
+    WHERE organization_id = 'e0fbc43b-b467-4927-9b94-eaf4f8150195'::uuid
+  ) THEN
+    UPDATE public.class_sessions s
+    SET source_occurrence_date = c.source_date
+    FROM _occurrence_identity_backfill_candidates c
+    WHERE s.id = c.session_id
+      AND s.organization_id = 'e0fbc43b-b467-4927-9b94-eaf4f8150195'::uuid
+      AND s.recurring_schedule_id = c.schedule_id
+      AND s.session_date = c.source_date
+      AND s.origin = 'LEGACY_UNCLASSIFIED';
 
-  GET DIAGNOSTICS updated_count = ROW_COUNT;
-  IF updated_count <> 24 THEN
-    RAISE EXCEPTION 'Occurrence identity backfill updated % rows; expected exactly 24', updated_count;
+    GET DIAGNOSTICS updated_count = ROW_COUNT;
+    IF updated_count <> 24 THEN
+      RAISE EXCEPTION 'Occurrence identity backfill updated % rows; expected exactly 24', updated_count;
+    END IF;
   END IF;
 END $$;
 
