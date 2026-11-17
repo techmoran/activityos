@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import DashboardPage from './page';
 
@@ -29,6 +29,42 @@ function mockSummary(data: unknown = summary, ok = true) {
 }
 
 describe('Provider Overview dashboard', () => {
+  it('links Settings to its route and preserves every other sidebar destination', async () => {
+    mockSummary();
+    render(<DashboardPage />);
+    await screen.findAllByText('25');
+
+    const sidebar = within(screen.getByRole('complementary'));
+    const settings = sidebar.getByRole('link', { name: 'Settings' });
+    expect(settings.getAttribute('href')).toBe('/settings');
+    expect(settings.getAttribute('href')).not.toContain('#');
+    expect(settings.className).toBe('nav-link muted-link');
+    expect(settings.querySelector('svg')).not.toBeNull();
+    expect(sidebar.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+      '/', '/students', '/class-groups', '/instructors', '/class-sessions',
+      '/attendance', '/make-up-credits', '/settings', 'mailto:support@activityos.ai'
+    ]);
+    expect(sidebar.getByRole('link', { name: 'Overview' }).className).toContain('active');
+    expect(settings.className).not.toContain('active');
+  });
+
+  it('keeps Settings keyboard-focusable and activates its link with Enter', async () => {
+    mockSummary();
+    const user = userEvent.setup();
+    render(<DashboardPage />);
+    await screen.findAllByText('25');
+    const settings = screen.getByRole('link', { name: 'Settings' });
+    // Observe native keyboard activation without navigating jsdom or contacting a server.
+    const activate = vi.fn((event: MouseEvent) => event.preventDefault());
+    settings.addEventListener('click', activate);
+    settings.focus();
+    expect(document.activeElement).toBe(settings);
+    expect(settings.tabIndex).toBe(0);
+    await user.keyboard('{Enter}');
+    expect(activate).toHaveBeenCalledTimes(1);
+    expect(settings.getAttribute('href')).toBe('/settings');
+  });
+
   it('renders real KPIs with navigation and today activity without a student directory', async () => {
     mockSummary();
     render(<DashboardPage />);

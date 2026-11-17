@@ -218,3 +218,21 @@ a.settings-card:hover, a.settings-card:focus-visible { border-color: #9675e6; }
   .schedule-class-dialog .icon-button { min-width: 44px; min-height: 44px; }
   .entity-autocomplete-popup li { min-height: 44px; }
 }
+
+.attendance-matrix-controls { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 18px; padding: 18px; margin-bottom: 18px; }
+.attendance-matrix-controls label { display: flex; flex-direction: column; gap: 6px; }
+.attendance-matrix-controls select, .attendance-matrix-controls input { min-height: 38px; max-width: 100%; padding: 6px; }
+.attendance-matrix-scroll { overflow-x: auto; max-width: 100%; border: 1px solid #e8e7ee; border-radius: 8px; }
+.attendance-matrix-scroll:focus-visible { outline: 3px solid #7654d8; outline-offset: 3px; }
+.attendance-matrix-table { border-collapse: collapse; width: 100%; background: white; }
+.attendance-matrix-table caption { text-align: left; padding: 12px; color: #55546a; }
+.attendance-matrix-table th, .attendance-matrix-table td { padding: 12px; min-width: 160px; text-align: left; border-bottom: 1px solid #e8e7ee; vertical-align: top; }
+.attendance-matrix-table thead { background: #f8f7fc; }
+.attendance-matrix-table small { display: block; margin-top: 6px; font-weight: normal; color: #55546a; }
+.attendance-matrix-message { padding: 24px; }
+.attendance-status-not_enrolled { background: #f1f0f4; color: #55546a; }
+.attendance-status-needs_review { background: #fff7e5; color: #79571c; }
+
+.attendance-matrix-table th:first-child { position: sticky; left: 0; z-index: 1; background: #fff; box-shadow: 1px 0 #e8e7ee; }
+.attendance-matrix-table thead th:first-child { background: #f8f7fc; z-index: 2; }
+.attendance-matrix-table .attendance-status-badge { font-size: 12px; line-height: 1.4; padding: 5px 8px; }

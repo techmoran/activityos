@@ -1,2 +1,2 @@
-import { AttendanceWorkspace } from '@/components/attendance-workspace';
-export default function AttendancePage() { return <AttendanceWorkspace />; }
+import { AttendanceEntry } from '@/components/attendance-entry';
+export default function AttendancePage() { return <AttendanceEntry />; }

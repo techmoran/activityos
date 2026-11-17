@@ -17,7 +17,7 @@ for (const width of [1280, 390]) test(`attendance workspace navigation, URL filt
     }
     return route.fulfill({ status: 404, json: { error: { message: 'Unexpected mock request' } } });
   });
-  await page.goto('/attendance?keep=yes');
+  await page.goto('/attendance/operations?keep=yes');
   await expect(page.getByRole('heading', { name: 'Attendance', exact: true })).toBeVisible();
   await expect(page.getByText('Effective Teacher')).toBeVisible();
   await expect(page.getByText('Projected · Not saved', { exact: false })).toBeVisible(); expect(writes).toEqual([]);

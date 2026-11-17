@@ -37,7 +37,7 @@ describe('Attendance reports',()=>{
   it('displays reporting policy, official rates, separate completion and accessible trend/comparison tables',async()=>{
     const fetcher=mockApi();render(<AttendanceReports/>);expect(screen.getByRole('status')).toBeTruthy();
     await screen.findByRole('heading',{name:'Class-group comparison'});expect(screen.getAllByText('75%').length).toBeGreaterThan(0);expect(screen.getAllByText('50%').length).toBeGreaterThan(0);
-    expect(screen.getByText(/current submitted snapshot/)).toBeTruthy();expect(screen.getByRole('link',{name:'Workspace'}).getAttribute('href')).toBe('/attendance');
+    expect(screen.getByText(/current submitted snapshot/)).toBeTruthy();expect(screen.getByRole('link',{name:'Operations'}).getAttribute('href')).toBe('/attendance/operations');
     expect(screen.getAllByRole('table')).toHaveLength(2);
     expect(screen.getByRole('region',{name:'Attendance trend table'})).toBeTruthy();
     expect(fetcher.mock.calls.every((call)=>!String(call[0]).includes('materialize')&&!String(call[0]).includes('initialize'))).toBe(true);
