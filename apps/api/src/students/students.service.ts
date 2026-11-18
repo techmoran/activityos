@@ -47,6 +47,7 @@ export class StudentsService {
     return {
       organizationId,
       ...(query.status ? { status: query.status } : {}),
+      ...(query.id ? { id: query.id } : {}),
       ...(searchTerms.length > 0 ? {
         AND: searchTerms.map((term) => ({
           OR: [

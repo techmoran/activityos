@@ -1,6 +1,7 @@
 import type { PolicyRule } from './policy-api';
 import { ApiError,apiRequest,jsonBody,type PaginationMetadata } from './management-api';
 export type AbsenceRequest = {
+ decision?:{eligible:boolean;reasons:string[]};entitlement?:{id:string;issuanceBasis:string;expiresAt:string;availableQuantity:number;sourceState:string}|null;
  id:string;studentId:string;state:'RECORDED'|'ACKNOWLEDGED'|'REJECTED'|'WITHDRAWN';eligibility:string;reason:string;
  student:{id:string;firstName:string;lastName:string};classGroup:{id:string;name:string};enrollmentId:string;
  startsAt:string;endsAt:string;timeZone:string;recordedAt:string;claimedNoticeAt:string|null;

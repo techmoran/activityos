@@ -3,6 +3,9 @@ import { IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 
 export class ListClassGroupsQueryDto extends PaginationQueryDto {
+  /** Optional exact identity lookup; retains tenant and status scoping. */
+  @IsOptional() @IsUUID() id?: string;
+
   @IsOptional()
   @IsString()
   @MaxLength(120)

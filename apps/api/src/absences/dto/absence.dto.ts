@@ -2,6 +2,7 @@ import { Transform, Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf } from 'class-validator';
 const trim = ({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value;
 export class RecordAbsenceDto {
+  @IsOptional() @IsUUID() idempotencyKey?: string;
   @IsUUID() studentId!: string;
   @IsOptional() @IsUUID() sessionId?: string;
   @IsOptional() @IsUUID() classGroupId?: string;

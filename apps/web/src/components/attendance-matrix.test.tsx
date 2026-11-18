@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { selectEntity } from '../test-utils/select-entity';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -33,10 +34,11 @@ describe('Class attendance matrix', () => {
   it('requires Class Group selection and only exposes group and period controls by default', async () => {
     window.history.replaceState({}, '', '/attendance'); const fetcher = mockApi(); render(<AttendanceMatrixPage />);
     expect(screen.getByText('Select a Class Group to view attendance.')).toBeTruthy();
+    await userEvent.click(screen.getByRole('combobox',{name:'Class Group'}));
     await screen.findByRole('option', { name: 'Dance' });
     expect(screen.getAllByRole('combobox')).toHaveLength(2);
     expect(fetcher.mock.calls.some(([url]) => String(url).includes('/reports/matrix'))).toBe(false);
-    const user = userEvent.setup(); await user.selectOptions(screen.getByRole('combobox', { name: 'Class Group' }), 'group');
+    const user = userEvent.setup(); await selectEntity(user, screen.getByRole('combobox', { name: 'Class Group' }), 'group');
     await screen.findByRole('table'); expect(window.location.search).toContain('classGroupId=group');
   });
   it('renders students, all states, multiple same-day columns and a defined percentage', async () => {
@@ -101,8 +103,8 @@ describe('Class attendance matrix', () => {
       if (url.includes('classGroupId=group')) return new Promise<Response>(resolve => { resolveOld = resolve; });
       const d = matrix(); d.rows[0].student.lastName = 'New result'; return new Response(JSON.stringify({data:d}));
     });
-    render(<AttendanceMatrixPage />); await screen.findByRole('option',{name:'Other'}); await waitFor(() => expect(resolveOld).toBeTypeOf('function'));
-    fireEvent.change(screen.getByRole('combobox',{name:'Class Group'}),{target:{value:'other'}});
+    render(<AttendanceMatrixPage />); await userEvent.click(screen.getByRole('combobox',{name:'Class Group'}));await screen.findByRole('option',{name:'Other'}); await waitFor(() => expect(resolveOld).toBeTypeOf('function'));
+    await userEvent.click(screen.getByRole('option',{name:'Other'}));
     await screen.findByText('Synthetic New result');
     await act(async () => resolveOld(new Response(JSON.stringify({data:matrix()}))));
     expect(screen.queryByText('Synthetic Student')).toBeNull(); expect(screen.getByText('Synthetic New result')).toBeTruthy();

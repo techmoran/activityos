@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { selectEntity } from '../test-utils/select-entity';
 import { mockScheduleClassGeometry } from './schedule-class-test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
@@ -172,10 +173,12 @@ describe('Provider Class Sessions calendar diagnostics', () => {
     expect(within(persistedRow as HTMLElement).getByRole('button', { name: 'Edit' })).toBeTruthy();
     expect(within(persistedRow as HTMLElement).getByRole('button', { name: 'Cancel' })).toBeTruthy();
 
+    await user.click(screen.getByRole('combobox',{name:'Filter by class group'}));
     await screen.findByRole('option', { name: group.name });
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by class group' }), group.id);
+    await selectEntity(user, screen.getByRole('combobox', { name: 'Filter by class group' }), group.id);
+    await user.click(screen.getByRole('combobox',{name:'Instructor filter'}));
     await screen.findByRole('option', { name: 'Asha Rao' });
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Instructor filter' }), 'effective-instructor');
+    await selectEntity(user, screen.getByRole('combobox', { name: 'Instructor filter' }), 'effective-instructor');
     await user.selectOptions(screen.getByLabelText('Status'), 'SCHEDULED');
     await waitFor(() => expect(requests.some((url) => url.includes(`classGroupId=${group.id}`) && url.includes('instructorId=effective-instructor') && url.includes('status=SCHEDULED'))).toBe(true));
     await user.click(screen.getByRole('button', { name: 'Week' }));
@@ -435,4 +438,19 @@ it('contains bulk generation without changing one-time creation or calendar proj
   expect(screen.getByRole('dialog')).toBeTruthy();
   await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
   expect(calls.some(call => call.url.endsWith('/generate'))).toBe(false);
+});
+
+it.each(['Edit','Reschedule'] as const)('preserves %s instructor payloads and blocks edited free text',async mode=>{
+ const {calls}=mockCalendar(),user=userEvent.setup();render(<ClassSessionsCalendar/>);
+ await user.click(await screen.findByRole('button',{name:/Bharatanatyam Beginners.*9:00 AM–10:00 AM.*Meera Shah/}));
+ await user.click(within(screen.getByRole('dialog')).getByRole('button',{name:mode}));
+ const dialog=screen.getByRole('dialog'),field=within(dialog).getByRole('combobox',{name:'Instructor'});
+ expect(field).toHaveProperty('value','Meera Shah');
+ await user.type(field,'unselected');expect((field as HTMLInputElement).checkValidity()).toBe(false);
+ await user.click(within(dialog).getByRole('button',{name:mode==='Edit'?'Save session':'Create replacement'}));
+ expect(calls.filter(c=>['POST','PATCH'].includes(c.init?.method??''))).toHaveLength(0);
+ await user.clear(field);await selectEntity(user,field,'effective-instructor');
+ await user.click(within(dialog).getByRole('button',{name:mode==='Edit'?'Save session':'Create replacement'}));
+ const method=mode==='Edit'?'PATCH':'POST';await waitFor(()=>expect(calls.some(c=>c.init?.method===method)).toBe(true));
+ expect(JSON.parse(String(calls.find(c=>c.init?.method===method)!.init?.body))).toEqual({sessionDate:persisted.sessionDate,startTime:persisted.startTime,endTime:persisted.endTime,instructorId:'effective-instructor'});
 });

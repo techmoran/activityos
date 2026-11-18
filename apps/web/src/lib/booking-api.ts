@@ -1,16 +1,17 @@
 import { ApiError } from './management-api';
 export type BookingPerson = { id: string; firstName: string; lastName: string };
-export type BookingSession = { id: string; sessionDate: string; startsAt: string; endsAt: string; timeZone: string; status: string; instructor?: BookingPerson };
+export type BookingSession = { level?:string|null; id: string; sessionDate: string; startsAt: string; endsAt: string; timeZone: string; status: string; instructor?: BookingPerson };
 export type EligibleBookingSession = { session: BookingSession & { classGroup: { id: string; name: string } }; occurrence: { rootSessionId: string }; compatibilityId: string; capacity: { limit: number; occupied: number; remaining: number } };
 export type Booking = {
-  id: string; status: 'CONFIRMED' | 'CANCELLED_RESTORED' | 'CANCELLED_FORFEITED' | 'PROVIDER_CANCELLED'; confirmedAt: string;
+ source?:{issuanceBasis?:string;absenceId:string;startsAt:string;endsAt:string;timeZone:string;state:string;reviewId:string|null;reviewStatus:string|null};
+  id: string; status: 'CONFIRMED' | 'CANCELLED_RESTORED' | 'CANCELLED_FORFEITED' | 'PROVIDER_CANCELLED' | 'SOURCE_INVALIDATED'; confirmedAt: string;
   student: BookingPerson; credit: { id: string; issuedAt: string; expiresAt: string }; classGroup: { id: string; name: string };
   currentSession: BookingSession; confirmedSession: BookingSession; occurrence: { rootSessionId: string };
   cancellation: { evaluatedAt: string; studentCutoffAt: string; studentRefundEligible: boolean; studentCancellationAllowed: boolean; blockedReason: string | null; restorationWouldExpire: boolean; cancelledAt: string | null; reason: string | null };
   events?: { id: string; type: string; occurredAt: string; reason: string | null }[];
   ledger?: { id: string; transactionType: string; occurredAt: string; quantity: number; reason: string | null }[];
 };
-export type BookingReceipt = { booking: Booking; duplicate: boolean; confirmationEvent?: { id: string; occurredAt: string }; cancellationOutcome?: { restored: boolean; forfeited: boolean; expiredOnRestore: boolean; availableQuantityReturned: number } };
+export type BookingReceipt = { booking: Booking; duplicate: boolean; confirmationEvent?: { id: string; occurredAt: string }; cancellationOutcome?: { restored: boolean; forfeited: boolean; expiredOnRestore: boolean; availableQuantityReturned: number; sourceUnavailable?:boolean } };
 export const personName = (p: BookingPerson) => `${p.firstName} ${p.lastName}`;
 export const sessionLabel = (s: BookingSession) => `${new Date(s.startsAt).toLocaleString(undefined, { timeZone: s.timeZone, dateStyle: 'medium', timeStyle: 'short' })}–${new Date(s.endsAt).toLocaleTimeString(undefined, { timeZone: s.timeZone, hour: 'numeric', minute: '2-digit' })} (${s.timeZone})`;
 export function bookingError(e: unknown) {

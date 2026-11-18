@@ -1,9 +1,12 @@
 import { Transform } from 'class-transformer';
-import { IsEnum, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsEnum, IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { StudentStatus } from '@prisma/client';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 
 export class ListStudentsQueryDto extends PaginationQueryDto {
+  /** Optional exact identity lookup; retains tenant and status scoping. */
+  @IsOptional() @IsUUID() id?: string;
+
   @IsOptional()
   @IsString()
   @MaxLength(120)

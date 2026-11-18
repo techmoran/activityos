@@ -18,7 +18,7 @@ export class ListMakeUpBookingsDto extends PaginationQueryDto {
   @IsOptional() @IsUUID() studentId?: string;
   @IsOptional() @IsUUID() destinationSessionId?: string;
   @IsOptional() @IsUUID() classGroupId?: string;
-  @IsOptional() @IsIn(['CONFIRMED','CANCELLED_RESTORED','CANCELLED_FORFEITED','PROVIDER_CANCELLED']) status?: string;
+  @IsOptional() @IsIn(['CONFIRMED','CANCELLED_RESTORED','CANCELLED_FORFEITED','PROVIDER_CANCELLED','SOURCE_INVALIDATED']) status?: string;
 }
 
 export class CancelMakeUpBookingDto {

@@ -37,7 +37,7 @@ export class MakeUpBookingsService {
       await tx.$executeRawUnsafe("SET LOCAL lock_timeout='5s'");
       await tx.$executeRawUnsafe("SET LOCAL statement_timeout='15s'");
       const [schema]=await tx.$queryRaw<Array<{ready:boolean}>>`SELECT
-        to_regclass('public.make_up_bookings') IS NOT NULL AND to_regclass('public.make_up_booking_events') IS NOT NULL
+        to_regclass('public.make_up_bookings') IS NOT NULL AND to_regclass('public.absence_eligibility_decisions') IS NOT NULL AND to_regclass('public.make_up_booking_events') IS NOT NULL
         AND to_regclass('public.class_group_make_up_compatibilities') IS NOT NULL
         AND to_regprocedure('public.lock_make_up_booking_subject(uuid,uuid,uuid,uuid,uuid,uuid)') IS NOT NULL
         AND to_regprocedure('public.make_up_credit_available_quantity(uuid,uuid,timestamp with time zone)') IS NOT NULL AS ready`;
@@ -68,7 +68,7 @@ export class MakeUpBookingsService {
     try{getCalendarDates(from,to,'UTC',56);}catch{throw new BadRequestException({message:'Choose valid local dates in order, spanning no more than 56 calendar days.',fields:{toDate:'Use a range of 1–56 local calendar days.'}});}
     return {from,to};
   }
-  private candidates(org:string,student:string,sourceGroup:string,asOf:string,from:string,to:string){
+  private candidates(org:string,student:string,sourceGroup:string,creditId:string,asOf:string,from:string,to:string){
     return Prisma.sql`WITH candidates AS MATERIALIZED (
       SELECT s.*,g.name group_name,g.capacity,c.id compatibility_id,i.first_name instructor_first_name,i.last_name instructor_last_name,
         make_up_root_session(s.id,s.organization_id,s.class_group_id) root_id
@@ -83,18 +83,19 @@ export class MakeUpBookingsService {
       SELECT c.*,root.recurring_schedule_id root_schedule_id,root.source_occurrence_date root_date,
         make_up_occupied_seats(${org}::uuid,c.class_group_id,c.root_id,c.starts_at)::int occupied
       FROM candidates c JOIN class_sessions root ON root.id=c.root_id AND root.organization_id=${org}::uuid AND root.class_group_id=c.class_group_id
-      WHERE (root.recurring_schedule_id IS NULL OR root.source_occurrence_date IS NOT NULL)
+      WHERE (notice_destination_decision(${org}::uuid,${creditId}::uuid,c.id,${asOf}::timestamptz)->>'eligible')::boolean
+        AND (root.recurring_schedule_id IS NULL OR root.source_occurrence_date IS NOT NULL)
         AND NOT EXISTS(SELECT 1 FROM enrollments e WHERE e.organization_id=${org}::uuid AND e.student_id=${student}::uuid AND e.class_group_id=c.class_group_id AND e.enrolled_at<=c.starts_at AND (e.ended_at IS NULL OR e.ended_at>c.starts_at))
         AND NOT EXISTS(SELECT 1 FROM make_up_bookings b WHERE b.organization_id=${org}::uuid AND b.student_id=${student}::uuid AND b.occurrence_root_session_id=c.root_id AND b.status='CONFIRMED')
     )`;
   }
   async eligible(q:EligibleMakeUpSessionsDto){return this.run(false,async(tx,org)=>{
     const credit=await this.subject(tx,org,q.studentId,q.creditId),asOf=await this.clock(tx);await this.available(tx,org,credit.id,asOf);
-    const {from,to}=await this.dateRange(tx,org,q,asOf),cte=this.candidates(org,q.studentId,credit.class_group_id,asOf,from,to);
+    const {from,to}=await this.dateRange(tx,org,q,asOf),cte=this.candidates(org,q.studentId,credit.class_group_id,credit.id,asOf,from,to);
     const [count]=await tx.$queryRaw<Array<{total:number}>>(Prisma.sql`${cte} SELECT count(*)::int total FROM evaluated WHERE occupied<capacity`);
     const pagination=this.page(q.page,q.pageSize,count.total),direction=q.sortOrder==='desc'?Prisma.sql`DESC`:Prisma.sql`ASC`;
     const rows=await tx.$queryRaw<Array<{item:EligibleSession}>>(Prisma.sql`${cte} SELECT jsonb_build_object(
-      'session',jsonb_build_object('id',id,'classGroup',jsonb_build_object('id',class_group_id,'name',group_name),'instructor',jsonb_build_object('id',instructor_id,'firstName',instructor_first_name,'lastName',instructor_last_name),'sessionDate',session_date,'startTime',start_time,'endTime',end_time,'timeZone',time_zone,'startsAt',starts_at,'endsAt',ends_at,'status',status),
+      'session',jsonb_build_object('id',id,'classGroup',jsonb_build_object('id',class_group_id,'name',group_name),'instructor',jsonb_build_object('id',instructor_id,'firstName',instructor_first_name,'lastName',instructor_last_name),'level',(SELECT l.name FROM class_group_level_versions v JOIN class_levels l ON l.id=v.level_id WHERE v.organization_id=${org}::uuid AND v.class_group_id=evaluated.class_group_id AND tstzrange(v.effective_from,v.effective_to,'[)') @> evaluated.starts_at),'sessionDate',session_date,'startTime',start_time,'endTime',end_time,'timeZone',time_zone,'startsAt',starts_at,'endsAt',ends_at,'status',status),
       'occurrence',jsonb_build_object('rootSessionId',root_id,'recurringScheduleId',root_schedule_id,'sourceOccurrenceDate',root_date),
       'compatibilityId',compatibility_id,'capacity',jsonb_build_object('limit',capacity,'occupied',occupied,'remaining',capacity-occupied)) item
       FROM evaluated WHERE occupied<capacity ORDER BY starts_at ${direction},id ${direction} LIMIT ${q.pageSize} OFFSET ${(pagination.page-1)*q.pageSize}`);
@@ -115,6 +116,8 @@ export class MakeUpBookingsService {
       if(!session)throw new NotFoundException('Destination session not found');
       await tx.$queryRaw`SELECT lock_make_up_booking_subject(${org}::uuid,${dto.studentId}::uuid,${credit.class_group_id}::uuid,${session.classGroupId}::uuid,${session.id}::uuid,${credit.id}::uuid) IS NULL`;
       await this.subject(tx,org,dto.studentId,dto.creditId);const asOf=await this.clock(tx);await this.available(tx,org,credit.id,asOf);
+      const [noticeDecision]=await tx.$queryRaw<Array<{decision:{eligible:boolean;reasons:string[]}}>>`SELECT notice_destination_decision(${org}::uuid,${credit.id}::uuid,${session.id}::uuid,${asOf}::timestamptz) decision`;
+      if(!noticeDecision.decision.eligible)throw new ConflictException({reasonCode:noticeDecision.decision.reasons[0],message:'The replacement no longer satisfies this notice policy.',blockers:noticeDecision.decision.reasons});
       const [state]=await tx.$queryRaw<Array<{scheduled:boolean;active:boolean;current:boolean;identity:boolean;regular:boolean;booked:boolean;full:boolean;compatibility_id:string|null}>>`
         SELECT s.status='SCHEDULED' AND s.starts_at>${asOf}::timestamptz scheduled,g.status='ACTIVE' active,
           make_up_current_session(root.id,${org}::uuid,s.class_group_id)=s.id current,
@@ -142,18 +145,20 @@ export class MakeUpBookingsService {
     return this.run(true,async(tx,org)=>{
       const result=await this.cancellation.student(tx,org,id,dto.cancellationReason,dto.idempotencyKey);
       const [outcome]=await tx.$queryRaw<Array<{restored:boolean;forfeited:boolean;expiredOnRestore:boolean}>>`SELECT count(*) FILTER(WHERE transaction_type::text='RESTORE')=1 restored,count(*) FILTER(WHERE transaction_type::text='FORFEIT')=1 forfeited,count(*) FILTER(WHERE transaction_type::text='EXPIRE')=1 AS "expiredOnRestore" FROM credit_transactions WHERE organization_id=${org}::uuid AND booking_id=${id}::uuid`;
-      return {booking:await this.view(tx,org,id,await this.clock(tx),true),cancellationEvent:{id:result.event.id,type:result.event.event_type,occurredAt:result.event.occurred_at},cancellationOutcome:{...outcome,availableQuantityReturned:outcome.restored&&!outcome.expiredOnRestore?1:0},duplicate:result.duplicate};
+      const [availability]=await tx.$queryRaw<Array<{quantity:bigint;sourceUnavailable:boolean}>>`SELECT make_up_credit_available_quantity(b.credit_id,b.organization_id,credit_command_now()) quantity,EXISTS(SELECT FROM credit_source_state st WHERE st.credit_id=b.credit_id AND st.state IN ('HOLD','INVALIDATED')) AS "sourceUnavailable" FROM make_up_bookings b WHERE b.id=${id}::uuid AND b.organization_id=${org}::uuid`;
+      return {booking:await this.view(tx,org,id,await this.clock(tx),true),cancellationEvent:{id:result.event.id,type:result.event.event_type,occurredAt:result.event.occurred_at},cancellationOutcome:{...outcome,availableQuantityReturned:outcome.restored&&!outcome.expiredOnRestore&&!availability.sourceUnavailable?1:0,...(availability.sourceUnavailable?{sourceUnavailable:true}:{})},duplicate:result.duplicate};
     });
   }
   private viewSql(org:string,asOf:string,details:boolean){return Prisma.sql`SELECT jsonb_build_object(
     'id',b.id,'status',b.status,'confirmedAt',b.confirmed_at,
+    'source',(SELECT jsonb_build_object('absenceId',a.id,'classGroupId',a.class_group_id,'startsAt',a.starts_at,'endsAt',a.ends_at,'timeZone',a.time_zone,'reason',a.reason,'issuanceBasis',c.issuance_basis,'state',st.state,'reviewId',rv.id,'reviewStatus',rv.status) FROM absence_requests a LEFT JOIN credit_source_state st ON st.credit_id=c.id LEFT JOIN make_up_review_cases rv ON rv.credit_id=c.id WHERE a.id=c.absence_request_id),
     'student',jsonb_build_object('id',st.id,'firstName',st.first_name,'lastName',st.last_name),
     'credit',jsonb_build_object('id',c.id,'issuedAt',c.issued_at,'expiresAt',c.expires_at),
     'classGroup',jsonb_build_object('id',g.id,'name',g.name),
     'occurrence',jsonb_build_object('rootSessionId',b.occurrence_root_session_id,'recurringScheduleId',b.recurring_schedule_id,'sourceOccurrenceDate',b.source_occurrence_date),
     'confirmedSession',jsonb_build_object('id',saved.id,'sessionDate',saved.session_date,'startsAt',saved.starts_at,'endsAt',saved.ends_at,'timeZone',saved.time_zone,'status',saved.status),
     'currentSession',jsonb_build_object('id',leaf.id,'sessionDate',leaf.session_date,'startTime',leaf.start_time,'endTime',leaf.end_time,'startsAt',leaf.starts_at,'endsAt',leaf.ends_at,'timeZone',leaf.time_zone,'status',leaf.status,'instructor',jsonb_build_object('id',i.id,'firstName',i.first_name,'lastName',i.last_name)),
-    'cancellation',jsonb_build_object('evaluatedAt',${asOf}::timestamptz,'studentCutoffAt',leaf.starts_at-interval '24 hours','studentRefundEligible',b.status='CONFIRMED' AND leaf.status='SCHEDULED' AND (sheet.id IS NULL OR sheet.status<>'SUBMITTED') AND ${asOf}::timestamptz<=leaf.starts_at-interval '24 hours','providerRefundEligible',b.status='CONFIRMED' AND leaf.status='SCHEDULED' AND sheet.id IS NULL,'studentCancellationAllowed',b.status='CONFIRMED' AND leaf.status='SCHEDULED' AND (sheet.id IS NULL OR sheet.status<>'SUBMITTED'),'blockedReason',CASE WHEN b.status<>'CONFIRMED' THEN 'BOOKING_ALREADY_CANCELLED' WHEN leaf.status='COMPLETED' THEN 'COMPLETED_SESSION_CANCELLATION_FORBIDDEN' WHEN sheet.status='SUBMITTED' THEN 'ATTENDANCE_SUBMITTED' WHEN leaf.status<>'SCHEDULED' THEN 'DESTINATION_UNAVAILABLE' ELSE NULL END,'restorationWouldExpire',${asOf}::timestamptz>=c.expires_at,'cancelledAt',b.cancelled_at,'reason',b.cancellation_reason,'metadataOnly',true)
+    'cancellation',jsonb_build_object('evaluatedAt',${asOf}::timestamptz,'studentCutoffAt',leaf.starts_at-COALESCE((SELECT r.cancellation_notice_hours FROM absence_requests a JOIN make_up_policy_rules r ON r.policy_version_id=a.policy_version_id OR r.class_group_policy_version_id=a.class_group_policy_version_id WHERE a.id=c.absence_request_id AND c.issuance_basis='NOTICE_REPORTED'),24)*interval '1 hour','studentRefundEligible',b.status='CONFIRMED' AND leaf.status='SCHEDULED' AND (sheet.id IS NULL OR sheet.status<>'SUBMITTED') AND ${asOf}::timestamptz<=leaf.starts_at-COALESCE((SELECT r.cancellation_notice_hours FROM absence_requests a JOIN make_up_policy_rules r ON r.policy_version_id=a.policy_version_id OR r.class_group_policy_version_id=a.class_group_policy_version_id WHERE a.id=c.absence_request_id AND c.issuance_basis='NOTICE_REPORTED'),24)*interval '1 hour','providerRefundEligible',b.status='CONFIRMED' AND leaf.status='SCHEDULED' AND sheet.id IS NULL,'studentCancellationAllowed',b.status='CONFIRMED' AND leaf.status='SCHEDULED' AND (sheet.id IS NULL OR sheet.status<>'SUBMITTED'),'blockedReason',CASE WHEN b.status<>'CONFIRMED' THEN 'BOOKING_ALREADY_CANCELLED' WHEN leaf.status='COMPLETED' THEN 'COMPLETED_SESSION_CANCELLATION_FORBIDDEN' WHEN sheet.status='SUBMITTED' THEN 'ATTENDANCE_SUBMITTED' WHEN leaf.status<>'SCHEDULED' THEN 'DESTINATION_UNAVAILABLE' ELSE NULL END,'restorationWouldExpire',${asOf}::timestamptz>=c.expires_at,'cancelledAt',b.cancelled_at,'reason',b.cancellation_reason,'metadataOnly',true)
     ${details?Prisma.sql`, 'events',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',e.id,'type',e.event_type,'occurredAt',e.occurred_at,'reason',e.reason,'evidence',e.evidence) ORDER BY e.occurred_at,e.id),'[]') FROM make_up_booking_events e WHERE e.organization_id=${org}::uuid AND e.booking_id=b.id),
     'ledger',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',t.id,'transactionType',t.transaction_type,'quantity',t.quantity,'occurredAt',t.occurred_at,'bookingEventId',t.booking_event_id,'consumptionId',t.consumption_id,'reason',t.reason) ORDER BY t.occurred_at,t.id),'[]') FROM credit_transactions t WHERE t.organization_id=${org}::uuid AND t.booking_id=b.id)` : Prisma.empty}
     ) item

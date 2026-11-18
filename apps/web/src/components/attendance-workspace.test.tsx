@@ -35,7 +35,7 @@ describe('Attendance workspace', () => {
   it('initializes URL filters, preserves unrelated parameters, resets pages and supports presets/custom dates', async () => {
     window.history.replaceState({}, '', '/attendance?page=2&pageSize=10&classGroupId=group&attendanceState=DRAFT&keep=yes'); const fetcher = mockApi(); render(<AttendanceWorkspace />);
     await screen.findByText('Effective Teacher'); await waitFor(() => expect(window.location.search).toContain('page=1'));
-    expect(fetcher.mock.calls[0][0]).toContain('attendanceState=DRAFT');
+    expect(fetcher.mock.calls.find(([url])=>String(url).includes('/attendance/workspace?'))?.[0]).toContain('attendanceState=DRAFT');
     await userEvent.selectOptions(screen.getByLabelText('Source'), 'PROJECTED'); expect(window.location.search).toContain('keep=yes'); expect(window.location.search).toContain('page=1');
     fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2030-01-01' } }); expect(window.location.search).toContain('fromDate=2030-01-01');
     await userEvent.click(screen.getByRole('button', { name: 'Last seven days' })); expect(new URLSearchParams(window.location.search).get('toDate')).toBeTruthy();
@@ -60,7 +60,7 @@ describe('Attendance workspace', () => {
   });
   it('renders loading/error/retry/empty states and focus refresh', async () => {
     const fetcher = vi.fn().mockRejectedValueOnce(new Error('Offline')).mockResolvedValue(new Response(JSON.stringify({ data: result([]) }))); vi.stubGlobal('fetch', fetcher);
-    render(<AttendanceWorkspace />); expect(screen.getByRole('status')).toBeTruthy(); await screen.findByText('Offline'); await userEvent.click(screen.getByRole('button', { name: 'Retry' })); await screen.findByText('No classes match these dates and filters.');
+    render(<AttendanceWorkspace />); expect(screen.getByText('Loading attendance workspace…')).toBeTruthy(); await screen.findByText('Offline'); await userEvent.click(screen.getByRole('button', { name: 'Retry' })); await screen.findByText('No classes match these dates and filters.');
     const before = fetcher.mock.calls.length; await act(async () => window.dispatchEvent(new Event('focus'))); await waitFor(() => expect(fetcher.mock.calls.length).toBeGreaterThan(before));
   });
   it('aborts superseded requests and ignores late results', async () => {

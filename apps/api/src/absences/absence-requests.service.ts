@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { policyClock, policyRule, recordedPolicy, resolvePolicy } from '../credit-policies/policy-resolver';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { AbsenceRequest, AttendanceStatus, OrganizationMakeUpPolicyVersion, Prisma } from '@prisma/client';
@@ -23,7 +24,7 @@ export class AbsenceRequestsService {
   private run<T>(write:boolean,read:(tx:Prisma.TransactionClient,org:{id:string;name:string;timezone:string})=>Promise<T>){
     return this.prisma.$transaction(async(tx)=>{
       if(!write)await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');
-      const [ready]=await tx.$queryRaw<Array<{ready:boolean}>>`SELECT to_regclass('public.absence_requests') IS NOT NULL AND to_regclass('public.organization_make_up_policy_versions') IS NOT NULL AND to_regclass('public.absence_make_up_events') IS NOT NULL AS ready`;
+      const [ready]=await tx.$queryRaw<Array<{ready:boolean}>>`SELECT to_regclass('public.absence_requests') IS NOT NULL AND to_regclass('public.absence_eligibility_decisions') IS NOT NULL AND to_regclass('public.organization_make_up_policy_versions') IS NOT NULL AND to_regclass('public.absence_make_up_events') IS NOT NULL AS ready`;
       if(!ready.ready)throw new ServiceUnavailableException('Absence recording is unavailable until its approved database migration is applied. Existing attendance and scheduling remain available.');
       const org=await tx.organization.findUniqueOrThrow({where:{slug:process.env.DEMO_ORGANIZATION_SLUG??'demo-dance-academy'},select:{id:true,name:true,timezone:true}});
       if(write)await tx.$queryRaw`SELECT id FROM organizations WHERE id=${org.id}::uuid FOR UPDATE`;
@@ -37,16 +38,23 @@ export class AbsenceRequestsService {
   }
   private identity(o:AbsenceOccurrence):Prisma.AbsenceRequestWhereInput{return o.sourceKind==='RECURRING'?{sourceKind:'RECURRING',recurringScheduleId:o.recurringScheduleId,sourceOccurrenceDate:o.sourceOccurrenceDate}:{sourceKind:'SESSION',rootSessionId:o.rootSessionId};}
   private async mark(tx:Prisma.TransactionClient,org:string,studentId:string,sessionId:string|null){if(!sessionId)return null;const record=await tx.attendanceRecord.findFirst({where:{organizationId:org,studentId,classSessionId:sessionId},select:{status:true,attendanceSheet:{select:{status:true}}}});if(record)return {status:record.status,submitted:record.attendanceSheet.status==='SUBMITTED'};const sheet=await tx.attendanceSheet.findFirst({where:{organizationId:org,classSessionId:sessionId},select:{status:true}});return sheet?.status==='SUBMITTED'?{status:null,submitted:true}:null;}
-  private async detail(tx:Prisma.TransactionClient,org:string,id:string){const value=await tx.absenceRequest.findFirst({where:{id,organizationId:org},include:{...relations,events:{orderBy:[{occurredAt:'asc'},{id:'asc'}]}}});if(!value)throw new NotFoundException('Absence request not found');return {...value,resolvedPolicy:await recordedPolicy(tx,value)};}
+  private async detail(tx:Prisma.TransactionClient,org:string,id:string){const value=await tx.absenceRequest.findFirst({where:{id,organizationId:org},include:{...relations,events:{orderBy:[{occurredAt:'asc'},{id:'asc'}]}}});if(!value)throw new NotFoundException('Absence request not found');const [lifecycle]=await tx.$queryRaw<Array<{decision:unknown;entitlement:unknown}>>`SELECT
+ (SELECT to_jsonb(d) FROM absence_eligibility_decisions d WHERE d.absence_id=${id}::uuid AND d.organization_id=${org}::uuid) decision,
+ (SELECT jsonb_build_object('id',c.id,'issuanceBasis',c.issuance_basis,'expiresAt',c.expires_at,'availableQuantity',make_up_credit_available_quantity(c.id,c.organization_id,credit_command_now()),'sourceState',st.state) FROM make_up_credits c LEFT JOIN credit_source_state st ON st.credit_id=c.id WHERE c.absence_request_id=${id}::uuid AND c.organization_id=${org}::uuid) entitlement`;
+ return {...value,resolvedPolicy:await recordedPolicy(tx,value),...lifecycle};}
   private async event(tx:Prisma.TransactionClient,row:AbsenceRequest,type:'RECORDED'|'ACKNOWLEDGED'|'REJECTED'|'WITHDRAWN',previous:AbsenceRequest['state']|null,reason:string,evidence:Prisma.InputJsonValue){await tx.absenceMakeUpEvent.create({data:{organizationId:row.organizationId,absenceRequestId:row.id,eventType:type,previousState:previous,newState:row.state,reason,evidence,actorId:null,occurredAt:new Date()}});}
 
   create(dto:RecordAbsenceDto){return this.run(true,async(tx,org)=>{
+    const {idempotencyKey,...semantic}=dto;
+    const fingerprint=createHash('sha256').update(JSON.stringify(Object.fromEntries(Object.entries(semantic).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>[k,k.endsWith('Id')&&typeof v==='string'?v.toLowerCase():v])))).digest('hex');
+    if(idempotencyKey){const [prior]=await tx.$queryRaw<Array<{fingerprint:string;result:unknown}>>`SELECT fingerprint,result FROM make_up_command_receipts WHERE organization_id=${org.id}::uuid AND command_key=${idempotencyKey}::uuid`;if(prior){if(prior.fingerprint!==fingerprint)throw new ConflictException({reasonCode:'IDEMPOTENCY_KEY_REUSED',message:'This notice key belongs to different inputs.'});return prior.result;}}
+    const finish=async(result:unknown)=>{if(idempotencyKey)await tx.$executeRaw`INSERT INTO make_up_command_receipts(organization_id,command_key,operation,fingerprint,result) VALUES(${org.id}::uuid,${idempotencyKey}::uuid,'RECORD_NOTICE',${fingerprint},${JSON.stringify(result)}::jsonb)`;return result;};
     if(!dto.sessionId&&(!dto.classGroupId||!dto.scheduleId||!dto.sourceOccurrenceDate||!dto.expectedScheduleVersionId||!dto.expectedTimezoneVersionId||!dto.expectedInstructorAssignmentId))throw new BadRequestException('Select a complete projected occurrence or a saved session.');
     await this.studentLock(tx,org.id,dto.studentId);
     // A retry retains the original notice/policy even if a projected date later changes.
-    if(!dto.sessionId&&dto.scheduleId&&dto.sourceOccurrenceDate&&dto.classGroupId){const old=await tx.absenceRequest.findFirst({where:{organizationId:org.id,studentId:dto.studentId,classGroupId:dto.classGroupId,sourceKind:'RECURRING',recurringScheduleId:dto.scheduleId,sourceOccurrenceDate:new Date(dto.sourceOccurrenceDate)}});if(old)return {request:await this.detail(tx,org.id,old.id),duplicate:true};}
+    if(!dto.sessionId&&dto.scheduleId&&dto.sourceOccurrenceDate&&dto.classGroupId){const old=await tx.absenceRequest.findFirst({where:{organizationId:org.id,studentId:dto.studentId,classGroupId:dto.classGroupId,sourceKind:'RECURRING',recurringScheduleId:dto.scheduleId,sourceOccurrenceDate:new Date(dto.sourceOccurrenceDate)}});if(old)return finish({request:await this.detail(tx,org.id,old.id),duplicate:true});}
     const o=await this.occurrences.resolve(tx,org.id,dto);
-    const existing=await tx.absenceRequest.findFirst({where:{organizationId:org.id,studentId:dto.studentId,...this.identity(o)}});if(existing)return {request:await this.detail(tx,org.id,existing.id),duplicate:true};
+    const existing=await tx.absenceRequest.findFirst({where:{organizationId:org.id,studentId:dto.studentId,...this.identity(o)}});if(existing)return finish({request:await this.detail(tx,org.id,existing.id),duplicate:true});
     if(dto.sessionId&&o.resolvedSessionId!==dto.sessionId)throw new ConflictException({message:`This lesson was rescheduled. Select its replacement session ${o.resolvedSessionId}.`,reasonCode:'REPLACEMENT_REQUIRED',fields:{sessionId:'Use the current replacement session.'}});
     if(o.cancelled)throw new ConflictException({message:'Cancelled lessons cannot receive a new absence request.',reasonCode:'CANCELLED_OCCURRENCE'});
     const enrollment=await this.enrollment(tx,org.id,dto.studentId,o);
@@ -59,7 +67,7 @@ export class AbsenceRequestsService {
     const evaluation=evaluateAbsence(policy,o,recordedAt,claimedNoticeAt,await this.mark(tx,org.id,dto.studentId,o.resolvedSessionId),false,recordedAt);
     const {cancelled:_cancelled,...evidence}=o;void _cancelled;
     const row=await tx.absenceRequest.create({data:{organizationId:org.id,studentId:dto.studentId,enrollmentId:enrollment.id,...evidence,policyVersionId:policy.scope==='ORGANIZATION'?policy.id:null,classGroupPolicyVersionId:policy.scope==='CLASS_GROUP'?policy.id:null,recordedAt,claimedNoticeAt,noticeEvaluation:{...evaluation.snapshot,policyResolution:JSON.parse(JSON.stringify({...resolution,preview:false}))},eligibility:evaluation.eligibility,reason:dto.reason}});
-    await this.event(tx,row,'RECORDED',null,dto.reason,evaluation.snapshot);return {request:await this.detail(tx,org.id,row.id),duplicate:false};
+    await this.event(tx,row,'RECORDED',null,dto.reason,evaluation.snapshot);return finish({request:await this.detail(tx,org.id,row.id),duplicate:false});
   });}
   get(id:string){return this.run(false,(tx,org)=>this.detail(tx,org.id,id));}
   list(query:ListAbsencesDto){return this.run(false,async(tx,org)=>{
@@ -92,7 +100,7 @@ export class AbsenceRequestsService {
     if(old.state!=='RECORDED'&&old.state!=='ACKNOWLEDGED')throw new ConflictException({message:'This request cannot be withdrawn.',reasonCode:'INVALID_TRANSITION'});
     // Same organization lock as ISSUE. Raw reads also preserve the pinned Stage 7A runtime.
     const [foundation]=await tx.$queryRaw<Array<{ready:boolean}>>`SELECT to_regclass('public.make_up_credits') IS NOT NULL AS ready`;
-    if(foundation.ready){const credit=await tx.$queryRaw<Array<{id:string}>>`SELECT id FROM make_up_credits WHERE organization_id=${org.id}::uuid AND absence_request_id=${id}::uuid LIMIT 1`;if(credit.length)throw new ConflictException({message:'An issued credit prevents withdrawal, including after expiry or revocation.',reasonCode:'CREDIT_ALREADY_ISSUED'});}
+    if(foundation.ready){const credit=await tx.$queryRaw<Array<{id:string}>>`SELECT id FROM make_up_credits WHERE organization_id=${org.id}::uuid AND absence_request_id=${id}::uuid AND issuance_basis='ATTENDANCE_VERIFIED' LIMIT 1`;if(credit.length)throw new ConflictException({message:'An issued credit prevents withdrawal, including after expiry or revocation.',reasonCode:'CREDIT_ALREADY_ISSUED'});}
     const row=await tx.absenceRequest.update({where:{id,organizationId:org.id},data:{state:'WITHDRAWN',withdrawalReason:dto.reason,withdrawnAt:new Date()}});
     await this.event(tx,row,'WITHDRAWN',old.state,dto.reason,{previousEligibility:old.eligibility,creditIssued:false});return this.detail(tx,org.id,id);
   });}

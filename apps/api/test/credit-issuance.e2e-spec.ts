@@ -46,7 +46,7 @@ describe('Stage 7B.2 credit API (verified isolated PostgreSQL only)', () => {
     return p.$transaction(async tx => {
       await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');
       const tables = await tx.$queryRaw<Array<{ tablename: string }>>`SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename`;
-      return Promise.all(tables.map(({ tablename }) => tx.$queryRawUnsafe(`SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY id),'[]'::jsonb) rows FROM "${tablename}" t`)));
+      return Promise.all(tables.map(({ tablename }) => tx.$queryRawUnsafe(`SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]'::jsonb) rows FROM "${tablename}" t`)));
     });
   }
   it('GET is fully read-only and issuance ignores cached eligibility', async () => {
@@ -201,7 +201,7 @@ describe('Stage 7B.2 credit API (verified isolated PostgreSQL only)', () => {
   it('does not alter attendance, sessions, enrollment or source audit when issuing', async () => {
     const f = await fixture();
     const tables = ['students','enrollments','class_groups','class_sessions','class_session_history','attendance_sheets','attendance_records','attendance_events','absence_requests','absence_make_up_events','organization_make_up_policy_versions'];
-    const capture = () => Promise.all(tables.map(t => p.$queryRawUnsafe(`SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY id),'[]'::jsonb) rows FROM "${t}" t WHERE organization_id=$1::uuid`,f.org.id)));
+    const capture = () => Promise.all(tables.map(t => p.$queryRawUnsafe(`SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]'::jsonb) rows FROM "${t}" t WHERE organization_id=$1::uuid`,f.org.id)));
     const before = await capture(); await issue(f.absence.id).expect(201); expect(await capture()).toEqual(before);
   });
 

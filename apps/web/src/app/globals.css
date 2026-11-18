@@ -184,7 +184,7 @@ a.settings-card:hover, a.settings-card:focus-visible { border-color: #9675e6; }
 .schedule-class-dialog .management-form .schedule-type input { width: 16px; height: 16px; padding: 0; margin: 0; }
 .schedule-class-dialog .modal-actions { position: sticky; bottom: -1px; background: white; padding: 12px 0 2px; border-top: 1px solid #e8e7ee; }
 
-/* Single-field entity lookup, currently used only by Schedule Class. */
+/* Shared single-field entity lookup. */
 .entity-autocomplete { position: relative; min-width: 0; }
 .entity-autocomplete-input { position: relative; }
 .entity-autocomplete-input input { padding-right: 36px; }
@@ -236,3 +236,15 @@ a.settings-card:hover, a.settings-card:focus-visible { border-color: #9675e6; }
 .attendance-matrix-table th:first-child { position: sticky; left: 0; z-index: 1; background: #fff; box-shadow: 1px 0 #e8e7ee; }
 .attendance-matrix-table thead th:first-child { background: #f8f7fc; z-index: 2; }
 .attendance-matrix-table .attendance-status-badge { font-size: 12px; line-height: 1.4; padding: 5px 8px; }
+
+.lookup-select .entity-autocomplete { width: 100%; min-width: 160px; }
+.lookup-select .entity-autocomplete > label { display: block; margin-bottom: 6px; }
+.lookup-select .entity-autocomplete input { width: 100%; min-height: 40px; padding: 8px 38px 8px 10px; border: 1px solid #ded8ec; border-radius: 7px; font: inherit; color: #39384c; background: white; box-sizing: border-box; }
+.lookup-select .entity-autocomplete input::placeholder { color: #64748b; opacity: 1; }
+.lookup-select .entity-autocomplete input[aria-invalid="true"] { border-color: #b42318; }
+.lookup-select .entity-autocomplete input:disabled { background: #f8f7fc; }
+.entity-autocomplete-layer { text-align: left; }
+@media (pointer: coarse) {
+  .lookup-select .entity-autocomplete input { min-height: 44px; padding-right: 48px; }
+  .lookup-select .entity-autocomplete-clear { width: 44px; height: 44px; top: 0; right: 0; }
+}

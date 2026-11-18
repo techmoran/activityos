@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 
 export type TerminalCreditOperation = 'EXPIRE' | 'REVOKE';
-export type CreditLifecycleStatus = 'AVAILABLE' | 'EXPIRED' | 'REVOKED' | 'NOT_YET_AVAILABLE' | 'CONSUMED' | 'FORFEITED';
+export type CreditLifecycleStatus = 'AVAILABLE' | 'EXPIRED' | 'REVOKED' | 'NOT_YET_AVAILABLE' | 'CONSUMED' | 'FORFEITED' | 'INVALIDATED' | 'ON_HOLD';
 export interface CreditLifecycleState {
   status: CreditLifecycleStatus;
   availableQuantity: number;
@@ -37,8 +37,8 @@ export function creditStateSql(organizationId: string, asOf: string, studentId?:
     GROUP BY c.id
   ), credit_state AS (
     SELECT *, CASE WHEN forfeited>0 THEN 'FORFEITED' WHEN consumed-restored-forfeited>0 THEN 'CONSUMED' WHEN revoked>0 THEN 'REVOKED' WHEN expired>0 OR ${asOf}::timestamptz>=expires_at THEN 'EXPIRED'
-      WHEN ${asOf}::timestamptz<issued_at THEN 'NOT_YET_AVAILABLE' ELSE 'AVAILABLE' END AS status,
-      CASE WHEN ${asOf}::timestamptz>=issued_at AND ${asOf}::timestamptz<expires_at THEN issued+restored-consumed-expired-revoked ELSE 0 END AS available,
+      WHEN ${asOf}::timestamptz<issued_at THEN 'NOT_YET_AVAILABLE' WHEN EXISTS(SELECT FROM credit_source_state st WHERE st.credit_id=ledger.id AND st.state='INVALIDATED') THEN 'INVALIDATED' WHEN EXISTS(SELECT FROM credit_source_state st WHERE st.credit_id=ledger.id AND st.state='HOLD') THEN 'ON_HOLD' ELSE 'AVAILABLE' END AS status,
+      CASE WHEN NOT EXISTS(SELECT FROM credit_source_state st WHERE st.credit_id=ledger.id AND st.state IN ('HOLD','INVALIDATED')) AND ${asOf}::timestamptz>=issued_at AND ${asOf}::timestamptz<expires_at THEN issued+restored-consumed-expired-revoked ELSE 0 END AS available,
       (${asOf}::timestamptz>=expires_at AND expired=0 AND revoked=0 AND issued+restored-consumed>0) AS pending
     FROM ledger
   )`;

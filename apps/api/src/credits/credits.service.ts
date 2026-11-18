@@ -24,7 +24,7 @@ export class CreditsService {
         await tx.$executeRawUnsafe("SET LOCAL TIME ZONE 'UTC'");
         await tx.$executeRawUnsafe("SET LOCAL lock_timeout='5s'");
         await tx.$executeRawUnsafe("SET LOCAL statement_timeout='15s'");
-        const [schema] = await tx.$queryRaw<Array<{ ready: boolean }>>`SELECT to_regclass('public.make_up_credits') IS NOT NULL AND to_regclass('public.credit_transactions') IS NOT NULL AND to_regclass('public.legacy_credit_policy_approvals') IS NOT NULL AS ready`;
+        const [schema] = await tx.$queryRaw<Array<{ ready: boolean }>>`SELECT to_regclass('public.make_up_credits') IS NOT NULL AND to_regclass('public.absence_eligibility_decisions') IS NOT NULL AND to_regclass('public.credit_transactions') IS NOT NULL AND to_regclass('public.legacy_credit_policy_approvals') IS NOT NULL AS ready`;
         if (!schema.ready) throw new ServiceUnavailableException({ message: 'Credit administration is unavailable until its approved database foundation is deployed.', reasonCode: 'CREDIT_FOUNDATION_PENDING' });
         const org = await tx.organization.findUnique({ where: { slug: process.env.DEMO_ORGANIZATION_SLUG ?? 'demo-dance-academy' }, select: { id: true } });
         if (!org) throw new NotFoundException('Organization not found');

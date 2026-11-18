@@ -54,6 +54,7 @@ export class ClassGroupsService {
     const where: Prisma.ClassGroupWhereInput = {
       organizationId,
       status: query.status && query.status !== 'ALL' ? query.status as ClassGroupStatus : query.status === 'ALL' ? undefined : 'ACTIVE',
+      ...(query.id ? { id: query.id } : {}),
       ...(query.instructorId ? { instructorId: query.instructorId } : {}),
       ...(terms.length ? { AND: terms.map((term) => ({ OR: [
         { name: { contains: term, mode: 'insensitive' as const } },

@@ -55,6 +55,7 @@ export class InstructorsService {
     const where: Prisma.InstructorWhereInput = {
       organizationId,
       status: query.status && query.status !== 'ALL' ? query.status : query.status === 'ALL' ? undefined : 'ACTIVE',
+      ...(query.id ? { id: query.id } : {}),
       ...(terms.length ? { AND: terms.map((term) => ({ OR: [
         { firstName: { contains: term, mode: 'insensitive' as const } },
         { lastName: { contains: term, mode: 'insensitive' as const } },

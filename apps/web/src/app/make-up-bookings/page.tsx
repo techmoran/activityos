@@ -1,2 +1,2 @@
-import { MakeUpBookingsPage } from '@/components/make-up-booking-management';
-export default function Page() { return <MakeUpBookingsPage />; }
+import { MakeUpLifecyclePage } from '@/components/make-up-lifecycle';
+export default function Page(){return <MakeUpLifecyclePage/>;}

@@ -675,6 +675,8 @@ model LegacyCreditPolicyApproval {
 }
 
 model MakeUpCredit {
+  @@unique([id, organizationId], map: "notice_credit_org_key")
+  issuanceBasis String @default("ATTENDANCE_VERIFIED") @map("issuance_basis")
   bookings                     MakeUpBooking[]
   id                           String                           @id @default(uuid()) @db.Uuid
   organizationId               String                           @map("organization_id") @db.Uuid
@@ -683,8 +685,8 @@ model MakeUpCredit {
   policyVersionId              String?                          @map("policy_version_id") @db.Uuid
   enrollmentId                 String                           @map("enrollment_id") @db.Uuid
   classGroupId                 String                           @map("class_group_id") @db.Uuid
-  qualifyingAttendanceRecordId String                           @map("qualifying_attendance_record_id") @db.Uuid
-  qualifyingSessionId          String                           @map("qualifying_session_id") @db.Uuid
+  qualifyingAttendanceRecordId String?                          @map("qualifying_attendance_record_id") @db.Uuid
+  qualifyingSessionId          String?                          @map("qualifying_session_id") @db.Uuid
   legacyApprovalId             String?                          @map("legacy_approval_id") @db.Uuid
   issuedAt                     DateTime                         @default(dbgenerated()) @map("issued_at") @db.Timestamptz(6)
   expiresAt                    DateTime                         @default(dbgenerated()) @map("expires_at") @db.Timestamptz(6)
@@ -694,7 +696,7 @@ model MakeUpCredit {
   student                      Student                          @relation(fields: [studentId, organizationId], references: [id, organizationId], onDelete: Restrict)
   absenceRequest               AbsenceRequest?                  @relation("OrganizationPolicyCreditSource", fields: [absenceRequestId, organizationId, studentId, policyVersionId, enrollmentId, classGroupId], references: [id, organizationId, studentId, policyVersionId, enrollmentId, classGroupId], onDelete: Restrict)
   policyVersion                OrganizationMakeUpPolicyVersion? @relation(fields: [policyVersionId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  qualifyingAttendanceRecord   AttendanceRecord                 @relation(fields: [qualifyingAttendanceRecordId, organizationId, studentId, enrollmentId, classGroupId, qualifyingSessionId], references: [id, organizationId, studentId, enrollmentId, classGroupId, classSessionId], onDelete: Restrict)
+  qualifyingAttendanceRecord   AttendanceRecord?                @relation(fields: [qualifyingAttendanceRecordId, organizationId, studentId, enrollmentId, classGroupId, qualifyingSessionId], references: [id, organizationId, studentId, enrollmentId, classGroupId, classSessionId], onDelete: Restrict)
   legacyApproval               LegacyCreditPolicyApproval?      @relation(fields: [legacyApprovalId, organizationId, policyVersionId], references: [id, organizationId, policyVersionId], onDelete: Restrict)
   transactions                 CreditTransaction[]
   classGroupPolicyVersionId    String?                          @map("class_group_policy_version_id") @db.Uuid
@@ -741,6 +743,7 @@ enum MakeUpBookingStatus {
   CANCELLED_RESTORED
   CANCELLED_FORFEITED
   PROVIDER_CANCELLED
+  SOURCE_INVALIDATED
 }
 
 enum MakeUpBookingEventType {
@@ -748,6 +751,7 @@ enum MakeUpBookingEventType {
   STUDENT_CANCELLED_RESTORED
   STUDENT_CANCELLED_FORFEITED
   PROVIDER_CANCELLED
+  SOURCE_INVALIDATED
 }
 
 model ClassGroupMakeUpCompatibility {
@@ -947,4 +951,129 @@ model RecurringScheduleCreationCommand {
   @@unique([organizationId, operationType, idempotencyKey], map: "recurring_creation_command_key")
   @@index([organizationId, createdAt, id], map: "recurring_creation_command_history_idx")
   @@map("recurring_schedule_creation_commands")
+}
+
+// Notice lifecycle tables are SQL-owned: scoped FKs, exclusion constraints and guards
+// live in 20261118090000_notice_make_up_lifecycle. Never replace with schema-only DDL.
+model NoticePolicyRules {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @map("organization_id") @db.Uuid
+ policyVersionId String? @unique @map("policy_version_id") @db.Uuid
+ classGroupPolicyVersionId String? @unique @map("class_group_policy_version_id") @db.Uuid
+ classGroupId String? @map("class_group_id") @db.Uuid
+ minimumNoticeHours Int @map("minimum_notice_hours")
+ enabled Boolean
+ advanceAllowed Boolean @default(true) @map("advance_allowed")
+ expiryDays Int @default(30) @map("expiry_days")
+ expiryAnchor String @default("ORIGINAL_SESSION_END") @map("expiry_anchor")
+ sameInstructor Boolean @default(false) @map("same_instructor")
+ levelMode String @default("NONE") @map("level_mode")
+ cancellationNoticeHours Int @default(24) @map("cancellation_notice_hours")
+ noShowOutcome String @default("RETAIN_CONSUMPTION") @map("no_show_outcome")
+ excusedOutcome String @default("RETAIN_CONSUMPTION") @map("excused_outcome")
+ maxMakeups Int? @map("max_makeups")
+ limitWindowDays Int? @map("limit_window_days")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ @@unique([id,organizationId])
+ @@map("make_up_policy_rules")
+}
+model ClassLevel {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @map("organization_id") @db.Uuid
+ name String
+ @@unique([id,organizationId])
+ @@unique([organizationId,name])
+ @@map("class_levels")
+}
+model ClassGroupLevelVersion {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @map("organization_id") @db.Uuid
+ classGroupId String @map("class_group_id") @db.Uuid
+ levelId String @map("level_id") @db.Uuid
+ effectiveFrom DateTime @map("effective_from") @db.Timestamptz(6)
+ effectiveTo DateTime? @map("effective_to") @db.Timestamptz(6)
+ @@map("class_group_level_versions")
+}
+model NoticeEligibilityDecision {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @map("organization_id") @db.Uuid
+ absenceId String @unique @map("absence_id") @db.Uuid
+ rulesId String? @map("rules_id") @db.Uuid
+ eligible Boolean
+ reasons String[]
+ sourceLevelId String? @map("source_level_id") @db.Uuid
+ evaluatedAt DateTime @map("evaluated_at") @db.Timestamptz(6)
+ @@unique([id,organizationId])
+ @@map("absence_eligibility_decisions")
+}
+model NoticeCreditEvidence {
+ creditId String @id @map("credit_id") @db.Uuid
+ organizationId String @map("organization_id") @db.Uuid
+ decisionId String @unique @map("decision_id") @db.Uuid
+ anchorEnd DateTime @map("anchor_end") @db.Timestamptz(6)
+ frozenTimezone String @map("frozen_timezone")
+ expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+ calculationVersion String @default("PG17_LOCAL_CALENDAR_V1") @map("calculation_version")
+ @@map("notice_credit_evidence")
+}
+model CreditSourceState {
+ creditId String @id @map("credit_id") @db.Uuid
+ organizationId String @map("organization_id") @db.Uuid
+ state String @default("PENDING")
+ revision Int @default(1)
+ lastEventId String? @map("last_event_id") @db.Uuid
+ @@map("credit_source_state")
+}
+model CreditReconciliationEvent {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @map("organization_id") @db.Uuid
+ creditId String @map("credit_id") @db.Uuid
+ kind String
+ commandKey String @map("command_key") @db.Uuid
+ reason String
+ evidence Json @default("{}") @db.JsonB
+ occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(6)
+ @@unique([organizationId,creditId,commandKey])
+ @@map("credit_reconciliation_events")
+}
+model MakeUpReviewCase {
+ lastResolutionEventId String? @map("last_resolution_event_id") @db.Uuid
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @map("organization_id") @db.Uuid
+ creditId String @unique @map("credit_id") @db.Uuid
+ status String @default("REQUIRED")
+ reason String
+ revision Int @default(1)
+ @@unique([id,organizationId])
+ @@map("make_up_review_cases")
+}
+model MakeUpReviewEvent {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @map("organization_id") @db.Uuid
+ reviewId String @map("review_id") @db.Uuid
+ commandKey String @map("command_key") @db.Uuid
+ resolution String
+ reason String
+ occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(6)
+ @@unique([organizationId,commandKey])
+ @@map("make_up_review_events")
+}
+model BookingEligibilityEvidence {
+ bookingId String @id @map("booking_id") @db.Uuid
+ organizationId String @map("organization_id") @db.Uuid
+ decision Json @db.JsonB
+ studentId String @map("student_id") @db.Uuid
+ creditId String @map("credit_id") @db.Uuid
+ @@map("booking_eligibility_evidence")
+}
+model MakeUpCommandReceipt {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @map("organization_id") @db.Uuid
+ commandKey String @map("command_key") @db.Uuid
+ operation String
+ fingerprint String
+ result Json @db.JsonB
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ @@unique([organizationId,commandKey])
+ @@map("make_up_command_receipts")
 }

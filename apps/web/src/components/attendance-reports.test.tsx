@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { selectEntity } from '../test-utils/select-entity';
 import React from 'react';
 import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
 import { act,cleanup,fireEvent,render,screen,waitFor,within } from '@testing-library/react';
@@ -35,7 +36,7 @@ beforeEach(()=>window.history.replaceState({},'','/attendance/reports?fromDate=2
 afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.restoreAllMocks();});
 describe('Attendance reports',()=>{
   it('displays reporting policy, official rates, separate completion and accessible trend/comparison tables',async()=>{
-    const fetcher=mockApi();render(<AttendanceReports/>);expect(screen.getByRole('status')).toBeTruthy();
+    const fetcher=mockApi();render(<AttendanceReports/>);expect(screen.getByText('Loading attendance reports…')).toBeTruthy();
     await screen.findByRole('heading',{name:'Class-group comparison'});expect(screen.getAllByText('75%').length).toBeGreaterThan(0);expect(screen.getAllByText('50%').length).toBeGreaterThan(0);
     expect(screen.getByText(/current submitted snapshot/)).toBeTruthy();expect(screen.getByRole('link',{name:'Operations'}).getAttribute('href')).toBe('/attendance/operations');
     expect(screen.getAllByRole('table')).toHaveLength(2);
@@ -63,9 +64,9 @@ describe('Attendance reports',()=>{
   });
   it('uses bounded searchable students including inactive choices and retains URL selection',async()=>{
     const fetcher=mockApi();render(<AttendanceReports/>);await screen.findByRole('heading',{name:'Class-group comparison'});
-    await waitFor(()=>expect(screen.getByRole('option',{name:'Maya Historical · Inactive'})).toBeTruthy());
-    await userEvent.type(screen.getByLabelText('Student search'),'Maya');await waitFor(()=>expect(fetcher.mock.calls.some(([url])=>String(url).includes('/students/lookup?')&&String(url).includes('search=Maya')&&String(url).includes('pageSize=25'))).toBe(true));
-    await userEvent.selectOptions(screen.getByRole('combobox',{name:/^Student$/}),'student-synthetic');await screen.findByRole('heading',{name:'Maya Historical · INACTIVE'});expect(window.location.search).toContain('studentId=student-synthetic');
+    await userEvent.click(screen.getByRole('combobox',{name:'Student'}));await waitFor(()=>expect(screen.getByRole('option',{name:'Maya Historical · Inactive'})).toBeTruthy());
+    await userEvent.type(screen.getByRole('combobox',{name:'Student'}),'Maya');await waitFor(()=>expect(fetcher.mock.calls.some(([url])=>String(url).includes('/students/lookup?')&&String(url).includes('search=Maya')&&String(url).includes('pageSize=25'))).toBe(true));
+    await selectEntity(userEvent.setup(),screen.getByRole('combobox',{name:/^Student$/}),'student-synthetic');await screen.findByRole('heading',{name:'Maya Historical · INACTIVE'});expect(window.location.search).toContain('studentId=student-synthetic');
   });
   it('surfaces malformed-data diagnostics and offers retry after errors',async()=>{
     mockApi({fail:true});const {unmount}=render(<AttendanceReports/>);await screen.findByText('Reports offline');mockApi({malformed:true});await userEvent.click(screen.getByRole('button',{name:'Retry reports'}));await screen.findByText(/Submitted attendance contains unmarked records/);expect(screen.getByText('N/A')).toBeTruthy();unmount();

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { selectEntity } from '../test-utils/select-entity';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
@@ -45,7 +46,7 @@ describe('Provider credit management', () => {
     const fetcher = vi.fn(async (url: RequestInfo | URL) => { const u = new URL(String(url)); if (u.pathname.endsWith('/lookup')) return list([student]); if (u.pathname.endsWith('/make-up-credits')) return list([{ ...entry, id: u.searchParams.get('page') === '2' ? 'second' : 'credit' }], Number(u.searchParams.get('page')), 31, Number(u.searchParams.get('pageSize'))); return base(url); }); vi.stubGlobal('fetch', fetcher);
     window.history.replaceState({}, '', '/make-up-credits?keep=yes'); render(<CreditHistoryView />); await screen.findByRole('link', { name: 'Maya Shah' }); await userEvent.click(screen.getByRole('button', { name: 'Next' })); await waitFor(() => expect(window.location.search).toContain('page=2'));
     await screen.findByRole('link', { name: 'View credit' }); await userEvent.selectOptions(screen.getByLabelText('Rows per page'), '10'); await waitFor(() => expect(window.location.search).toContain('pageSize=10'));
-    await screen.findByRole('option', { name: 'Maya Shah' }); await userEvent.selectOptions(screen.getByLabelText('Student filter', { selector: 'select' }), 'student'); await waitFor(() => expect(window.location.search).toContain('studentId=student')); expect(window.location.search).toContain('keep=yes'); expect(window.location.search).toContain('page=1');
+    await userEvent.click(screen.getByRole('combobox',{name:'Student filter'}));await screen.findByRole('option', { name: 'Maya Shah' }); await selectEntity(userEvent.setup(),screen.getByRole('combobox', {name:'Student filter'}),'student'); await waitFor(() => expect(window.location.search).toContain('studentId=student')); expect(window.location.search).toContain('keep=yes'); expect(window.location.search).toContain('page=1');
     expect(fetcher.mock.calls.some(([url]) => String(url).includes('studentId=student'))).toBe(true);
   });
   it('shows empty history', async () => { vi.stubGlobal('fetch', vi.fn(async () => list([]))); render(<CreditHistoryView />); await screen.findByText('No make-up credits match this selection.'); });

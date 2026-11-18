@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { selectEntity } from '../test-utils/select-entity';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -154,7 +155,7 @@ describe('Class Group schedule version UI', () => {
     fireEvent.change(screen.getByLabelText('Repeat every weeks'), { target: { value: '2' } });
     await user.click(screen.getByRole('button', { name: 'Save new version' }));
 
-    expect(await screen.findByRole('status')).toBeTruthy();
+    expect(await screen.findByText('Schedule version saved')).toBeTruthy();
     const post = calls.find((call) => call.url.endsWith('/schedules/schedule-1/versions') && call.init?.method === 'POST');
     expect(post).toBeTruthy();
     expect(JSON.parse(String(post?.init?.body))).toMatchObject({
@@ -319,15 +320,16 @@ describe('Class Group schedule version UI', () => {
     await user.click(await screen.findByText('Instructor assignments'));
     expect(await screen.findByRole('heading', { name: 'Permanent instructor assignment' })).toBeTruthy();
     expect(screen.getByText('Asha Rao · Current')).toBeTruthy();
+    await user.click(screen.getByRole('combobox',{name:'New primary instructor'}));
     await screen.findByRole('option', { name: 'Meera Shah' });
     const date = localDate(group.organization.timezone, 7);
-    fireEvent.change(screen.getByRole('combobox', { name: 'New primary instructor' }), { target: { value: 'instructor-2' } });
+    await selectEntity(userEvent.setup(), screen.getByRole('combobox', { name: 'New primary instructor' }), 'instructor-2');
     fireEvent.change(screen.getByLabelText('Assignment effective from'), { target: { value: date } });
     await user.click(screen.getByRole('button', { name: 'Schedule instructor change' }));
     await waitFor(() => expect(calls.some((call) => call.url.endsWith('/instructor-assignments') && call.init?.method === 'POST')).toBe(true));
     const post = calls.find((call) => call.url.endsWith('/instructor-assignments') && call.init?.method === 'POST');
     expect(JSON.parse(String(post?.init?.body))).toEqual({ instructorId: 'instructor-2', effectiveFrom: date });
-    expect(await screen.findByRole('status')).toBeTruthy();
+    expect(await screen.findByText(/Instructor change scheduled for/)).toBeTruthy();
     expect(screen.getByText(/The compatibility instructor changes only when this local date becomes effective/)).toBeTruthy();
   });
 });
@@ -344,4 +346,18 @@ it('opens the shared Schedule Class dialog with the exact group and cancels with
   await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
   expect(screen.queryByRole('dialog')).toBeNull(); expect(document.activeElement).toBe(launch);
   expect(api.calls.filter((c) => c.init?.method === 'POST')).toHaveLength(0);
+});
+
+it('creates a Class Group using a committed primary instructor ID and rejects edited free text',async()=>{
+ const {calls}=mockApi(),user=userEvent.setup();render(<ClassGroupDirectory/>);
+ await user.click(screen.getByRole('button',{name:'Add class group'}));const dialog=screen.getByRole('dialog');
+ await user.type(within(dialog).getByLabelText('Class group name'),'Synthetic New Group');
+ const field=within(dialog).getByRole('combobox',{name:'Primary instructor'});
+ await selectEntity(user,field,'instructor-2');await user.type(field,'unselected');
+ await user.click(within(dialog).getByRole('button',{name:'Add class group'}));
+ expect(calls.filter(c=>c.url.endsWith('/class-groups')&&c.init?.method==='POST')).toHaveLength(0);
+ await user.clear(field);await selectEntity(user,field,'instructor-2');await user.click(within(dialog).getByRole('button',{name:'Add class group'}));
+ await waitFor(()=>expect(calls.some(c=>c.url.endsWith('/class-groups')&&c.init?.method==='POST')).toBe(true));
+ const post=calls.find(c=>c.url.endsWith('/class-groups')&&c.init?.method==='POST')!;
+ expect(JSON.parse(String(post.init?.body))).toEqual({name:'Synthetic New Group',description:null,instructorId:'instructor-2',capacity:20});
 });

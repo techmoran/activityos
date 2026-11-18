@@ -22,7 +22,7 @@ async function replay(tx: BookingTransaction, org: string, key: string, hash: st
 async function post(tx: BookingTransaction, org: string, student: string, credit: string, booking: string, event: string, commandKey: string, type: string, reason: string | null, consumption: string | null = null) {
   const id = randomUUID();
   await tx.$executeRaw`INSERT INTO credit_transactions(id,organization_id,student_id,credit_id,transaction_type,quantity,reason,idempotency_key,command_fingerprint,booking_id,booking_event_id,consumption_id)
-    VALUES(${id}::uuid,${org}::uuid,${student}::uuid,${credit}::uuid,${type}::"CreditTransactionType",1,${reason},${bookingLedgerKey(commandKey,type)}::uuid,${fingerprint({org,student,credit,booking,event,type,reason})},${booking}::uuid,${event}::uuid,${consumption}::uuid)`;
+    VALUES(${id}::uuid,${org}::uuid,${student}::uuid,${credit}::uuid,${type}::"CreditTransactionType",1,${reason},${bookingLedgerKey(commandKey,type)}::uuid,${fingerprint({org,student,credit,booking,event,type,reason})},${type==='REVOKE'?null:booking}::uuid,${type==='REVOKE'?null:event}::uuid,${consumption}::uuid)`;
 }
 async function receipt(tx: BookingTransaction, org: string, event: string, duplicate: boolean) {
   const [result] = await tx.$queryRaw<Receipt[]>`SELECT id,booking_id,event_type,occurred_at,command_fingerprint,evidence FROM make_up_booking_events WHERE id=${event}::uuid AND organization_id=${org}::uuid`;
@@ -68,5 +68,6 @@ export async function cancelMakeUpBooking(tx: BookingTransaction, org: string, i
   await tx.$executeRaw`INSERT INTO make_up_booking_events(id,organization_id,booking_id,student_id,credit_id,event_type,reason,idempotency_key,command_fingerprint) VALUES(${eid}::uuid,${org}::uuid,${input.bookingId}::uuid,${b.student_id}::uuid,${b.credit_id}::uuid,${eventType}::"MakeUpBookingEventType",${reason},${input.idempotencyKey}::uuid,${hash})`;
   const forfeited=current.status==='CANCELLED_FORFEITED';await post(tx,org,b.student_id,b.credit_id,input.bookingId,eid,input.idempotencyKey,forfeited?'FORFEIT':'RESTORE',reason,consume.id);
   if(!forfeited&&current.expired)await post(tx,org,b.student_id,b.credit_id,input.bookingId,eid,input.idempotencyKey,'EXPIRE',null);
+  if(!forfeited&&!current.expired){const [source]=await tx.$queryRaw<Array<{invalid:boolean}>>`SELECT EXISTS(SELECT FROM credit_source_state WHERE credit_id=${b.credit_id}::uuid AND state='INVALIDATED') invalid`;if(source.invalid)await post(tx,org,b.student_id,b.credit_id,input.bookingId,eid,input.idempotencyKey,'REVOKE','Original absence invalidated; restoration is not spendable.');}
   await tx.$executeRawUnsafe('SET CONSTRAINTS ALL IMMEDIATE');return receipt(tx,org,eid,false);
 }

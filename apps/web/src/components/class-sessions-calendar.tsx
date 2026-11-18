@@ -17,7 +17,7 @@ type Session = {
   startTime: string; endTime: string; timeZone: string; startsAt: string; endsAt: string;
   status: SessionStatus; cancellationReason: string | null;
   classGroup: { id: string; name: string; status: string };
-  instructor: { id: string; firstName: string; lastName: string; status: string };
+  instructor: { id: string; firstName: string; lastName: string; status: Instructor['status'] };
   recurringSchedule?: { id: string; dayOfWeek: number; startTime: string; endTime: string } | null;
   rescheduledFrom?: { id: string; sessionDate: string } | null;
   rescheduledTo?: { id: string; sessionDate: string } | null;
@@ -30,7 +30,7 @@ type ProjectedOccurrence = {
   timezoneProvenance: string; recurrenceProvenance: string; instructorAssignmentId: string;
   instructorAssignmentProvenance: string; ambiguousTimeResolution: 'EARLIER' | 'LATER' | null;
   classGroup: { id: string; name: string; status: string };
-  instructor: { id: string; firstName: string; lastName: string; status: string };
+  instructor: { id: string; firstName: string; lastName: string; status: Instructor['status'] };
 };
 type CalendarEntry = Session | ProjectedOccurrence;
 type DiagnosticCode =
@@ -430,7 +430,7 @@ export function ClassSessionsCalendar() {
           <div className="modal-intro"><h2 id="session-dialog-title">{dialog === 'edit' ? 'Edit session' : 'Reschedule session'}</h2><p>Enter local date and time for {timeZone}. The API resolves timezone and daylight-saving rules.</p></div>
           <form className="management-form session-form" onSubmit={saveSession}>
 
-            <div className="form-grid"><label>Date<input required type="date" value={form.sessionDate} onChange={(event) => changeForm('sessionDate', event.target.value)} /></label><LookupSelect<Instructor> endpoint="/instructors/lookup" label="Instructor" status="ALL" value={form.instructorId} selectedOption={visibleInstructors.find((instructor) => instructor.id === form.instructorId)} onChange={(id, instructor) => { if (instructor) setInstructors((current) => current.some((item) => item.id === instructor.id) ? current : [...current, instructor]); changeForm('instructorId', id); }} renderOption={(instructor) => `${instructor.firstName} ${instructor.lastName}${instructor.status === 'INACTIVE' ? ' (inactive)' : ''}`} placeholder="Search instructors" /><label>Starts at<input required type="time" value={form.startTime} onChange={(event) => changeForm('startTime', event.target.value)} /></label><label>Ends at<input required type="time" value={form.endTime} onChange={(event) => changeForm('endTime', event.target.value)} /></label></div>
+            <div className="form-grid"><label>Date<input required type="date" value={form.sessionDate} onChange={(event) => changeForm('sessionDate', event.target.value)} /></label><LookupSelect<Instructor> endpoint="/instructors/lookup" label="Instructor" required status="ALL" value={form.instructorId} selectedOption={visibleInstructors.find((instructor) => instructor.id === form.instructorId) ?? (selected?.instructorId === form.instructorId ? { ...selected.instructor, email: null, phone: null, classGroups: [] } : undefined)} onChange={(id, instructor) => { if (instructor) setInstructors((current) => current.some((item) => item.id === instructor.id) ? current : [...current, instructor]); changeForm('instructorId', id); }} renderOption={(instructor) => `${instructor.firstName} ${instructor.lastName}${instructor.status === 'INACTIVE' ? ' (inactive)' : ''}`} placeholder="Search instructors" /><label>Starts at<input required type="time" value={form.startTime} onChange={(event) => changeForm('startTime', event.target.value)} /></label><label>Ends at<input required type="time" value={form.endTime} onChange={(event) => changeForm('endTime', event.target.value)} /></label></div>
             <label>DST repeated time<select value={form.ambiguousTimeResolution} onChange={(event) => changeForm('ambiguousTimeResolution', event.target.value)}><option value="">Use backend default; report ambiguous dates</option><option value="EARLIER">Use earlier occurrence</option><option value="LATER">Use later occurrence</option></select><small>Only applies when a local time occurs twice during the autumn clock change.</small></label>
             {error && <div className="form-error" role="alert">{error}</div>}
             <div className="modal-actions"><button type="button" className="secondary-button" disabled={busy} onClick={() => { setDialog(selected ? 'details' : null); setError(''); }}>Cancel</button><button className="primary-button" disabled={busy}>{busy ? 'Saving…' : dialog === 'reschedule' ? 'Create replacement' : 'Save session'}</button></div>

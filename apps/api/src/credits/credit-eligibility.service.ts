@@ -53,6 +53,8 @@ export class CreditEligibilityService {
     const asOf = clock.asOf;
     const blockers: CreditBlocker[] = [];
     const add = (code: string, message: string) => blockers.push(creditBlocker(code, message));
+    const [notice]=await tx.$queryRaw<Array<{notice:boolean}>>`SELECT EXISTS(SELECT FROM absence_eligibility_decisions WHERE absence_id=${a.id}::uuid AND organization_id=${organizationId}::uuid AND rules_id IS NOT NULL) notice`;
+    if(notice.notice)add('NOTICE_BASED_POLICY','This notice uses immediate issuance rules; manual attendance-based issuance cannot replace its recorded decision.');
     const policy = await recordedPolicy(tx,a);
     const approval = policy?.scope === 'ORGANIZATION' && policy.creditsEnabled === null ? await tx.legacyCreditPolicyApproval.findFirst({ where: { policyVersionId: policy.id, organizationId } }) : null;
     const existingCredit = await tx.makeUpCredit.findFirst({ where: { organizationId, absenceRequestId: a.id } });

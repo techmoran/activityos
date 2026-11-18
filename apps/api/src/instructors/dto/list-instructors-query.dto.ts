@@ -1,8 +1,11 @@
 import { Transform } from 'class-transformer';
-import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 
 export class ListInstructorsQueryDto extends PaginationQueryDto {
+  /** Optional exact identity lookup; retains tenant and status scoping. */
+  @IsOptional() @IsUUID() id?: string;
+
   @IsOptional()
   @IsString()
   @MaxLength(120)

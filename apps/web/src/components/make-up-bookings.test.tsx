@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
+import { selectEntity } from '../test-utils/select-entity';
 import React from 'react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MakeUpBookingForm } from './make-up-booking-form';
@@ -59,7 +61,7 @@ describe('Booking management and student-request cancellation',()=>{
 
 describe('Booking lookup bounds and conflict recovery',()=>{
  it('loads later bounded credit pages without losing a selected credit',async()=>{const a=api({creditsTotal:51});render(<MakeUpBookingForm student={student} onBooked={()=>{}}/>);await selectCredit();fireEvent.click(screen.getByRole('button',{name:'Next credits'}));await waitFor(()=>expect(a.calls.some(c=>c.url.includes('make-up-credits?')&&c.url.includes('page=2')&&c.url.includes('pageSize=25'))).toBe(true));expect(screen.getByLabelText('Available credit')).toHaveProperty('value','credit-1');});
- it('sends class/session filters to the scoped list endpoint and labels upcoming bookings',async()=>{const a=api();render(<MakeUpBookingsPage/>);await screen.findByText(/Upcoming confirmed/);await screen.findByRole('option',{name:'Saturday Dance'});fireEvent.change(screen.getByRole('combobox',{name:'Booking class group'}),{target:{value:'group'}});fireEvent.change(screen.getByLabelText('Booking session ID'),{target:{value:'session-1'}});await waitFor(()=>expect(a.calls.some(c=>c.url.includes('classGroupId=group')&&c.url.includes('destinationSessionId=session-1'))).toBe(true));});
+ it('sends class/session filters to the scoped list endpoint and labels upcoming bookings',async()=>{const a=api();render(<MakeUpBookingsPage/>);await screen.findByText(/Upcoming confirmed/);await userEvent.click(screen.getByRole('combobox',{name:'Booking class group'}));await screen.findByRole('option',{name:'Saturday Dance'});await selectEntity(userEvent.setup(),screen.getByRole('combobox',{name:'Booking class group'}),'group');fireEvent.change(screen.getByLabelText('Booking session ID'),{target:{value:'session-1'}});await waitFor(()=>expect(a.calls.some(c=>c.url.includes('classGroupId=group')&&c.url.includes('destinationSessionId=session-1'))).toBe(true));});
  it('retains cancellation context when the server reports409',async()=>{api({post:()=>fail(409,'Attendance already submitted')});render(<MakeUpBookingDetails id="booking-1"/>);fireEvent.click(await screen.findByRole('button',{name:'Cancel booking'}));fireEvent.change(screen.getByLabelText('Cancellation reason'),{target:{value:'Cannot attend'}});fireEvent.click(screen.getByRole('button',{name:'Confirm cancellation'}));expect(await screen.findByRole('alert')).toHaveProperty('textContent',expect.stringContaining('Attendance already submitted'));expect(screen.getByLabelText('Cancellation reason')).toHaveProperty('value','Cannot attend');});
 });
 
@@ -70,7 +72,19 @@ describe('Recovered booking receipts',()=>{
 
 describe('Restored class filter identity',()=>{
  it('retains a URL-selected group beyond the lookup page without calling a mirror-synchronizing detail read',async()=>{
-  window.history.replaceState({},'','/make-up-bookings?classGroupId=unlisted-group');const a=api({history:[]});render(<MakeUpBookingsPage/>);
-  await screen.findByText('No make-up bookings match these filters.');expect(screen.getByRole('combobox',{name:'Booking class group'})).toHaveProperty('value','unlisted-group');expect(screen.getByRole('option',{name:'Selected class group'})).toBeTruthy();expect(a.calls.some(c=>c.url.includes('/class-groups/unlisted-group'))).toBe(false);
+  window.history.replaceState({},'','/make-up-bookings?classGroupId=unlisted-group');const a=api({history:[]});const original=a.mock.getMockImplementation()!;a.mock.mockImplementation(async(input,init)=>String(input).includes('/class-groups/lookup?')&&new URL(String(input)).searchParams.get('id')==='unlisted-group'?ok(page([{id:'unlisted-group',name:'Historical selected group'}])):original(input,init));render(<MakeUpBookingsPage/>);
+  await screen.findByText('No make-up bookings match these filters.');await waitFor(()=>expect(screen.getByRole('combobox',{name:'Booking class group'})).toHaveProperty('value','Historical selected group'));expect(a.calls.some(c=>c.url.includes('classGroupId=unlisted-group'))).toBe(true);expect(a.calls.some(c=>c.url.includes('/class-groups/unlisted-group'))).toBe(false);
+ });
+});
+
+
+describe('Booking context and draft autocomplete text',()=>{
+ it('retains student and chosen credit until a different valid student is committed',async()=>{
+  window.history.replaceState({},'','/make-up-bookings?studentId=student-1');const a=api();const user=userEvent.setup();render(<MakeUpBookingsPage/>);
+  await selectCredit();const field=screen.getByRole('combobox',{name:'Booking student'});
+  await user.clear(field);await user.type(field,'not a selected student');
+  expect(window.location.search).toContain('studentId=student-1');expect(screen.getByLabelText('Available credit')).toHaveProperty('value','credit-1');
+  await user.keyboard('{Escape}');expect(field).toHaveProperty('value',`${student.firstName} ${student.lastName}`);
+  expect(a.calls.filter(c=>c.method==='POST')).toHaveLength(0);
  });
 });

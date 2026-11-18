@@ -237,7 +237,7 @@ export class ClassSessionsService {
 
       const existingSheet = await tx.attendanceSheet.findFirst({ where: { organizationId, classSessionId: id } });
       if (existingSheet) {
-        if (this.attendanceParticipation && existingSheet.status === 'DRAFT') await this.attendanceParticipation.synchronize(tx, organizationId, session, existingSheet, authorized);
+        if (session.status !== 'CANCELLED' && this.attendanceParticipation && existingSheet.status === 'DRAFT') await this.attendanceParticipation.synchronize(tx, organizationId, session, existingSheet, authorized);
         return { data: await this.getAttendanceSnapshot(tx, organizationId, id), alreadyInitialized: true };
       }
       if (session.status === 'CANCELLED') {
@@ -474,7 +474,16 @@ export class ClassSessionsService {
       await this.lockClassGroupSchedule(tx, organizationId, initial.classGroupId);
       await this.lockClassGroupRow(tx, organizationId, initial.classGroupId);
       const session = await this.lockSessionRow(tx, organizationId, id);
-      await this.assertNoAttendanceSheet(tx, organizationId, id);
+      // Future draft marks remain provisional. Authorized notice-source school
+      // cancellation retains them read-only; submitted sheets keep the old guard.
+      const [noticeSchema]=await tx.$queryRaw<Array<{ready:boolean}>>`SELECT to_regclass('public.notice_credit_evidence') IS NOT NULL ready`;
+      let blankNoticeSource=false;
+      if(noticeSchema.ready&&providerBookingCancellationAuthorized){const [state]=await tx.$queryRaw<Array<{allowed:boolean}>>`SELECT
+       s.starts_at>credit_command_now() AND EXISTS(SELECT FROM make_up_credits c JOIN absence_requests a ON a.id=c.absence_request_id WHERE c.organization_id=${organizationId}::uuid AND c.issuance_basis='NOTICE_REPORTED' AND notice_source_root(a)=make_up_root_session(s.id,s.organization_id,s.class_group_id))
+       AND NOT EXISTS(SELECT FROM attendance_sheets sh WHERE sh.class_session_id=s.id AND sh.status='SUBMITTED')
+ allowed
+       FROM class_sessions s WHERE s.id=${id}::uuid AND s.organization_id=${organizationId}::uuid`;blankNoticeSource=state.allowed;}
+      if(!blankNoticeSource)await this.assertNoAttendanceSheet(tx, organizationId, id);
       if(prepared&&session.status==='COMPLETED')throw new ConflictException({reasonCode:'COMPLETED_SESSION_CANCELLATION_FORBIDDEN',message:'Completed sessions require an audited correction workflow.'});
       if(prepared&&session.status!=='SCHEDULED')throw new ConflictException({reasonCode:'SESSION_CANCELLATION_CONFLICT',message:'This session cannot accept another cancellation.'});
       this.assertScheduled(session.status);
@@ -975,7 +984,8 @@ export class ClassSessionsService {
     if (!initial) throw new NotFoundException('Class session not found');
     await this.lockClassGroupSchedule(tx, organizationId, initial.classGroupId);
     await this.lockClassGroupRow(tx, organizationId, initial.classGroupId);
-    await this.lockSessionRow(tx, organizationId, sessionId);
+    const session=await this.lockSessionRow(tx, organizationId, sessionId);
+    if(session.status==='CANCELLED')throw new ConflictException({reasonCode:'SESSION_CANCELLED',message:'Cancelled session attendance remains read-only.'});
     const sheetRows = await tx.$queryRaw<Array<{ id: string }>>`
       SELECT "id" FROM "attendance_sheets"
       WHERE "organization_id" = ${organizationId}::uuid AND "class_session_id" = ${sessionId}::uuid

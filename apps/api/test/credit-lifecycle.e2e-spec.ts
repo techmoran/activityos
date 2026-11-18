@@ -56,7 +56,7 @@ describe('Stage 7B.3 lifecycle (dedicated isolated PostgreSQL only)', () => {
     return p.$transaction(async tx => {
       await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');
       const tables = await tx.$queryRaw<Array<{ tablename: string }>>`SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename`;
-      return Promise.all(tables.map(({ tablename }) => tx.$queryRawUnsafe(`SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY id),'[]'::jsonb) rows FROM "${tablename}" t`)));
+      return Promise.all(tables.map(({ tablename }) => tx.$queryRawUnsafe(`SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]'::jsonb) rows FROM "${tablename}" t`)));
     });
   }
   it('returns a ledger-derived balance, immutable detail and bounded history without GET writes', async () => {
