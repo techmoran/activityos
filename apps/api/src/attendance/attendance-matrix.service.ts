@@ -29,7 +29,7 @@ export class AttendanceMatrixService {
       const sessions = await tx.classSession.findMany({
         where: { organizationId: organization.id, classGroupId: group.id, startsAt: { gte: clock.start, lt: clock.end } },
         orderBy: [{ startsAt: 'asc' }, { id: 'asc' }], take: MATRIX_LIMITS.sessions + 1,
-        select: { id: true, sessionDate: true, startTime: true, endTime: true, timeZone: true, startsAt: true, endsAt: true, status: true,
+        select: { id: true, attendanceSectionId:true, sessionDate: true, startTime: true, endTime: true, timeZone: true, startsAt: true, endsAt: true, status: true,
           rescheduledFromSessionId: true, attendanceSheet: { select: { id: true, status: true, revision: true, submittedAt: true } } }
       });
       if (sessions.length > MATRIX_LIMITS.sessions) throw new BadRequestException('More than 100 session columns. Choose a shorter period.');
@@ -39,10 +39,8 @@ export class AttendanceMatrixService {
       const scope = ids.length ? Prisma.join(ids.map(id => Prisma.sql`${id}::uuid`)) : Prisma.sql`NULL::uuid`;
       // UNION includes inactive students and saved evidence, never current ACTIVE membership.
       const members = Prisma.sql`WITH members AS (
-        SELECT e.student_id FROM enrollments e JOIN class_sessions s
-          ON s.organization_id=e.organization_id AND s.class_group_id=e.class_group_id
-          AND e.enrolled_at<=s.starts_at AND (e.ended_at IS NULL OR e.ended_at>s.starts_at)
-          WHERE e.organization_id=${org}::uuid AND s.id IN (${scope})
+        SELECT r.student_id FROM class_sessions s CROSS JOIN LATERAL section_regular_participants(${org}::uuid,s.id) r
+          WHERE s.organization_id=${org}::uuid AND s.id IN (${scope})
         UNION SELECT r.student_id FROM attendance_records r WHERE r.organization_id=${org}::uuid AND r.class_session_id IN (${scope})
         UNION SELECT m.student_id FROM make_up_attendance_records m WHERE m.organization_id=${org}::uuid AND m.class_session_id IN (${scope})
       )`;
@@ -64,6 +62,8 @@ export class AttendanceMatrixService {
         tx.attendanceRecord.groupBy({ by: ['classSessionId'], where: { organizationId: org, classSessionId: { in: ids }, status: null }, _count: { _all: true } })
       ]);
       if ([periods, saved, makeUp].some(rows => rows.length > MATRIX_LIMITS.evidenceRows)) throw new BadRequestException('Too much roster evidence. Choose a shorter period or smaller page.');
+      const sectionPeriods=sessions.some(s=>s.attendanceSectionId)?await tx.$queryRaw<Array<{sessionId:string;id:string;studentId:string}>>`SELECT s.id AS "sessionId",r.enrollment_id id,r.student_id AS "studentId" FROM class_sessions s CROSS JOIN LATERAL section_regular_participants(${org}::uuid,s.id) r WHERE s.id IN (${scope}) LIMIT ${MATRIX_LIMITS.evidenceRows+1}`:[];
+      if(sectionPeriods.length>MATRIX_LIMITS.evidenceRows)throw new BadRequestException('Too much section evidence. Narrow the period.');
       const columns = sessions.map(s => {
         const official = s.status !== 'CANCELLED' && s.endsAt <= clock.now && s.attendanceSheet?.status === 'SUBMITTED';
         const valid = !malformed.some(r => r.classSessionId === s.id);
@@ -74,7 +74,7 @@ export class AttendanceMatrixService {
       const rows = students.map(student => {
         let numerator = 0, denominator = 0, valid = true;
         const cells = columns.map(session => {
-          const eligible = periods.filter(e => e.studentId === student.id && e.enrolledAt <= session.startsAt && (!e.endedAt || e.endedAt > session.startsAt));
+          const eligible = session.attendanceSectionId ? sectionPeriods.filter(e=>e.sessionId===session.id&&e.studentId===student.id) : periods.filter(e => e.studentId === student.id && e.enrolledAt <= session.startsAt && (!e.endedAt || e.endedAt > session.startsAt));
           const record = saved.find(r => r.studentId === student.id && r.classSessionId === session.id) ?? null;
           const makeup = makeUp.filter(r => r.studentId === student.id && r.classSessionId === session.id);
           const activeMakeUp = makeup.some(r => r.active);

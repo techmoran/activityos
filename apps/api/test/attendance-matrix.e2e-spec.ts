@@ -207,7 +207,7 @@ describe('Class attendance matrix (isolated PostgreSQL only)', () => {
     async function fingerprint() {
       const tables = await p.$queryRaw<Array<{ tablename: string }>>`SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename`;
       const hash = createHash('sha256');
-      for (const { tablename } of tables) { if (!/^[a-z_]+$/.test(tablename)) throw Error('Unexpected table'); hash.update(JSON.stringify(await p.$queryRawUnsafe(`SELECT to_jsonb(t) row FROM public."${tablename}" t ORDER BY id`))); }
+      for (const { tablename } of tables) { if (!/^[a-z_]+$/.test(tablename)) throw Error('Unexpected table'); hash.update(JSON.stringify(await p.$queryRawUnsafe(`SELECT to_jsonb(t) row FROM public."${tablename}" t ORDER BY to_jsonb(t)::text`))); }
       return hash.digest('hex');
     }
     const before = await fingerprint(); await get(f).expect(200); expect(await fingerprint()).toBe(before);

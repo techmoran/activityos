@@ -1,4 +1,5 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { SectionsService } from '../sections/sections.service';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { EnrollmentStatus, Prisma } from '@prisma/client';
 import { DemoOrganizationService } from '../common/demo-organization.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -27,7 +28,7 @@ const enrollmentSelect = {
 
 @Injectable()
 export class EnrollmentsService {
-  constructor(private readonly prisma: PrismaService, private readonly demoOrganization: DemoOrganizationService) {}
+  constructor(private readonly prisma: PrismaService, private readonly demoOrganization: DemoOrganizationService, @Optional() private readonly sections?:SectionsService) {}
 
   async create(dto: CreateEnrollmentDto) {
     const organizationId = await this.demoOrganization.getId();
@@ -47,7 +48,8 @@ export class EnrollmentsService {
         const existing = await tx.enrollment.findFirst({ where: { organizationId, studentId: dto.studentId, classGroupId: dto.classGroupId, status: 'ACTIVE' }, select: { id: true } });
         if (existing) throw this.duplicateActiveError();
         await this.assertCapacity(tx, organizationId, dto.classGroupId, group.capacity);
-        return tx.enrollment.create({ data: { organizationId, studentId: dto.studentId, classGroupId: dto.classGroupId }, select: enrollmentSelect });
+        const created=await tx.enrollment.create({ data: { organizationId, studentId: dto.studentId, classGroupId: dto.classGroupId }, select: enrollmentSelect });
+        if(dto.sectionId&&!this.sections)throw new BadRequestException('Section administration is unavailable');if(dto.sectionId)await this.sections!.initialWithin(tx,organizationId,created.id,dto.sectionId);return created;
       });
       return { data: this.withCapacity(enrollment) };
     } catch (error) { this.rethrowUnique(error); }
@@ -137,6 +139,7 @@ export class EnrollmentsService {
         if (duplicate) throw new ConflictException({ reasonCode: 'ENROLLMENT_ALREADY_ACTIVE', message: 'Student is already active in the destination group', fields: { destinationClassGroupId: 'This student already has an active enrollment in that group.' } });
         await this.assertCapacity(tx, organizationId, destination.id, destination.capacity);
         const next = await tx.enrollment.create({ data: { organizationId, studentId: source.studentId, classGroupId: destination.id }, select: { id: true } });
+        if(dto.destinationSectionId&&!this.sections)throw new BadRequestException('Section administration unavailable');if(dto.destinationSectionId)await this.sections!.initialWithin(tx,organizationId,next.id,dto.destinationSectionId);
         const ended = await tx.enrollment.updateMany({ where: { id: source.id, organizationId }, data: { status: 'INACTIVE', endedAt: new Date(), endReason: 'TRANSFERRED', transferToEnrollmentId: next.id } });
         if (ended.count === 0) throw new NotFoundException('Enrollment not found');
         return tx.enrollment.findFirstOrThrow({ where: { id: next.id, organizationId }, select: enrollmentSelect });

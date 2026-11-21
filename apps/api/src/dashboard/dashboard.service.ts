@@ -75,7 +75,7 @@ export class DashboardService {
           timeZone: entry.timeZone,
           instructorId: entry.instructorId,
           instructorName: `${entry.instructor.firstName} ${entry.instructor.lastName}`,
-          expectedStudentCount: group._count.enrollments,
+          expectedStudentCount: 'expectedStudentCount' in entry ? entry.expectedStudentCount : group._count.enrollments,
           status: entry.status
         };
       });

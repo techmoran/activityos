@@ -30,6 +30,7 @@ export type AttendanceSnapshot = {
     startsAt: string;
     endsAt: string;
     status: 'SCHEDULED' | 'CANCELLED' | 'COMPLETED';
+    attendanceSectionId?:string;attendanceSectionName?:string;
     origin: 'GENERATED' | 'MANUAL_ONE_TIME' | 'RESCHEDULE_REPLACEMENT' | 'LEGACY_UNCLASSIFIED';
     recurringScheduleId: string | null;
   };

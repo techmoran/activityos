@@ -122,6 +122,7 @@ model ClassGroup {
 }
 
 model RecurringSchedule {
+  attendanceSectionId String? @map("attendance_section_id") @db.Uuid
   creationCommands RecurringScheduleCreationCommand[]
 
   absenceRequests AbsenceRequest[]
@@ -313,6 +314,7 @@ model RecurringSchedulePause {
 }
 
 model ClassSession {
+  attendanceSectionId String? @map("attendance_section_id") @db.Uuid
   confirmedMakeUpBookings MakeUpBooking[]  @relation("MakeUpConfirmedSession")
   rootMakeUpBookings      MakeUpBooking[]  @relation("MakeUpRootSession")
   rootAbsences            AbsenceRequest[] @relation("AbsenceRoot")
@@ -1076,4 +1078,66 @@ model MakeUpCommandReceipt {
  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
  @@unique([organizationId,commandKey])
  @@map("make_up_command_receipts")
+}
+
+// Section tables use SQL-owned scoped FKs, exclusions, history and conflict guards.
+model AttendanceSection {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @map("organization_id") @db.Uuid
+ classGroupId String @map("class_group_id") @db.Uuid
+ name String
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ @@unique([id,organizationId,classGroupId])
+ @@unique([organizationId,classGroupId,name])
+ @@map("attendance_sections")
+}
+model EnrollmentParticipationPlan {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @map("organization_id") @db.Uuid
+ enrollmentId String @map("enrollment_id") @db.Uuid
+ studentId String @map("student_id") @db.Uuid
+ classGroupId String @map("class_group_id") @db.Uuid
+ mode String
+ effectiveFrom DateTime @map("effective_from") @db.Timestamptz(6)
+ effectiveTo DateTime? @map("effective_to") @db.Timestamptz(6)
+ commandKey String @map("command_key") @db.Uuid
+ reason String
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ @@unique([id,organizationId,classGroupId])
+ @@unique([organizationId,commandKey])
+ @@map("enrollment_participation_plans")
+}
+model EnrollmentSectionMembership {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @map("organization_id") @db.Uuid
+ classGroupId String @map("class_group_id") @db.Uuid
+ planId String @map("plan_id") @db.Uuid
+ sectionId String @map("section_id") @db.Uuid
+ effectiveFrom DateTime @map("effective_from") @db.Timestamptz(6)
+ effectiveTo DateTime? @map("effective_to") @db.Timestamptz(6)
+ @@map("enrollment_section_memberships")
+}
+model RegularParticipationEvidence {
+ attendanceRecordId String @id @map("attendance_record_id") @db.Uuid
+ organizationId String @map("organization_id") @db.Uuid
+ enrollmentId String @map("enrollment_id") @db.Uuid
+ sectionId String @map("section_id") @db.Uuid
+ planId String? @map("plan_id") @db.Uuid
+ membershipId String? @map("membership_id") @db.Uuid
+ evaluatedStart DateTime @map("evaluated_start") @db.Timestamptz(6)
+ evidence Json
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ @@map("regular_participation_evidence")
+}
+model AbsenceParticipationEvidence {
+ absenceId String @id @map("absence_id") @db.Uuid
+ organizationId String @map("organization_id") @db.Uuid
+ enrollmentId String @map("enrollment_id") @db.Uuid
+ sectionId String @map("section_id") @db.Uuid
+ planId String? @map("plan_id") @db.Uuid
+ membershipId String? @map("membership_id") @db.Uuid
+ evaluatedStart DateTime @map("evaluated_start") @db.Timestamptz(6)
+ evidence Json
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ @@map("absence_participation_evidence")
 }

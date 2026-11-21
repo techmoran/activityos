@@ -48,6 +48,7 @@ interface OccurrenceRuleMetadata {
 }
 
 interface OccurrenceBase extends OccurrenceRuleMetadata {
+  attendanceSectionId?:string|null;
   occurrenceKey: string;
   organizationId: string;
   classGroupId: string;
@@ -114,7 +115,7 @@ export interface OccurrenceResolution {
 type ResolverData = {
   group: { id: string; name: string; organizationId: string };
   schedules: Array<{
-    id: string; classGroupId: string;
+    id: string; classGroupId: string; attendanceSectionId?:string|null;
     versions: Array<{
       id: string; timezoneVersionId: string; effectiveFrom: Date; effectiveTo: Date | null;
       anchorLocalDate: Date; anchorProvenance: RecurrenceAnchorProvenance; provenance: RecurrenceVersionProvenance;
@@ -239,7 +240,7 @@ export class OccurrenceResolverService {
         if (!baseOccurrence) continue;
         const rule = toRule(version);
         const occurrenceKey = `${schedule.id}:${version.id}:${date}`;
-        const common: OccurrenceBase = {
+        const common: OccurrenceBase = {attendanceSectionId:schedule.attendanceSectionId,
           occurrenceKey, organizationId, classGroupId, classGroupName: data.group.name,
           scheduleId: schedule.id, scheduleVersionId: version.id, localDate: date,
           localStartTime: version.startTime, localEndTime: version.endTime,
@@ -412,7 +413,7 @@ export class OccurrenceResolverService {
       id: true, name: true, organizationId: true,
       recurringSchedules: {
         where: { archivedAt: null }, orderBy: { id: 'asc' }, select: {
-          id: true, classGroupId: true,
+          id: true, classGroupId: true, attendanceSectionId:true,
           versions: { orderBy: [{ effectiveFrom: 'asc' }, { id: 'asc' }], select: {
             id: true, timezoneVersionId: true, effectiveFrom: true, effectiveTo: true, anchorLocalDate: true,
             anchorProvenance: true, provenance: true, frequency: true, interval: true, pattern: true, weekdayMask: true,

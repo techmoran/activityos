@@ -1,3 +1,4 @@
+import {requireSectionWrites} from '../sections/sections.service';
 import { SchedulingSafetyService, schedulingTransaction, safetyEnabled } from '../class-groups/scheduling-safety.service';
 import { AttendanceParticipationService } from '../attendance/attendance-participation.service';
 import { BookingCancellationService } from '../bookings/booking-cancellation.service';
@@ -159,7 +160,7 @@ export class ClassSessionsService {
       .filter((occurrence) => !query.instructorId || occurrence.instructorId === query.instructorId)
       .map((occurrence) => ({
         id: `projection:${occurrence.scheduleId}:${occurrence.localDate}`,
-        entryType: 'PROJECTED' as const,
+        entryType: 'PROJECTED' as const, attendanceSectionId:occurrence.attendanceSectionId,
         scheduleId: occurrence.scheduleId,
         scheduleVersionId: occurrence.scheduleVersionId,
         timezoneVersionId: occurrence.timezoneVersionId,
@@ -201,6 +202,8 @@ export class ClassSessionsService {
     const entries = [...persisted, ...projected].sort((one, two) =>
       one.sessionDate.localeCompare(two.sessionDate) || one.startTime.localeCompare(two.startTime) || one.classGroup.name.localeCompare(two.classGroup.name)
     );
+    const sectionEntries=entries.filter(e=>'attendanceSectionId' in e && !!e.attendanceSectionId);
+    if(sectionEntries.length){const sections=await this.prisma.attendanceSection.findMany({where:{id:{in:sectionEntries.map(e=>('attendanceSectionId' in e?e.attendanceSectionId:null) as string)}},select:{id:true,name:true}});for(const e of sectionEntries){const sid=('attendanceSectionId' in e?e.attendanceSectionId:null) as string;const [count]=e.entryType==='PERSISTED'?await this.prisma.$queryRaw<Array<{n:number}>>`SELECT make_up_occupied_seats(${organizationId}::uuid,${e.classGroupId}::uuid,make_up_root_session(${e.id}::uuid,${organizationId}::uuid,${e.classGroupId}::uuid),${new Date(e.startsAt)})::int n`:await this.prisma.$queryRaw<Array<{n:number}>>`SELECT count(*)::int n FROM regular_participation(${organizationId}::uuid,${e.classGroupId}::uuid,${sid}::uuid,${new Date(e.startsAt)})`;Object.assign(e,{attendanceSectionName:sections.find(s=>s.id===sid)?.name,expectedStudentCount:count.n});}}
     return { data: {
       timeZone: organization.timezone, entries, skippedOccurrences,
       pauseSuppressedOccurrences, unresolvedOccurrences, diagnostics: projectionDiagnostics
@@ -249,7 +252,7 @@ export class ClassSessionsService {
 
       // Use historical enrollment intervals at the persisted UTC start instant. This intentionally
       // does not filter on current enrollment or student status.
-      const eligible = await this.attendanceRosterResolver.resolve(tx, organizationId, session.classGroupId, session.startsAt);
+      const eligible = await this.attendanceRosterResolver.resolve(tx, organizationId, session.classGroupId, session.startsAt, session.id);
       const snapshotAt = new Date();
       const sheet = await tx.attendanceSheet.create({
         data: { organizationId, classSessionId: id, classGroupId: session.classGroupId, rosterSnapshottedAt: snapshotAt }
@@ -375,6 +378,7 @@ export class ClassSessionsService {
   }
 
   async createOneTime(dto: CreateClassSessionDto) {
+    if(dto.attendanceSectionId!==undefined)requireSectionWrites();
     const organizationId = await this.demoOrganization.getId();
     return schedulingTransaction(this.prisma, this.schedulingSafety, organizationId, [dto.sessionDate].filter((value): value is string => !!value), async (tx) => {
       await this.lockOrganization(tx, organizationId);
@@ -399,7 +403,7 @@ export class ClassSessionsService {
 
       const created = await tx.classSession.create({
         data: {
-          organizationId, classGroupId: group.id, instructorId: dto.instructorId,
+          organizationId, classGroupId: group.id, instructorId: dto.instructorId, attendanceSectionId:dto.attendanceSectionId,
           recurringScheduleId: null, sessionDate: this.calendarDate(dto.sessionDate),
           startTime: dto.startTime, endTime: dto.endTime, timeZone,
           startsAt: interval.startsAt, endsAt: interval.endsAt, status: 'SCHEDULED'
@@ -411,6 +415,7 @@ export class ClassSessionsService {
   }
 
   async updateSession(id: string, dto: UpdateClassSessionDto) {
+    if(dto.attendanceSectionId!==undefined)requireSectionWrites();
     if (!Object.keys(dto).some((key) => key !== 'ambiguousTimeResolution')) {
       throw new BadRequestException({ message: 'Provide at least one session field to update', fields: { session: 'No editable fields were provided.' } });
     }
@@ -423,6 +428,12 @@ export class ClassSessionsService {
       await this.lockClassGroupRow(tx, organizationId, initial.classGroupId);
       const session = await this.lockSessionRow(tx, organizationId, id);
       this.assertScheduled(session.status);
+      if(dto.attendanceSectionId!==undefined&&dto.attendanceSectionId!==session.attendanceSectionId){
+        const [evidence]=await tx.$queryRaw<Array<{protected:boolean}>>`SELECT EXISTS(SELECT FROM attendance_sheets WHERE organization_id=${organizationId}::uuid AND class_session_id=${id}::uuid) OR EXISTS(SELECT FROM absence_requests WHERE organization_id=${organizationId}::uuid AND resolved_session_id=${id}::uuid) OR EXISTS(SELECT FROM make_up_bookings WHERE organization_id=${organizationId}::uuid AND (confirmed_session_id=${id}::uuid OR occurrence_root_session_id=${id}::uuid)) AS protected`;
+        if(evidence.protected)throw new ConflictException({reasonCode:'SECTION_HISTORY_PROTECTED',message:'Saved attendance, absences or bookings retain this section identity. Review the saved participation instead of reclassifying it.'});
+        if(dto.attendanceSectionId&&!await tx.attendanceSection.findFirst({where:{id:dto.attendanceSectionId,organizationId,classGroupId:session.classGroupId},select:{id:true}}))throw new BadRequestException('Select a section in this Class Group.');
+      }
+
       if (dto.sessionDate !== undefined || dto.startTime !== undefined || dto.endTime !== undefined) {
         await this.assertNoAttendanceSheet(tx, organizationId, id);
       }
@@ -447,6 +458,7 @@ export class ClassSessionsService {
         excludeSessionId: session.id, excludeScheduleId: session.recurringScheduleId ?? undefined
       });
       const updated = await this.updateLockedSession(tx, organizationId, session.id, {
+          ...(dto.attendanceSectionId !== undefined ? { attendanceSectionId:dto.attendanceSectionId } : {}),
           ...(dto.sessionDate !== undefined ? { sessionDate: this.calendarDate(date) } : {}),
           ...(dto.startTime !== undefined ? { startTime } : {}),
           ...(dto.endTime !== undefined ? { endTime } : {}),
@@ -714,7 +726,7 @@ export class ClassSessionsService {
   private async getSessionDetail(client: Prisma.TransactionClient | PrismaService, organizationId: string, id: string) {
     const session = await client.classSession.findFirst({ where: { id, organizationId }, include: sessionDetailInclude });
     if (!session) throw new NotFoundException('Class session not found');
-    return this.serializeSession(session);
+    return {...this.serializeSession(session),...(session.attendanceSectionId?{attendanceSectionName:(await client.attendanceSection.findUnique({where:{id:session.attendanceSectionId},select:{name:true}}))?.name}:{} )};
   }
 
   private async getAttendanceSnapshot(client: Prisma.TransactionClient | PrismaService, organizationId: string, id: string) {
@@ -769,7 +781,8 @@ export class ClassSessionsService {
         endsAt: session.endsAt,
         status: session.status,
         origin: session.origin,
-        recurringScheduleId: session.recurringScheduleId
+        recurringScheduleId: session.recurringScheduleId,
+        ...(session.attendanceSectionId?{attendanceSectionId:session.attendanceSectionId,attendanceSectionName:(await client.attendanceSection.findUnique({where:{id:session.attendanceSectionId},select:{name:true}}))?.name}:{})
       },
       sheet: sheet ? {
         id: sheet.id,
@@ -813,6 +826,7 @@ export class ClassSessionsService {
   }
 
   private sessionSnapshot(session: {
+    attendanceSectionId?:string|null;
     id: string;
     classGroupId: string;
     instructorId: string;
@@ -828,6 +842,7 @@ export class ClassSessionsService {
     rescheduledFromSessionId: string | null;
   }) {
     return {
+      ...(session.attendanceSectionId?{attendanceSectionId:session.attendanceSectionId}:{}),
       id: session.id,
       classGroupId: session.classGroupId,
       instructorId: session.instructorId,

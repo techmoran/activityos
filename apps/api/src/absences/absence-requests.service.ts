@@ -58,6 +58,8 @@ export class AbsenceRequestsService {
     if(dto.sessionId&&o.resolvedSessionId!==dto.sessionId)throw new ConflictException({message:`This lesson was rescheduled. Select its replacement session ${o.resolvedSessionId}.`,reasonCode:'REPLACEMENT_REQUIRED',fields:{sessionId:'Use the current replacement session.'}});
     if(o.cancelled)throw new ConflictException({message:'Cancelled lessons cannot receive a new absence request.',reasonCode:'CANCELLED_OCCURRENCE'});
     const enrollment=await this.enrollment(tx,org.id,dto.studentId,o);
+    const [participation]=await tx.$queryRaw<Array<{regular:boolean}>>`SELECT is_regular_participant(${org.id}::uuid,${dto.studentId}::uuid,${o.classGroupId}::uuid,CASE WHEN ${o.resolvedSessionId}::uuid IS NOT NULL THEN (SELECT attendance_section_id FROM class_sessions WHERE id=${o.resolvedSessionId}::uuid AND organization_id=${org.id}::uuid) ELSE (SELECT attendance_section_id FROM recurring_schedules WHERE id=${o.recurringScheduleId}::uuid AND organization_id=${org.id}::uuid) END,${o.startsAt}) regular`;
+    if(!participation.regular)throw new ConflictException({reasonCode:'NOT_REGULAR_PARTICIPANT',message:'An absence requires a regular seat in this specific occurrence.'});
     const recordedAt=await policyClock(tx),claimedNoticeAt=dto.claimedNoticeAt?new Date(dto.claimedNoticeAt):null;
     if(claimedNoticeAt&&claimedNoticeAt>recordedAt)throw new BadRequestException({message:'Claimed notice cannot be in the future.',fields:{claimedNoticeAt:'Use a past timestamp with an explicit timezone.'}});
     let resolution=await resolvePolicy(tx,org.id,o.classGroupId,recordedAt);

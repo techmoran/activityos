@@ -248,3 +248,8 @@ a.settings-card:hover, a.settings-card:focus-visible { border-color: #9675e6; }
   .lookup-select .entity-autocomplete input { min-height: 44px; padding-right: 48px; }
   .lookup-select .entity-autocomplete-clear { width: 44px; height: 44px; top: 0; right: 0; }
 }
+
+/* Section administration extends existing forms and autocomplete positioning. */
+.enrollment-row:has(.section-participation){flex-wrap:wrap}.section-participation{flex:1 1 100%;min-width:0}.section-participation [role="region"]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px 0}.section-participation [role="region"]>p,.section-participation [role="region"]>ul{grid-column:1/-1}.section-participation label{display:grid;gap:5px}.section-participation input,.section-participation select{min-height:40px;max-width:100%;border:1px solid #ddd9ea;border-radius:7px;padding:8px}.workspace-section-content>.lookup-select{margin-top:14px}@media(max-width:650px){.section-participation [role="region"]{grid-template-columns:minmax(0,1fr)}}
+
+.section-create-label{display:grid;gap:6px;max-width:360px;margin-bottom:10px}.section-create-label input{min-height:40px;border:1px solid #ddd9ea;border-radius:7px;padding:8px;max-width:100%}

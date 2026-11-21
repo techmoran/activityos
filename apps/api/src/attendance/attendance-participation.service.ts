@@ -16,7 +16,7 @@ export class AttendanceParticipationService {
 
   async inspect(tx: Tx, org: string, session: Session, sheet: Sheet) {
     const [schema] = await tx.$queryRaw<Array<{ ready: boolean; bookingsReady: boolean }>>`SELECT to_regclass('public.make_up_attendance_records') IS NOT NULL ready, to_regclass('public.make_up_bookings') IS NOT NULL AS "bookingsReady"`;
-    const regular = sheet.status === 'SUBMITTED' ? [] : await this.resolver.resolve(tx, org, session.classGroupId, session.startsAt);
+    const regular = sheet.status === 'SUBMITTED' ? [] : await this.resolver.resolve(tx, org, session.classGroupId, session.startsAt, session.id);
     const saved = await tx.attendanceRecord.findMany({ where: { organizationId: org, attendanceSheetId: sheet.id }, select: { studentId: true, enrollmentId: true } });
     const bookings = schema.bookingsReady ? await tx.$queryRaw<Array<{ id: string; studentId: string }>>`
       SELECT b.id,b.student_id AS "studentId" FROM make_up_bookings b

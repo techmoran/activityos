@@ -107,7 +107,7 @@ export function ClassSessionAttendance({ sessionId }: { sessionId: string }) {
       {!loading && snapshot && session && <>
         <section className="panel attendance-session-card" aria-labelledby="attendance-title">
           <div className="attendance-session-heading">
-            <div><div className="eyebrow">PROVIDER ATTENDANCE · {session.timeZone}</div><h1 id="attendance-title">{session.classGroup.name}</h1><p>{localDateLabel(session.sessionDate)} · {localTimeLabel(session.startTime)}–{localTimeLabel(session.endTime)} · {session.timeZone}</p></div>
+            <div><div className="eyebrow">PROVIDER ATTENDANCE · {session.timeZone}</div><h1 id="attendance-title">{session.classGroup.name}{session.attendanceSectionName&&` · ${session.attendanceSectionName}`}</h1><p>{localDateLabel(session.sessionDate)} · {localTimeLabel(session.startTime)}–{localTimeLabel(session.endTime)} · {session.timeZone}</p></div>
             <span className={`status-pill ${session.status === 'SCHEDULED' ? 'status-active' : 'status-inactive'}`}>{session.status.replaceAll('_', ' ')}</span>
           </div>
           <div className="attendance-session-meta"><span>Instructor</span><strong>{session.instructor.firstName} {session.instructor.lastName}</strong><span>Session type</span><strong>{session.origin === 'MANUAL_ONE_TIME' || session.origin === 'RESCHEDULE_REPLACEMENT' ? 'One-time session' : session.recurringScheduleId ? 'Recurring session' : 'Saved session'}</strong></div>

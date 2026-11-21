@@ -1,7 +1,7 @@
 import { ApiError } from './management-api';
 export type BookingPerson = { id: string; firstName: string; lastName: string };
 export type BookingSession = { level?:string|null; id: string; sessionDate: string; startsAt: string; endsAt: string; timeZone: string; status: string; instructor?: BookingPerson };
-export type EligibleBookingSession = { session: BookingSession & { classGroup: { id: string; name: string } }; occurrence: { rootSessionId: string }; compatibilityId: string; capacity: { limit: number; occupied: number; remaining: number } };
+export type EligibleBookingSession = { session: BookingSession & { classGroup: { id: string; name: string } }; occurrence: { rootSessionId: string }; attendanceSectionId?:string|null;attendanceSectionName?:string|null;compatibilityId: string; capacity: { limit: number; occupied: number; remaining: number } };
 export type Booking = {
  source?:{issuanceBasis?:string;absenceId:string;startsAt:string;endsAt:string;timeZone:string;state:string;reviewId:string|null;reviewStatus:string|null};
   id: string; status: 'CONFIRMED' | 'CANCELLED_RESTORED' | 'CANCELLED_FORFEITED' | 'PROVIDER_CANCELLED' | 'SOURCE_INVALIDATED'; confirmedAt: string;

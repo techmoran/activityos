@@ -8,18 +8,14 @@ export class AttendanceRosterResolverService {
     tx: Prisma.TransactionClient,
     organizationId: string,
     classGroupId: string,
-    startsAt: Date
+    startsAt: Date,
+    sessionId?: string
   ) {
-    const enrollments = await tx.enrollment.findMany({
-      where: {
-        organizationId,
-        classGroupId,
-        enrolledAt: { lte: startsAt },
-        OR: [{ endedAt: null }, { endedAt: { gt: startsAt } }]
-      },
-      include: { student: { select: { id: true, firstName: true, lastName: true } } },
-      orderBy: [{ student: { lastName: 'asc' } }, { student: { firstName: 'asc' } }, { id: 'asc' }]
-    });
+    const section = sessionId ? (await tx.classSession.findFirst({where:{id:sessionId,organizationId},select:{attendanceSectionId:true}}))?.attendanceSectionId ?? null : null;
+    const enrollments = await tx.$queryRaw<Array<{id:string;studentId:string;student:{id:string;firstName:string;lastName:string}}>>`
+      SELECT r.enrollment_id id,r.student_id AS "studentId",json_build_object('id',s.id,'firstName',s.first_name,'lastName',s.last_name) student
+      FROM regular_participation(${organizationId}::uuid,${classGroupId}::uuid,${section}::uuid,${startsAt}) r JOIN students s ON s.id=r.student_id
+      ORDER BY s.last_name,s.first_name,s.id`;
 
     const periodsByStudent = new Map<string, typeof enrollments>();
     for (const enrollment of enrollments) {

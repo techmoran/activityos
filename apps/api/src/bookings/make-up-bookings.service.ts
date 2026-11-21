@@ -85,7 +85,7 @@ export class MakeUpBookingsService {
       FROM candidates c JOIN class_sessions root ON root.id=c.root_id AND root.organization_id=${org}::uuid AND root.class_group_id=c.class_group_id
       WHERE (notice_destination_decision(${org}::uuid,${creditId}::uuid,c.id,${asOf}::timestamptz)->>'eligible')::boolean
         AND (root.recurring_schedule_id IS NULL OR root.source_occurrence_date IS NOT NULL)
-        AND NOT EXISTS(SELECT 1 FROM enrollments e WHERE e.organization_id=${org}::uuid AND e.student_id=${student}::uuid AND e.class_group_id=c.class_group_id AND e.enrolled_at<=c.starts_at AND (e.ended_at IS NULL OR e.ended_at>c.starts_at))
+        AND NOT is_regular_participant(${org}::uuid,${student}::uuid,c.class_group_id,c.attendance_section_id,c.starts_at)
         AND NOT EXISTS(SELECT 1 FROM make_up_bookings b WHERE b.organization_id=${org}::uuid AND b.student_id=${student}::uuid AND b.occurrence_root_session_id=c.root_id AND b.status='CONFIRMED')
     )`;
   }
@@ -97,7 +97,7 @@ export class MakeUpBookingsService {
     const rows=await tx.$queryRaw<Array<{item:EligibleSession}>>(Prisma.sql`${cte} SELECT jsonb_build_object(
       'session',jsonb_build_object('id',id,'classGroup',jsonb_build_object('id',class_group_id,'name',group_name),'instructor',jsonb_build_object('id',instructor_id,'firstName',instructor_first_name,'lastName',instructor_last_name),'level',(SELECT l.name FROM class_group_level_versions v JOIN class_levels l ON l.id=v.level_id WHERE v.organization_id=${org}::uuid AND v.class_group_id=evaluated.class_group_id AND tstzrange(v.effective_from,v.effective_to,'[)') @> evaluated.starts_at),'sessionDate',session_date,'startTime',start_time,'endTime',end_time,'timeZone',time_zone,'startsAt',starts_at,'endsAt',ends_at,'status',status),
       'occurrence',jsonb_build_object('rootSessionId',root_id,'recurringScheduleId',root_schedule_id,'sourceOccurrenceDate',root_date),
-      'compatibilityId',compatibility_id,'capacity',jsonb_build_object('limit',capacity,'occupied',occupied,'remaining',capacity-occupied)) item
+      'attendanceSectionId',attendance_section_id,'attendanceSectionName',(SELECT name FROM attendance_sections WHERE id=attendance_section_id),'compatibilityId',compatibility_id,'capacity',jsonb_build_object('limit',capacity,'occupied',occupied,'remaining',capacity-occupied)) item
       FROM evaluated WHERE occupied<capacity ORDER BY starts_at ${direction},id ${direction} LIMIT ${q.pageSize} OFFSET ${(pagination.page-1)*q.pageSize}`);
     return {data:rows.map(r=>r.item),pagination,eligibility:{studentId:normalize(q.studentId),creditId:credit.id,asOf,originalExpiresAt:credit.expires_at,fromDate:from,toDate:to,advisory:true,persistedOnly:true}};
   });}
@@ -122,7 +122,7 @@ export class MakeUpBookingsService {
         SELECT s.status='SCHEDULED' AND s.starts_at>${asOf}::timestamptz scheduled,g.status='ACTIVE' active,
           make_up_current_session(root.id,${org}::uuid,s.class_group_id)=s.id current,
           (root.recurring_schedule_id IS NULL OR root.source_occurrence_date IS NOT NULL) identity,
-          EXISTS(SELECT 1 FROM enrollments e WHERE e.organization_id=${org}::uuid AND e.student_id=${dto.studentId}::uuid AND e.class_group_id=s.class_group_id AND e.enrolled_at<=s.starts_at AND (e.ended_at IS NULL OR e.ended_at>s.starts_at)) regular,
+          is_regular_participant(${org}::uuid,${dto.studentId}::uuid,s.class_group_id,s.attendance_section_id,s.starts_at) regular,
           EXISTS(SELECT 1 FROM make_up_bookings b WHERE b.organization_id=${org}::uuid AND b.student_id=${dto.studentId}::uuid AND b.occurrence_root_session_id=root.id AND b.status='CONFIRMED') booked,
           make_up_occupied_seats(${org}::uuid,s.class_group_id,root.id,s.starts_at)>=g.capacity full,c.id compatibility_id
         FROM class_sessions s JOIN class_groups g ON g.id=s.class_group_id AND g.organization_id=${org}::uuid

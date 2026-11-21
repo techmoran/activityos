@@ -1,10 +1,11 @@
 import { Transform } from 'class-transformer';
-import { IsEnum, IsOptional, IsUUID, Matches } from 'class-validator';
+import { ValidateIf, IsEnum, IsOptional, IsUUID, Matches } from 'class-validator';
 import { AmbiguousTimeResolutionDto } from './generate-class-sessions.dto';
 
 const trim = ({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value;
 
 export class CreateClassSessionDto {
+  @IsOptional() @IsUUID() attendanceSectionId?:string|null;
   @IsUUID()
   classGroupId!: string;
 

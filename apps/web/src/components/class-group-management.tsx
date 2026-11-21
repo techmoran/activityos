@@ -1,4 +1,5 @@
 'use client';
+import {SectionsPanel} from './attendance-sections';
 
 import { ScheduleClassDialog } from './schedule-class-dialog';
 
@@ -275,7 +276,7 @@ export function ClassGroupDetails() {
         <summary><span className="workspace-section-title">Students</span><span className="workspace-section-meta">{group.activeEnrollmentCount} active · {group.remainingCapacity} spots available</span></summary>
         <div className="workspace-section-content"><EnrollmentManagement classGroupId={group.id} onChanged={() => void load()} /></div>
       </details>
-      <InstructorAssignmentPanel groupId={group.id} timezone={group.organization.timezone} assignments={instructorAssignments} currentInstructorId={group.instructorId} upcomingCount={upcomingAssignmentCount} historicalCount={historicalAssignmentCount} onSaved={(notice) => { setScheduleNotice(notice); void load(); }} />
+      <SectionsPanel groupId={group.id}/><InstructorAssignmentPanel groupId={group.id} timezone={group.organization.timezone} assignments={instructorAssignments} currentInstructorId={group.instructorId} upcomingCount={upcomingAssignmentCount} historicalCount={historicalAssignmentCount} onSaved={(notice) => { setScheduleNotice(notice); void load(); }} />
       <details className="panel workspace-section workspace-schedules" id="recurring-schedules" open>
         <summary><span className="workspace-section-title">Recurring schedule</span><span className="workspace-section-meta">{group.recurringSchedules.length} schedule{group.recurringSchedules.length === 1 ? '' : 's'} · {group.organization.timezone}</span></summary>
         <div className="workspace-section-content">
