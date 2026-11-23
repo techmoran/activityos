@@ -1,4 +1,6 @@
 'use client';
+import type {AdminApproval} from './admin-approval-fields';
+
 import React, { useEffect, useRef, useState } from 'react';
 import { creditError } from '@/lib/credit-api';
 import { ApiError, apiRequest, jsonBody, type PaginationMetadata } from '@/lib/management-api';
@@ -8,7 +10,7 @@ import { PolicySummary } from './policy-summary';
 import { OrganizationPolicyPanel } from './organization-policy-panel';
 
 type Pending = { path: string; body: Record<string, unknown>; description: string };
-function GroupCreditPolicyPanel({ groupId, timezone, initiallyOpen = false }: { groupId?: string; timezone?: string; initiallyOpen?: boolean }) {
+function GroupCreditPolicyPanel({ groupId, timezone, initiallyOpen = false,approval }: { groupId?: string; timezone?: string; initiallyOpen?: boolean;approval?:AdminApproval }) {
   const [open, setOpen] = useState(initiallyOpen), [items, setItems] = useState<PolicyVersion[]>([]), [pagination, setPagination] = useState<PaginationMetadata | null>(null);
   const [page, setPage] = useState(1), [pageSize, setPageSize] = useState<10 | 25 | 50>(25), [refresh, setRefresh] = useState(0);
   const [current, setCurrent] = useState<PolicyRule | null>(null), [source, setSource] = useState('ORGANIZATION'), [asOf, setAsOf] = useState(''), [future, setFuture] = useState<PolicyVersion[]>([]), [latestId, setLatestId] = useState<string | null>(null);
@@ -41,10 +43,11 @@ function GroupCreditPolicyPanel({ groupId, timezone, initiallyOpen = false }: { 
   function review(mode: 'OVERRIDE' | 'INHERIT' | 'LEGACY', policyId?: string) {
     setError(''); setSuccess('');
     if (mode !== 'LEGACY' && (!validPolicyBoundary(effectiveFrom) || mode === 'OVERRIDE' && (!Number.isInteger(notice) || notice < 0 || notice > 8760))) { setError('Enter a valid future ISO timestamp with Z or an explicit timezone offset, and notice hours from 0 to 8760.'); return; }
+    if(approval&&(!approval.operatorName.trim()||!approval.approvalReference.trim())){setError('Enter recorded operator and approval reference.');return;}
     if ((groupId || mode === 'LEGACY') && !reason.trim()) { setError('Enter a reason for this policy transition.'); return; }
-    const rules = { effectiveFrom, minimumNoticeHours: notice, eligibleAbsenceStatuses: ['ABSENT', 'EXCUSED'], creditsEnabled: enabled, creditQuantity: 1, creditLifetimeDays: 30 };
+    const rules = { ...approval,effectiveFrom, minimumNoticeHours: notice, eligibleAbsenceStatuses: ['ABSENT', 'EXCUSED'], creditsEnabled: enabled, creditQuantity: 1, creditLifetimeDays: 30 };
     setPending(mode === 'LEGACY' ? { path: `${base}-versions/${policyId}/legacy-approval`, body: { reason: reason.trim() }, description: 'Approve this exact legacy policy. This explicitly changes credit approval for absences attached to that legacy version.' } : groupId ? {
-      path: mode === 'INHERIT' ? `${base}-inheritance` : `${base}-versions`, body: { ...(mode === 'OVERRIDE' ? rules : { effectiveFrom }), expectedLatestVersionId: latestId, idempotencyKey: crypto.randomUUID(), reason: reason.trim() },
+      path: mode === 'INHERIT' ? `${base}-inheritance` : `${base}-versions`, body: { ...(mode === 'OVERRIDE' ? rules : { effectiveFrom,...approval }), expectedLatestVersionId: latestId, idempotencyKey: crypto.randomUUID(), reason: reason.trim() },
       description: mode === 'INHERIT' ? 'Return to Organization Default. No override rule will be copied; the organization policy effective at future notice time will apply.' : `Class Group Override: credits ${enabled ? 'enabled' : 'disabled'}, ${notice} hours notice. Later organization changes will not change this override.`
     } : { path: `${base}-versions`, body: rules, description: `Organization Default: credits ${enabled ? 'enabled' : 'disabled'}, ${notice} hours notice. Inheriting groups will use this default; explicit group overrides remain unchanged.` });
   }
@@ -74,7 +77,7 @@ function GroupCreditPolicyPanel({ groupId, timezone, initiallyOpen = false }: { 
         <small>Use seconds and an explicit UTC offset or Z. Preview is shown in {zone ?? 'the organization timezone'}; the server validates the effective instant.</small>
         <label>Minimum notice hours<input type="number" min={0} max={8760} value={notice} disabled={busy || !ready || blocked || !!pending} onChange={e => setNotice(Number(e.target.value))} /></label>
         <label className="policy-enable-row"><input type="checkbox" checked={enabled} disabled={busy || !ready || blocked || !!pending} onChange={e => setEnabled(e.target.checked)} />Enable credits in this future version</label>
-        <p>1 credit · 720 elapsed hours · ABSENT or EXCUSED.</p>
+        <p>One credit. Notice-based entitlement: 30 calendar days after original class end. Legacy attendance-verified credits retain their existing expiry.</p>
         {(groupId || items.some(p => p.creditsEnabled === null && !p.legacyCreditApproval)) && <label>{groupId ? 'Policy change reason' : 'Legacy approval reason'}<textarea value={reason} disabled={busy || !ready || blocked || !!pending} maxLength={1000} onChange={e => setReason(e.target.value)} /></label>}
         <div className="modal-actions"><button className="primary-button" disabled={busy || !ready || blocked || !!pending}>{groupId ? 'Review Class Group override' : 'Create future policy version'}</button>{groupId && <button type="button" className="secondary-button" disabled={busy || !ready || blocked || !!pending || !latestId} onClick={() => review('INHERIT')}>Schedule return to inheritance</button>}</div>
       </form>
@@ -95,6 +98,6 @@ export function ClassGroupPolicySection({ groupId, timezone }: { groupId: string
 }
 
 // Keep the exported entry point compatible while organization editing has a single owner.
-export function CreditPolicyPanel(props: {groupId?:string;timezone?:string;initiallyOpen?:boolean}) {
+export function CreditPolicyPanel(props: {groupId?:string;timezone?:string;initiallyOpen?:boolean;approval?:AdminApproval}) {
   return props.groupId ? <GroupCreditPolicyPanel {...props}/> : <OrganizationPolicyPanel/>;
 }

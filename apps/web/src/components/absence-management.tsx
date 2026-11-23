@@ -2,6 +2,7 @@
 import React,{useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { AttendanceNavigation } from './attendance-navigation';
 import { ManagementShell } from './management-shell';
 import { CreditIssuancePanel } from './credit-issuance-panel';
 import { PolicySummary } from './policy-summary';
@@ -36,7 +37,7 @@ export function AbsenceManagement({requestId}:{requestId?:string}){
    else{const value=await absenceCommand<AbsenceRequest>(`/absence-requests/${requestId}/${kind==='withdraw'?'withdraw':'review'}`,kind==='withdraw'?{reason:reviewReason.trim()}:{decision:kind,reason:reviewReason.trim(),overrideNotice:kind==='ACKNOWLEDGED'&&overrideNotice},abort.signal);if(!abort.signal.aborted){setDetail(value);setSuccess(kind==='withdraw'?'Absence withdrawn.':'Review saved.');setReviewReason('');}}
   }catch(cause){if(!abort.signal.aborted)setError(absenceError(cause));}finally{lock.current=false;if(!abort.signal.aborted)setBusy(false);}
  }
- return <ManagementShell active="sessions" title="Absences"><section className="welcome-row"><div><div className="eyebrow">STUDENT ABSENCES</div><h1>{requestId?'Absence request':'Absences'}</h1><p>Record notice to evaluate the recorded policy. Eligible advance notices immediately receive a make-up entitlement. Attendance remains independent.</p></div><div className="credit-links"><Link className="secondary-button" href="/make-up-credits">Make-up credits</Link><Link className="secondary-button" href="/settings">Organization Settings</Link><Link className="secondary-button" href="/class-sessions">Calendar</Link></div></section>
+ return <ManagementShell active="attendance" title="Absences"><AttendanceNavigation active="absences"/><section className="welcome-row"><div><div className="eyebrow">STUDENT ABSENCES</div><h1>{requestId?'Absence request':'Absences'}</h1><p>Record notice to evaluate the recorded policy. Eligible advance notices immediately receive a make-up entitlement. Attendance remains independent.</p></div><div className="credit-links"><Link className="secondary-button" href="/settings">Organization Settings</Link><Link className="secondary-button" href="/class-sessions">Calendar</Link></div></section>
  {requestId&&<p><Link href="/absences">← All absence requests</Link></p>}
  {error&&<div className="form-error" role="alert">{error} <button className="secondary-button" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>Retry</button></div>}
  {success&&<p role="status" className="success-message">{success}</p>}

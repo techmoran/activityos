@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { ApiError, apiRequest, apiRequestPaginated, jsonBody } from '@/lib/management-api';
 import { CREDIT_CHANGE, creditChanged, creditDate, creditError, type CreditDetail, type CreditEntry, type CreditHistory, type CreditStudent } from '@/lib/credit-api';
 import { useDirectoryQueryState } from '@/lib/directory-query-state';
+import { AttendanceNavigation } from './attendance-navigation';
 import { ManagementShell } from './management-shell';
 import { DirectoryPagination } from './directory-pagination';
 import { LookupSelect } from './lookup-select';
@@ -37,7 +38,7 @@ export function CreditHistoryView() {
       }).catch(cause => { if (!abort.signal.aborted) setError(creditError(cause)); }).finally(() => { if (!abort.signal.aborted) setLoading(false); });
     }, 0); return () => { window.clearTimeout(timer); abort.abort(); };
   }, [query.page, query.pageSize, query.studentId, query.sortOrder, refresh, update]);
-  return <ManagementShell active="credits" title="Make-up credits"><section className="welcome-row"><div><div className="eyebrow">PROVIDER OPERATIONS</div><h1>Make-up credits</h1><p>Review balances and immutable credit history. Credits do not book classes automatically.</p></div><Link className="secondary-button" href="/absences">Absences</Link></section>
+  return <ManagementShell active="credits" title="Make-up credits"><AttendanceNavigation active="credits"/><section className="welcome-row"><div><div className="eyebrow">PROVIDER OPERATIONS</div><h1>Make-up credits</h1><p>Review balances and immutable credit history. Credits do not book classes automatically.</p></div><Link className="secondary-button" href="/absences">Absences</Link></section>
     <section className="panel absence-panel"><div className="absence-filters"><LookupSelect<CreditStudent> endpoint="/students/lookup" label="Student filter" value={query.studentId} selectedOption={names[query.studentId]} onChange={id => update({ studentId: id }, true)} renderOption={name} />
       <label>Issued order<select aria-label="Issued order" value={query.sortOrder} onChange={e => update({ sortOrder: e.target.value as 'asc' | 'desc' }, true)}><option value="asc">Oldest first</option><option value="desc">Newest first</option></select></label>
       <button className="secondary-button" onClick={() => update({ studentId: '' }, true)}>Clear student filter</button><button className="secondary-button" onClick={() => setRefresh(n => n + 1)}>Refresh credits</button></div>

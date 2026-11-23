@@ -70,7 +70,7 @@ export class MakeUpBookingsService {
   }
   private candidates(org:string,student:string,sourceGroup:string,creditId:string,asOf:string,from:string,to:string){
     return Prisma.sql`WITH candidates AS MATERIALIZED (
-      SELECT s.*,g.name group_name,g.capacity,c.id compatibility_id,i.first_name instructor_first_name,i.last_name instructor_last_name,
+      SELECT s.*,g.name group_name,LEAST(g.capacity,COALESCE(s.capacity_limit,g.capacity)) capacity,c.id compatibility_id,i.first_name instructor_first_name,i.last_name instructor_last_name,
         make_up_root_session(s.id,s.organization_id,s.class_group_id) root_id
       FROM class_sessions s JOIN class_groups g ON g.id=s.class_group_id AND g.organization_id=s.organization_id AND g.status='ACTIVE'
       JOIN instructors i ON i.id=s.instructor_id AND i.organization_id=s.organization_id
@@ -124,7 +124,7 @@ export class MakeUpBookingsService {
           (root.recurring_schedule_id IS NULL OR root.source_occurrence_date IS NOT NULL) identity,
           is_regular_participant(${org}::uuid,${dto.studentId}::uuid,s.class_group_id,s.attendance_section_id,s.starts_at) regular,
           EXISTS(SELECT 1 FROM make_up_bookings b WHERE b.organization_id=${org}::uuid AND b.student_id=${dto.studentId}::uuid AND b.occurrence_root_session_id=root.id AND b.status='CONFIRMED') booked,
-          make_up_occupied_seats(${org}::uuid,s.class_group_id,root.id,s.starts_at)>=g.capacity full,c.id compatibility_id
+          make_up_occupied_seats(${org}::uuid,s.class_group_id,root.id,s.starts_at)>=LEAST(g.capacity,COALESCE(s.capacity_limit,g.capacity)) full,c.id compatibility_id
         FROM class_sessions s JOIN class_groups g ON g.id=s.class_group_id AND g.organization_id=${org}::uuid
         JOIN class_sessions root ON root.id=make_up_root_session(s.id,${org}::uuid,s.class_group_id) AND root.organization_id=${org}::uuid
         LEFT JOIN class_group_make_up_compatibilities c ON c.organization_id=${org}::uuid AND c.source_class_group_id=${credit.class_group_id}::uuid AND c.destination_class_group_id=s.class_group_id AND c.enabled

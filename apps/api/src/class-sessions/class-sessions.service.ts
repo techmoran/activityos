@@ -403,7 +403,7 @@ export class ClassSessionsService {
 
       const created = await tx.classSession.create({
         data: {
-          organizationId, classGroupId: group.id, instructorId: dto.instructorId, attendanceSectionId:dto.attendanceSectionId,
+          organizationId, classGroupId: group.id, instructorId: dto.instructorId, attendanceSectionId:dto.attendanceSectionId, location:dto.location?.trim()||null, capacityLimit:dto.capacityLimit,
           recurringScheduleId: null, sessionDate: this.calendarDate(dto.sessionDate),
           startTime: dto.startTime, endTime: dto.endTime, timeZone,
           startsAt: interval.startsAt, endsAt: interval.endsAt, status: 'SCHEDULED'
@@ -459,6 +459,8 @@ export class ClassSessionsService {
       });
       const updated = await this.updateLockedSession(tx, organizationId, session.id, {
           ...(dto.attendanceSectionId !== undefined ? { attendanceSectionId:dto.attendanceSectionId } : {}),
+          ...(dto.location!==undefined?{location:dto.location?.trim()||null}:{}),
+          ...(dto.capacityLimit!==undefined?{capacityLimit:dto.capacityLimit}:{}),
           ...(dto.sessionDate !== undefined ? { sessionDate: this.calendarDate(date) } : {}),
           ...(dto.startTime !== undefined ? { startTime } : {}),
           ...(dto.endTime !== undefined ? { endTime } : {}),
@@ -543,6 +545,7 @@ export class ClassSessionsService {
       const replacement = await tx.classSession.create({
         data: {
           organizationId, classGroupId: original.classGroupId, instructorId: replacementInstructorId,
+          location:original.location,capacityLimit:original.capacityLimit,
           recurringScheduleId: null, sessionDate: this.calendarDate(dto.sessionDate),
           startTime: dto.startTime, endTime: dto.endTime, timeZone,
           startsAt: interval.startsAt, endsAt: interval.endsAt, status: 'SCHEDULED',
@@ -827,6 +830,7 @@ export class ClassSessionsService {
 
   private sessionSnapshot(session: {
     attendanceSectionId?:string|null;
+    location?:string|null; capacityLimit?:number|null;
     id: string;
     classGroupId: string;
     instructorId: string;
@@ -843,6 +847,7 @@ export class ClassSessionsService {
   }) {
     return {
       ...(session.attendanceSectionId?{attendanceSectionId:session.attendanceSectionId}:{}),
+      ...(session.location?{location:session.location}:{}),...(session.capacityLimit?{capacityLimit:session.capacityLimit}:{}),
       id: session.id,
       classGroupId: session.classGroupId,
       instructorId: session.instructorId,

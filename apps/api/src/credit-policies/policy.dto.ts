@@ -1,9 +1,10 @@
+import {AdminApprovalDto} from '../common/admin-approval';
 import { Transform, Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf } from 'class-validator';
 export class PolicyPreviewDto {
   @ValidateIf((_o,v)=>v!==undefined) @IsDateString({strict:true}) @Matches(/T.*(?:Z|[+-]\d{2}:\d{2})$/) asOf?: string;
 }
-export class GroupPolicyTransitionDto {
+export class GroupPolicyTransitionDto extends AdminApprovalDto {
   @IsDateString({strict:true}) @Matches(/T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/) effectiveFrom!: string;
   @IsUUID() idempotencyKey!: string;
   // Explicit null means there has never been a group selection version.

@@ -14,13 +14,13 @@ export class AbsencePolicyService {
     const creditRules = { ...(dto.creditsEnabled !== undefined ? { creditsEnabled: dto.creditsEnabled } : {}), ...(dto.creditQuantity !== undefined ? { creditQuantity: dto.creditQuantity } : {}), ...(dto.creditLifetimeDays !== undefined ? { creditLifetimeDays: dto.creditLifetimeDays } : {}) };
     const sameCredits = (p: { creditsEnabled?: boolean | null; creditQuantity?: number | null; creditLifetimeDays?: number | null }) => Object.entries(creditRules).every(([key,value])=>p[key as keyof typeof p]===value);
     const start=new Date(dto.effectiveFrom);
-    const same=await tx.organizationMakeUpPolicyVersion.findFirst({where:{organizationId,effectiveFrom:start}});
+    const same=await tx.organizationMakeUpPolicyVersion.findFirst({where:{organizationId,cancelledAt:null,effectiveFrom:start}});
     if(same){if(sameCredits(same)&&same.minimumNoticeHours===dto.minimumNoticeHours&&[...same.eligibleAbsenceStatuses].sort().join()===[...dto.eligibleAbsenceStatuses].sort().join())return same;throw new ConflictException({message:'A different policy already occupies this boundary.',reasonCode:'OVERLAPPING_POLICY'});}
     if(start.getTime()<Date.now())throw new ConflictException({message:'Policy changes must have an explicit future effective instant.',reasonCode:'INVALID_POLICY_BOUNDARY'});
-    const latest=await tx.organizationMakeUpPolicyVersion.findFirst({where:{organizationId},orderBy:{effectiveFrom:'desc'}});
+    const latest=await tx.organizationMakeUpPolicyVersion.findFirst({where:{organizationId,cancelledAt:null},orderBy:{effectiveFrom:'desc'}});
     if(latest&&sameCredits(latest)&&start.getTime()===latest.effectiveFrom.getTime()&&latest.minimumNoticeHours===dto.minimumNoticeHours&&[...latest.eligibleAbsenceStatuses].sort().join()=== [...dto.eligibleAbsenceStatuses].sort().join())return latest;
-    if(latest&&start<=latest.effectiveFrom)throw new ConflictException({message:'Append policy versions after the latest effective boundary.',reasonCode:'OVERLAPPING_POLICY'});
+    if(latest&&start<=latest.effectiveFrom)throw new ConflictException({message:'Another policy is already scheduled at or after this time. Edit that scheduled policy, or choose a time after it.',reasonCode:'OVERLAPPING_POLICY'});
     if(latest&&latest.effectiveTo===null)await tx.organizationMakeUpPolicyVersion.update({where:{id:latest.id,organizationId},data:{effectiveTo:start}});
-    return tx.organizationMakeUpPolicyVersion.create({data:{...creditRules,organizationId,version:(latest?.version??0)+1,effectiveFrom:start,minimumNoticeHours:dto.minimumNoticeHours,eligibleAbsenceStatuses:dto.eligibleAbsenceStatuses}});
+    return tx.organizationMakeUpPolicyVersion.create({data:{...creditRules,organizationId,version:((await tx.organizationMakeUpPolicyVersion.aggregate({where:{organizationId},_max:{version:true}}))._max.version??0)+1,effectiveFrom:start,minimumNoticeHours:dto.minimumNoticeHours,eligibleAbsenceStatuses:dto.eligibleAbsenceStatuses}});
   }
 }

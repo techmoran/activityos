@@ -17,7 +17,7 @@ export function databaseConflict(error: unknown): HttpException | undefined {
   // request error); raw SQL uses P2010/23514. Restrict matching to known trigger text.
   const triggerFailure = e.code === 'P2004' || state === '23514' || (!e.code && /PrismaClientUnknownRequestError/.test((error as object).constructor?.name ?? ''));
   if (triggerFailure) {
-    if (/Destination occurrence is full|Booked occurrence invalid or over capacity/.test(text)) {
+    if (/Destination occurrence is full|Booked occurrence invalid or over capacity|Session capacity is below|Session capacity cannot exceed/.test(text)) {
       return conflict('OCCURRENCE_CAPACITY_CONFLICT', 'This change would exceed a booked class session’s capacity or invalidate its availability.');
     }
     if (/Credit is consumed or terminal|Matching unrestored consumption required|Expired credit cannot be revoked or consumed/.test(text)) {

@@ -1,3 +1,4 @@
+import { lockOrganizationRow } from '../common/organization-row-lock';
 import { SchedulingSafetyService, schedulingTransaction, safetyEnabled } from './scheduling-safety.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { ClassGroupStatus, Prisma, RecurrenceFrequency } from '@prisma/client';
@@ -125,6 +126,7 @@ export class ClassGroupsService {
     if (Object.keys(data).length === 0 && dto.instructorId === undefined) throw new BadRequestException('Provide at least one field to update');
 
     const group = await schedulingTransaction(this.prisma, this.schedulingSafety, organizationId, [], async (tx) => {
+      await lockOrganizationRow(tx, organizationId);
       // Instructor reassignment shares schedule's lock order: advisory lock first, row lock second.
       // Future enrollment writes that can change the ACTIVE count must also lock this row
       // before changing enrollment state; see README's capacity locking invariant.

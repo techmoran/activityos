@@ -1,3 +1,4 @@
+import { IsInt, IsString, Min, Max, MaxLength } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { IsEnum, IsOptional, IsUUID, Matches, ValidateIf } from 'class-validator';
 import { AmbiguousTimeResolutionDto } from './generate-class-sessions.dto';
@@ -6,6 +7,8 @@ const trim = ({ value }: { value: unknown }) => typeof value === 'string' ? valu
 
 export class UpdateClassSessionDto {
   @IsOptional() @IsUUID() attendanceSectionId?:string|null;
+  @IsOptional() @IsString() @MaxLength(200) location?:string;
+  @IsOptional() @IsInt() @Min(1) @Max(10000) capacityLimit?:number|null;
   @ValidateIf((_object, value) => value !== undefined)
   @Transform(trim)
   @Matches(/^\d{4}-\d{2}-\d{2}$/)

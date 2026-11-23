@@ -1,3 +1,4 @@
+import {AdminApprovalDto} from '../common/admin-approval';
 import { IsDateString, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 export class LifecycleQuery extends PaginationQueryDto {
@@ -11,7 +12,10 @@ export class NoticePolicyQuery {
  @IsOptional() @IsUUID() policyVersionId?:string;
  @IsOptional() @IsUUID() classGroupPolicyVersionId?:string;
 }
-export class NoticePolicyDto extends NoticePolicyQuery {
+export class NoticePolicyDto extends AdminApprovalDto {
+ @IsOptional() @IsUUID() policyVersionId?:string;
+ @IsOptional() @IsUUID() classGroupPolicyVersionId?:string;
+ @IsOptional() @IsUUID() idempotencyKey?:string;
  @IsBoolean() enabled!:boolean;
  @IsBoolean() advanceAllowed=true;
  @IsBoolean() sameInstructor=false;

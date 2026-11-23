@@ -49,7 +49,7 @@ describe('Class attendance matrix', () => {
     expect(within(table).getAllByRole('columnheader')).toHaveLength(9);
     expect(screen.getByRole('region', { name: 'Student attendance matrix' }).tabIndex).toBe(0);
     expect(fetcher.mock.calls.every(([url]) => !String(url).includes('/class-groups?'))).toBe(true);
-    expect(screen.getByRole('link', { name: 'Operations' }).getAttribute('href')).toBe('/attendance/operations');
+    expect(screen.getByRole('link', { name: 'Attendance queue' }).getAttribute('href')).toBe('/attendance/operations');
     expect(screen.getByRole('link', { name: 'Reports' }).getAttribute('href')).toBe('/attendance/reports');
   });
   it('keeps make-up evidence separate and shows N/A, drafts and future submissions', async () => {

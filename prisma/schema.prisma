@@ -314,6 +314,8 @@ model RecurringSchedulePause {
 }
 
 model ClassSession {
+  location String?
+  capacityLimit Int? @map("capacity_limit")
   attendanceSectionId String? @map("attendance_section_id") @db.Uuid
   confirmedMakeUpBookings MakeUpBooking[]  @relation("MakeUpConfirmedSession")
   rootMakeUpBookings      MakeUpBooking[]  @relation("MakeUpRootSession")
@@ -547,6 +549,7 @@ enum AbsenceEventType {
 }
 
 model OrganizationMakeUpPolicyVersion {
+  cancelledAt DateTime? @map("cancelled_at") @db.Timestamptz(6)
   creditsEnabled       Boolean?                    @map("credits_enabled")
   creditQuantity       Int?                        @map("credit_quantity")
   creditLifetimeDays   Int?                        @map("credit_lifetime_days")
@@ -880,6 +883,7 @@ enum ClassGroupPolicyMode {
 }
 
 model ClassGroupMakeUpPolicyVersion {
+  cancelledAt DateTime? @map("cancelled_at") @db.Timestamptz(6)
   id                      String                        @id @default(uuid()) @db.Uuid
   organizationId          String                        @map("organization_id") @db.Uuid
   classGroupId            String                        @map("class_group_id") @db.Uuid

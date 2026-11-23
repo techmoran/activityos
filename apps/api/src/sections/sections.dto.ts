@@ -1,3 +1,4 @@
+import {AdminApprovalDto} from '../common/admin-approval';
 import { ArrayMaxSize, ArrayUnique, IsArray, IsDateString, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 export class SectionQuery extends PaginationQueryDto {
@@ -7,7 +8,7 @@ export class SectionQuery extends PaginationQueryDto {
  @IsOptional() @IsDateString({strict:true}) asOf?:string;
 }
 export class CreateSectionDto { @IsString() @MinLength(1) @MaxLength(100) name!:string; }
-export class ParticipationPlanDto {
+export class ParticipationPlanDto extends AdminApprovalDto {
  @IsUUID() idempotencyKey!:string;
  @IsOptional() @IsUUID() expectedLatestPlanId?:string|null;
  @IsDateString({strict:true}) effectiveFrom!:string;

@@ -189,7 +189,7 @@ export class CreditsService {
   }
   createPolicy(dto: CreateAbsencePolicyDto) {
     return this.run(true, async (tx, org) => {
-      await this.policies.current(tx, org, new Date());
+      // Creating a future version must not require or implicitly create an effective policy.
       return this.policies.append(tx, org, { ...dto, creditsEnabled: dto.creditsEnabled ?? false, creditQuantity: 1, creditLifetimeDays: 30 });
     });
   }

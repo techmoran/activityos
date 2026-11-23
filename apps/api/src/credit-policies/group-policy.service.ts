@@ -1,3 +1,4 @@
+import {recordApproval} from '../common/admin-approval';
 import { resolveLocalDateTime } from '../class-sessions/session-time';
 import { ConflictException, HttpException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -42,9 +43,9 @@ export class GroupPolicyService {
   organization(query:OrganizationPolicyViewDto=new OrganizationPolicyViewDto()){return this.run(false,async(tx,org)=>{
     const now=await policyClock(tx);
     const current=await tx.organizationMakeUpPolicyVersion.findFirst({where:{organizationId:org,effectiveFrom:{lte:now},OR:[{effectiveTo:null},{effectiveTo:{gt:now}}]},include:{legacyCreditApproval:true}});
-    const upcoming=await tx.organizationMakeUpPolicyVersion.findMany({where:{organizationId:org,effectiveFrom:{gt:now}},orderBy:[{effectiveFrom:'asc'},{id:'asc'}],take:25});
+    const upcoming=await tx.organizationMakeUpPolicyVersion.findMany({where:{organizationId:org,cancelledAt:null,effectiveFrom:{gt:now}},orderBy:[{effectiveFrom:'asc'},{id:'asc'}],take:25});
     const page=async(kind:'scheduled'|'history',requested:number)=>{
-      const where:Prisma.OrganizationMakeUpPolicyVersionWhereInput={organizationId:org,...(kind==='scheduled'?{effectiveFrom:{gt:now}}:{effectiveTo:{lte:now}})};
+      const where:Prisma.OrganizationMakeUpPolicyVersionWhereInput={organizationId:org,...(kind==='scheduled'?{cancelledAt:null,effectiveFrom:{gt:now}}:{effectiveTo:{lte:now}})};
       const totalRecords=await tx.organizationMakeUpPolicyVersion.count({where}),totalPages=Math.ceil(totalRecords/query.pageSize),page=Math.min(requested,Math.max(1,totalPages));
       const items=await tx.organizationMakeUpPolicyVersion.findMany({where,include:{legacyCreditApproval:true},orderBy:[{effectiveFrom:kind==='scheduled'?'asc':'desc'},{id:'asc'}],take:query.pageSize,skip:(page-1)*query.pageSize});
       return {items,pagination:{page,pageSize:query.pageSize,totalRecords,totalPages}};
@@ -56,20 +57,22 @@ export class GroupPolicyService {
     const items=await tx.classGroupMakeUpPolicyVersion.findMany({where,include:{events:true},orderBy:[{effectiveFrom:'desc'},{id:'asc'}],skip:(page-1)*q.pageSize,take:q.pageSize});return {items,pagination:{page,pageSize:q.pageSize,totalRecords,totalPages}};
   });}
   append(id:string,dto:GroupPolicyTransitionDto,mode:'OVERRIDE'|'INHERIT'){
-    return this.run(true,async(tx,org)=>{
+    return this.run(true,(tx,org)=>this.appendWithin(tx,org,id,dto,mode));
+  }
+  async appendWithin(tx:Prisma.TransactionClient,org:string,id:string,dto:GroupPolicyTransitionDto,mode:'OVERRIDE'|'INHERIT'){
       await this.group(tx,org,id,true);const rules=mode==='OVERRIDE'?dto as GroupPolicyOverrideDto:null;
       const configuration={minimumNoticeHours:rules?.minimumNoticeHours??null,eligibleAbsenceStatuses:rules?[...rules.eligibleAbsenceStatuses].sort():[],creditsEnabled:rules?.creditsEnabled??null,creditQuantity:rules?.creditQuantity??null,creditLifetimeDays:rules?.creditLifetimeDays??null};
       const start=new Date(dto.effectiveFrom);const fingerprint=createHash('sha256').update(JSON.stringify({org,id,mode,effectiveFrom:start.toISOString(),reason:dto.reason,expectedLatestVersionId:dto.expectedLatestVersionId,...configuration})).digest('hex');
       const old=await tx.classGroupMakeUpPolicyVersion.findUnique({where:{organizationId_commandKey:{organizationId:org,commandKey:dto.idempotencyKey}}});
       if(old){if(old.commandFingerprint!==fingerprint)throw new ConflictException({reasonCode:'IDEMPOTENCY_KEY_REUSED',message:'This key belongs to different policy transition semantics.'});return {version:old,duplicate:true};}
-      const latest=await tx.classGroupMakeUpPolicyVersion.findFirst({where:{organizationId:org,classGroupId:id},orderBy:{effectiveFrom:'desc'}});
+      const latest=await tx.classGroupMakeUpPolicyVersion.findFirst({where:{organizationId:org,classGroupId:id,cancelledAt:null},orderBy:{effectiveFrom:'desc'}});
       if((latest?.id??null)!==dto.expectedLatestVersionId)throw new ConflictException({reasonCode:'STALE_POLICY_VERSION',message:'The latest policy version changed. Refresh before scheduling a transition.'});
       const now=await policyClock(tx);
-      if(start<=now||latest&&start<=latest.effectiveFrom)throw new ConflictException({reasonCode:'INVALID_POLICY_BOUNDARY',message:'Append a future policy boundary after the latest pending version.'});
+      if(start<=now||latest&&start<=latest.effectiveFrom)throw new ConflictException({reasonCode:'INVALID_POLICY_BOUNDARY',message:'Another policy is scheduled at or after this time. Edit that scheduled policy, or choose a later time.'});
       if(latest){if(latest.effectiveTo)throw new ConflictException({reasonCode:'POLICY_HISTORY_GAP',message:'The latest policy is already closed; manual review is required.'});await tx.classGroupMakeUpPolicyVersion.update({where:{id:latest.id},data:{effectiveTo:start}});}
-      const version=await tx.classGroupMakeUpPolicyVersion.create({data:{organizationId:org,classGroupId:id,version:(latest?.version??0)+1,mode,effectiveFrom:start,...configuration,commandKey:dto.idempotencyKey,commandFingerprint:fingerprint,createdByActorId:null}});
+      const version=await tx.classGroupMakeUpPolicyVersion.create({data:{organizationId:org,classGroupId:id,version:((await tx.classGroupMakeUpPolicyVersion.aggregate({where:{organizationId:org,classGroupId:id},_max:{version:true}}))._max.version??0)+1,mode,effectiveFrom:start,...configuration,commandKey:dto.idempotencyKey,commandFingerprint:fingerprint,createdByActorId:null}});
       await tx.classGroupMakeUpPolicyEvent.create({data:{organizationId:org,classGroupId:id,policyVersionId:version.id,priorVersionId:latest?.id??null,eventType:mode,commandKey:dto.idempotencyKey,reason:dto.reason,actorId:null,occurredAt:now}});
-      return {version,duplicate:false};
-    });
+      await recordApproval(tx,org,"GROUP_POLICY",version.id,dto,undefined,{classGroupId:id,mode,effectiveFrom:start.toISOString(),commandKey:dto.idempotencyKey});return {version,duplicate:false};
+
   }
 }
