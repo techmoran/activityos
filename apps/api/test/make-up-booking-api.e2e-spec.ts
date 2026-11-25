@@ -125,6 +125,11 @@ describe('Stage7C.2B booking APIs (isolated PostgreSQL17)', () => {
     const f=await fixture();choose(f);const read=await eligible(f).expect(200);expect(read.body.pagination).toMatchObject({page:1,pageSize:25,totalRecords:1});expect(read.body.data[0]).toMatchObject({session:{id:f.session.id},capacity:{limit:5,occupied:0,remaining:5}});
     const created=await book(f);expect(created.status).toBe(201);expect(created.body.data).toMatchObject({duplicate:false,booking:{student:{id:f.student.id},status:'CONFIRMED',credit:{id:f.credit.id},occurrence:{rootSessionId:f.session.id}}});expect(created.body.data.booking.events).toHaveLength(1);expect(created.body.data.booking.ledger).toHaveLength(1);expect(created.body.data.booking.ledger[0].transactionType).toBe('CONSUME');expect(await available(f)).toBe(0);
   });
+  it('uses the credit lifetime for the simplified next-session picker',async()=>{
+    const f=await fixture();choose(f);const read=await eligible(f,{range:'credit',pageSize:10}).expect(200);
+    expect(read.body.eligibility.toDate).toBe(f.credit.expiresAt.toISOString().slice(0,10));
+    expect(read.body.data.every((row:{session:{endsAt:string}})=>Date.parse(row.session.endsAt)<=f.credit.expiresAt.getTime())).toBe(true);
+  });
   it('retains idempotent receipts after expiry, inactive student and compatibility retirement',async()=>{
     const f=await fixture();choose(f);const key=randomUUID(),first=await book(f,key);expect(first.status).toBe(201);
     await p.$executeRaw`UPDATE class_group_make_up_compatibilities SET enabled=false WHERE id=${f.compatibilityId}::uuid`;await p.student.update({where:{id:f.student.id},data:{status:'INACTIVE'}});await clock('2030-02-01T00:00:00Z');

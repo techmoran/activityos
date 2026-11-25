@@ -257,3 +257,27 @@ a.settings-card:hover, a.settings-card:focus-visible { border-color: #9675e6; }
 .policy-management{display:grid;gap:16px;min-width:0}.policy-management .panel{min-width:0}.policy-management-row{padding:16px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.policy-row-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.policy-selected-groups{display:flex;flex-wrap:wrap;gap:8px}.policy-selected-groups>span{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:8px;max-width:100%;overflow-wrap:anywhere}.policy-editor fieldset{border:1px solid var(--line);border-radius:8px;padding:12px;display:grid;gap:10px;min-width:0}.policy-editor .modal-actions{position:sticky;bottom:0;background:#fff;padding:12px 0;margin:0;z-index:2;flex-wrap:wrap}.policy-editor .form-grid>p,.policy-editor .form-grid>small{grid-column:1/-1}.policy-editor [role=alert]{scroll-margin:24px}.policy-editor input[type=checkbox]{width:auto;height:auto;display:inline-block;margin-right:8px}
 
 .admin-approval-fields>p,.admin-approval-fields>small{grid-column:1/-1;margin:0}.policy-row-heading h3{flex:1;min-width:0;margin:0}.policy-row-heading .status-pill{flex-shrink:0}
+
+.attendance-credit-status{grid-column:1/-1;font-size:11px;line-height:1.5;overflow-wrap:anywhere}.attendance-credit-status p{margin:4px 0}.attendance-credit-status a{color:#704fce;text-decoration:underline}.attendance-credit-status button{margin:6px 0}
+
+/* Existing directory-table styling, scoped to the make-up workspace. */
+.booking-picker-dialog{width:min(100%,960px);max-width:960px}.make-up-table td{white-space:normal;vertical-align:middle}.make-up-table small{display:block;margin-top:6px;color:#79788c}.make-up-table details{margin-top:10px}.make-up-table details p{min-width:180px}.make-up-table summary{cursor:pointer}.make-up-table .primary-button{white-space:nowrap}.booking-picker-dialog .student-table-wrap{max-width:100%;overflow-x:auto}
+
+.booking-picker-dialog .booking-section{margin-top:12px;padding:0;border:0;box-shadow:none}
+
+.make-up-table th{vertical-align:middle}.make-up-row-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.make-up-row-actions a{white-space:nowrap}
+
+.make-up-table{min-width:760px}.replacement-slot-table{min-width:880px}.make-up-table input[type=radio]{width:16px;height:16px;min-width:16px;margin:0;padding:0;accent-color:#7654d8}.replacement-booking-actions{position:sticky;bottom:0;background:#fff;padding:12px 0;border-top:1px solid #e8e7ee;z-index:1}
+
+.make-up-table td{height:58px;padding-top:6px;padding-bottom:6px;vertical-align:middle}.make-up-table small{margin-top:2px}.make-up-row-actions{flex-wrap:nowrap}.make-up-row-actions .primary-button{height:32px;padding:0 12px}
+
+/* Scheduling preferences use the existing form and panel treatment. */
+.organization-profile-panel .management-form { display:grid; gap:16px; margin-top:18px; }
+.organization-profile-panel .management-form > label:not(.scheduling-checkbox) { display:grid; gap:8px; font-size:12px; color:var(--text); }
+.organization-profile-panel select { width:100%; min-height:38px; padding:8px 10px; border:1px solid var(--line); border-radius:7px; background:#fff; color:var(--text); font:inherit; }
+.organization-profile-panel dl { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:12px 24px; font-size:12px; }
+.organization-profile-panel dt { color:var(--muted); }
+.organization-profile-panel dd { margin:0; overflow-wrap:anywhere; }
+label.scheduling-checkbox { display:flex; flex-direction:row; align-items:center; gap:10px; font-size:12px; }
+label.scheduling-checkbox input[type=checkbox] { width:16px; height:16px; min-height:0; flex:0 0 auto; margin:0; accent-color:#7654d8; }
+@media(max-width:640px) { .organization-profile-panel dl { grid-template-columns:minmax(0,1fr); gap:6px; } .organization-profile-panel dd { margin-bottom:10px; } }

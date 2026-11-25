@@ -1,3 +1,4 @@
+import {provisionIssuanceRule} from './automatic-issuance';
 import {recordApproval} from '../common/admin-approval';
 import { resolveLocalDateTime } from '../class-sessions/session-time';
 import { ConflictException, HttpException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
@@ -59,7 +60,7 @@ export class GroupPolicyService {
   append(id:string,dto:GroupPolicyTransitionDto,mode:'OVERRIDE'|'INHERIT'){
     return this.run(true,(tx,org)=>this.appendWithin(tx,org,id,dto,mode));
   }
-  async appendWithin(tx:Prisma.TransactionClient,org:string,id:string,dto:GroupPolicyTransitionDto,mode:'OVERRIDE'|'INHERIT'){
+  async appendWithin(tx:Prisma.TransactionClient,org:string,id:string,dto:GroupPolicyTransitionDto,mode:'OVERRIDE'|'INHERIT',noticeOptions:Parameters<typeof provisionIssuanceRule>[3]={}){
       await this.group(tx,org,id,true);const rules=mode==='OVERRIDE'?dto as GroupPolicyOverrideDto:null;
       const configuration={minimumNoticeHours:rules?.minimumNoticeHours??null,eligibleAbsenceStatuses:rules?[...rules.eligibleAbsenceStatuses].sort():[],creditsEnabled:rules?.creditsEnabled??null,creditQuantity:rules?.creditQuantity??null,creditLifetimeDays:rules?.creditLifetimeDays??null};
       const start=new Date(dto.effectiveFrom);const fingerprint=createHash('sha256').update(JSON.stringify({org,id,mode,effectiveFrom:start.toISOString(),reason:dto.reason,expectedLatestVersionId:dto.expectedLatestVersionId,...configuration})).digest('hex');
@@ -71,6 +72,7 @@ export class GroupPolicyService {
       if(start<=now||latest&&start<=latest.effectiveFrom)throw new ConflictException({reasonCode:'INVALID_POLICY_BOUNDARY',message:'Another policy is scheduled at or after this time. Edit that scheduled policy, or choose a later time.'});
       if(latest){if(latest.effectiveTo)throw new ConflictException({reasonCode:'POLICY_HISTORY_GAP',message:'The latest policy is already closed; manual review is required.'});await tx.classGroupMakeUpPolicyVersion.update({where:{id:latest.id},data:{effectiveTo:start}});}
       const version=await tx.classGroupMakeUpPolicyVersion.create({data:{organizationId:org,classGroupId:id,version:((await tx.classGroupMakeUpPolicyVersion.aggregate({where:{organizationId:org,classGroupId:id},_max:{version:true}}))._max.version??0)+1,mode,effectiveFrom:start,...configuration,commandKey:dto.idempotencyKey,commandFingerprint:fingerprint,createdByActorId:null}});
+      await provisionIssuanceRule(tx,org,version,noticeOptions);
       await tx.classGroupMakeUpPolicyEvent.create({data:{organizationId:org,classGroupId:id,policyVersionId:version.id,priorVersionId:latest?.id??null,eventType:mode,commandKey:dto.idempotencyKey,reason:dto.reason,actorId:null,occurredAt:now}});
       await recordApproval(tx,org,"GROUP_POLICY",version.id,dto,undefined,{classGroupId:id,mode,effectiveFrom:start.toISOString(),commandKey:dto.idempotencyKey});return {version,duplicate:false};
 

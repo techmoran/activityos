@@ -43,8 +43,12 @@ describe('Class attendance matrix (isolated PostgreSQL only)', () => {
     return { st, en };
   }
   async function session(f: F, starts = '2024-01-15T10:00:00Z', sheetStatus?: 'DRAFT' | 'SUBMITTED', marks: Array<{ s: Awaited<ReturnType<typeof student>>; mark: 'PRESENT' | 'ABSENT' | 'LATE' | 'EXCUSED' | null }> = [], cancelled = false) {
-    const s = await p.classSession.create({ data: { organizationId: f.org.id, classGroupId: f.group.id, instructorId: f.instructor.id, sessionDate: new Date(starts.slice(0,10)),
-      startTime: starts.slice(11,16), endTime: new Date(Date.parse(starts)+3600000).toISOString().slice(11,16), timeZone: 'UTC', startsAt: new Date(starts), endsAt: new Date(Date.parse(starts)+3600000), status: cancelled ? 'CANCELLED' : 'SCHEDULED' } });
+    // A wall-clock transfer can occur in UTC's last hour. Keep the exact instant
+    // and a valid same-day local lesson instead of inventing an overnight class.
+    const offset=starts.slice(11,13)==='23'?12*3600000:0;
+    const localStart=new Date(Date.parse(starts)-offset),localEnd=new Date(Date.parse(starts)+3600000-offset);
+    const s = await p.classSession.create({ data: { organizationId: f.org.id, classGroupId: f.group.id, instructorId: f.instructor.id, sessionDate: new Date(localStart.toISOString().slice(0,10)),
+      startTime: localStart.toISOString().slice(11,16), endTime: localEnd.toISOString().slice(11,16), timeZone: offset?'Etc/GMT+12':'UTC', startsAt: new Date(starts), endsAt: new Date(Date.parse(starts)+3600000), status: cancelled ? 'CANCELLED' : 'SCHEDULED' } });
     if (sheetStatus) {
       const sh = await p.attendanceSheet.create({ data: { organizationId: f.org.id, classGroupId: f.group.id, classSessionId: s.id, rosterSnapshottedAt: new Date(), status: sheetStatus, submittedAt: sheetStatus === 'SUBMITTED' ? new Date() : null } });
       for (const { s: participant, mark } of marks) await p.attendanceRecord.create({ data: { organizationId: f.org.id, classGroupId: f.group.id, classSessionId: s.id, attendanceSheetId: sh.id, studentId: participant.st.id, enrollmentId: participant.en.id, status: mark } });

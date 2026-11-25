@@ -18,8 +18,8 @@ export class AttendanceParticipationService {
     const [schema] = await tx.$queryRaw<Array<{ ready: boolean; bookingsReady: boolean }>>`SELECT to_regclass('public.make_up_attendance_records') IS NOT NULL ready, to_regclass('public.make_up_bookings') IS NOT NULL AS "bookingsReady"`;
     const regular = sheet.status === 'SUBMITTED' ? [] : await this.resolver.resolve(tx, org, session.classGroupId, session.startsAt, session.id);
     const saved = await tx.attendanceRecord.findMany({ where: { organizationId: org, attendanceSheetId: sheet.id }, select: { studentId: true, enrollmentId: true } });
-    const bookings = schema.bookingsReady ? await tx.$queryRaw<Array<{ id: string; studentId: string }>>`
-      SELECT b.id,b.student_id AS "studentId" FROM make_up_bookings b
+    const bookings = schema.bookingsReady ? await tx.$queryRaw<Array<{ id: string; studentId: string;regularEnrollmentId:string|null }>>`
+      SELECT b.id,b.student_id AS "studentId",b.regular_enrollment_id AS "regularEnrollmentId" FROM make_up_bookings b
       WHERE b.organization_id=${org}::uuid AND b.status='CONFIRMED'
       AND b.destination_class_group_id=${session.classGroupId}::uuid
       AND make_up_current_session(b.occurrence_root_session_id,b.organization_id,b.destination_class_group_id)=${session.id}::uuid
@@ -33,10 +33,10 @@ export class AttendanceParticipationService {
     const conflicts = saved.filter(r => sheet.status !== 'SUBMITTED' && !regular.some(e => e.studentId === r.studentId && e.id === r.enrollmentId))
       .map(r => ({ reasonCode: 'HISTORICAL_ENROLLMENT_CONFLICT', studentId: r.studentId, message: 'A saved enrollment identity no longer matches this session roster. Manual review is required; no saved record was replaced.' }));
     const regularStudents = new Set([...regular.map(e => e.studentId), ...saved.map(e => e.studentId)]);
-    for (const b of bookings) if (regularStudents.has(b.studentId) || bookings.filter(other => other.studentId === b.studentId).length > 1) conflicts.push({ reasonCode: 'DUPLICATE_PARTICIPATION', studentId: b.studentId, message: 'This student has both regular enrollment and a make-up booking. Resolve the participation conflict before continuing.' });
+    for (const b of bookings) if ((regularStudents.has(b.studentId)&&!b.regularEnrollmentId) || bookings.filter(other => other.studentId === b.studentId).length > 1) conflicts.push({ reasonCode: 'DUPLICATE_PARTICIPATION', studentId: b.studentId, message: 'This student has both regular enrollment and a make-up booking. Resolve the participation conflict before continuing.' });
     const keys = [...regular.map(e => 'REGULAR_ENROLLMENT:' + e.id), ...bookings.map(b => 'MAKE_UP_BOOKING:' + b.id)].sort();
     const rosterVersion = createHash('sha256').update(JSON.stringify({ session: session.id, startsAt: session.startsAt.toISOString(), keys })).digest('hex');
-    const savedKeys = [...saved.map(r => 'REGULAR_ENROLLMENT:' + r.enrollmentId), ...makeUp.filter(m => m.active).map(m => 'MAKE_UP_BOOKING:' + m.bookingId)].sort();
+    const savedKeys = [...saved.map(r => 'REGULAR_ENROLLMENT:' + r.enrollmentId), ...makeUp.filter(m => m.active).map(m => 'MAKE_UP_BOOKING:' + m.bookingId),...bookings.filter(b=>b.regularEnrollmentId&&saved.some(r=>r.enrollmentId===b.regularEnrollmentId&&r.studentId===b.studentId)).map(b=>'MAKE_UP_BOOKING:'+b.id)].sort();
     return { ready: schema.ready, regular, bookings, makeUp, conflicts, rosterVersion, rosterChanged: JSON.stringify(keys) !== JSON.stringify(savedKeys) };
   }
 
@@ -68,7 +68,7 @@ export class AttendanceParticipationService {
       await tx.attendanceRecord.create({ data: { organizationId: org, attendanceSheetId: sheet.id, classSessionId: session.id, classGroupId: session.classGroupId, studentId: e.studentId, enrollmentId: e.id } });
       changed = true;
     }
-    for (const b of state.bookings.filter(b => !state.makeUp.some(r => r.bookingId === b.id))) {
+    for (const b of state.bookings.filter(b => !b.regularEnrollmentId&&!state.makeUp.some(r => r.bookingId === b.id))) {
       const id = randomUUID();
       await tx.$executeRaw`INSERT INTO make_up_attendance_records(id,organization_id,attendance_sheet_id,class_session_id,class_group_id,student_id,booking_id)
        VALUES(${id}::uuid,${org}::uuid,${sheet.id}::uuid,${session.id}::uuid,${session.classGroupId}::uuid,${b.studentId}::uuid,${b.id}::uuid)`;

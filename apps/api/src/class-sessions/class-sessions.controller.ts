@@ -44,6 +44,9 @@ export class ClassSessionsController {
     return this.classSessionsService.updateAttendance(id, dto, this.bookingAdmin.permits(req));
   }
 
+  @Post(':id/attendance/reconcile-credits')
+  reconcileCredits(@Param('id',new ParseUUIDPipe())id:string,@Body()dto:UpdateAttendanceDto,@Req()req:Request){return this.classSessionsService.reconcileAttendanceCredits(id,dto,this.bookingAdmin.permits(req));}
+
   @Post(':id/attendance/submit')
   submitAttendance(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: AttendanceVersionDto, @Req() req: Request) {
     return this.classSessionsService.submitAttendance(id, dto, this.bookingAdmin.permits(req));

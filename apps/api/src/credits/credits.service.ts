@@ -93,7 +93,9 @@ export class CreditsService {
       const [totals] = await tx.$queryRaw<Array<{ totalIssued: number; totalExpired: number; totalRevoked: number; availableQuantity: number; expiryPostingPendingCount: number; totalConsumed: number; totalForfeited: number }>>(Prisma.sql`${creditStateSql(org, asOf, student.id)}
         SELECT COALESCE(sum(issued),0)::int AS "totalIssued",
           COALESCE(sum(CASE WHEN status='EXPIRED' THEN issued-revoked ELSE 0 END),0)::int AS "totalExpired",
-          COALESCE(sum(revoked),0)::int AS "totalRevoked", COALESCE(sum(available),0)::int AS "availableQuantity",
+          COALESCE(sum(revoked),0)::int AS "totalRevoked", (COALESCE(sum(available),0)-make_up_outstanding_debt(${org}::uuid,${student.id}::uuid,${asOf}::timestamptz))::int AS "availableQuantity",
+          make_up_outstanding_debt(${org}::uuid,${student.id}::uuid,${asOf}::timestamptz)::int AS "outstandingDebt",
+          COALESCE(sum(account_debits),0)::int AS "totalAccountDebits", COALESCE(sum(debt_offset),0)::int AS "totalDebtOffsets",
           count(*) FILTER (WHERE pending)::int AS "expiryPostingPendingCount", COALESCE(sum(consumed-restored-forfeited),0)::int AS "totalConsumed", COALESCE(sum(forfeited),0)::int AS "totalForfeited" FROM credit_state`);
       return { studentId: student.id, organizationId: org, asOf, ...totals };
     });
@@ -160,7 +162,7 @@ export class CreditsService {
       if (outstanding > 0) throw conflict('CREDIT_CONSUMED', 'This credit funds a confirmed booking and cannot be expired or revoked.');
       const terminal = credit.transactions.find(t => ['EXPIRE','REVOKE','FORFEIT'].includes(String(t.transactionType)));
       if (terminal) throw conflict(terminal.transactionType === 'EXPIRE' ? 'CREDIT_ALREADY_EXPIRED' : String(terminal.transactionType) === 'FORFEIT' ? 'CREDIT_FORFEITED' : 'CREDIT_ALREADY_REVOKED', 'This credit already has a terminal ledger entry.');
-      const quantity = credit.transactions.reduce((balance, t) => balance + (['ISSUE','RESTORE'].includes(String(t.transactionType)) ? t.quantity : String(t.transactionType) === 'FORFEIT' ? 0 : -t.quantity), 0);
+      const quantity = credit.transactions.reduce((balance, t) => balance + (['ISSUE','RESTORE'].includes(String(t.transactionType)) ? t.quantity : ['FORFEIT','ACCOUNT_DEBIT'].includes(String(t.transactionType)) ? 0 : -t.quantity), 0);
       if (quantity <= 0) throw conflict('CREDIT_NOT_AVAILABLE', 'No unused credit quantity remains.');
       let transaction;
       try {

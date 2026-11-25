@@ -47,6 +47,7 @@ function mockApi(initial: Snapshot = createSnapshot(), options: {
   initialize?: Snapshot;
   patch?: (body: Updates, call: number) => Response | Promise<Response>;
   submit?: () => Response | Promise<Response>;
+  reconcile?: () => Response | Promise<Response>;
 } = {}) {
   let saved = initial;
   const requests: { url: string; init?: RequestInit }[] = [];
@@ -55,6 +56,7 @@ function mockApi(initial: Snapshot = createSnapshot(), options: {
     const url = String(input); requests.push({ url, init });
     if (url.endsWith('/attendance') && (!init?.method || init.method === 'GET')) return ok(saved);
     if (url.endsWith('/attendance/initialize')) { saved = options.initialize ?? createSnapshot({ records: [null] }); return ok(saved); }
+    if(url.endsWith('/attendance/reconcile-credits'))return options.reconcile?options.reconcile():fail('Reconciliation disabled',403);
     if (url.endsWith('/attendance/submit')) {
       if (options.submit) return options.submit();
       saved = { ...saved, sheet: { ...saved.sheet!, status: 'SUBMITTED', submittedAt: '2030-01-07T20:00:00.000Z' } };
@@ -340,7 +342,7 @@ describe('Booking-linked attendance workspace', () => {
     const base=createSnapshot({records:[null]});
     const snapshot: Snapshot={...base,rosterVersion:'a'.repeat(64),participationCounts:{regular:0,makeUp:1},records:base.records.map(r=>({...r,enrollmentId:null,bookingId:'booking-1',participantType:'MAKE_UP_BOOKING',participantKey:'MAKE_UP_BOOKING:booking-1'}))};
     const api=mockApi(snapshot);render(<ClassSessionAttendance sessionId="session-1" />);await ready();
-    expect(screen.getByText('Make-up booking')).toBeTruthy();expect(screen.getByText('0 regular · 1 make-up participants')).toBeTruthy();
+    expect(screen.getByText('Make-up booking')).toBeTruthy();expect(screen.getByText('0 regular · 1 additional make-up participants')).toBeTruthy();
     mark('Present');await saved();
     expect(JSON.parse(String(api.patches()[0].init?.body))).toEqual({updates:[{recordId:'record-1',status:'PRESENT'}],rosterVersion:'a'.repeat(64),expectedRevision:0});
   });
@@ -380,4 +382,10 @@ describe('Mixed booking and regular roster presentation',()=>{
  it('shows both source labels while retaining all four status controls',async()=>{
   const base=createSnapshot({records:[null,null]});const snapshot:Snapshot={...base,rosterVersion:'a'.repeat(64),participationCounts:{regular:1,makeUp:1},records:base.records.map((r,i)=>i?{...r,enrollmentId:null,bookingId:'booking-1',participantType:'MAKE_UP_BOOKING'}:{...r,participantType:'REGULAR_ENROLLMENT'})};mockApi(snapshot);render(<ClassSessionAttendance sessionId="session-1"/>);await ready();expect(screen.getByText('Enrollment record preserved')).toBeTruthy();expect(screen.getByText('Make-up booking',{exact:true})).toBeTruthy();expect(screen.getAllByRole('radio')).toHaveLength(8);expect(submitButton()).toHaveProperty('disabled',true);
  });
+});
+
+describe('Inline attendance make-up effects',()=>{
+ it('shows the persisted issuance confirmation and credit link after autosave without a notice form',async()=>{const initial=createSnapshot({records:[null]});const saved:Snapshot={...createSnapshot({records:['ABSENT']}),records:createSnapshot({records:['ABSENT']}).records.map(r=>({...r,makeUpCredit:{message:'Absent recorded. One make-up credit issued.',creditId:'credit-1',status:'PENDING'}}))};mockApi(initial,{patch:()=>ok(saved)});render(<ClassSessionAttendance sessionId="session-1"/>);await screen.findByRole('radiogroup');await userEvent.click(screen.getByRole('radio',{name:'Absent'}));await screen.findByText('Absent recorded. One make-up credit issued.');expect(screen.getByRole('link',{name:/Make-up credit details/}).getAttribute('href')).toBe('/make-up-credits/credit-1');expect(screen.queryByText('Record absence')).toBeNull();});
+ it('reconciles an existing Absent record inline with revision and roster IDs without changing attendance',async()=>{const snap:Snapshot={...createSnapshot({records:['ABSENT']}),rosterVersion:'a'.repeat(64),records:createSnapshot({records:['ABSENT']}).records.map(r=>({...r,makeUpCredit:{canReconcile:true,message:'Saved absence has not been evaluated.'}}))};const saved:Snapshot={...snap,records:snap.records.map(r=>({...r,makeUpCredit:{message:'Absent recorded. One make-up credit issued.',creditId:'credit-1',canReconcile:false}}))};const api=mockApi(snap,{reconcile:()=>ok(saved)});render(<ClassSessionAttendance sessionId="session-1"/>);await userEvent.click(await screen.findByRole('button',{name:'Reconcile saved absence'}));await screen.findByText('Absent recorded. One make-up credit issued.');expect(api.patches()).toHaveLength(0);const request=api.requests.find(r=>r.url.endsWith('/reconcile-credits'));expect(JSON.parse(String(request?.init?.body))).toMatchObject({updates:[{recordId:'record-1',status:'ABSENT'}],expectedRevision:0,rosterVersion:'a'.repeat(64)});expect(screen.getByRole('radio',{name:'Absent'}).getAttribute('aria-checked')).toBe('true');});
+ it('shows a blocked reconciliation inline while preserving the existing attendance context',async()=>{const snap:Snapshot={...createSnapshot({records:['ABSENT']}),records:createSnapshot({records:['ABSENT']}).records.map(r=>({...r,makeUpCredit:{canReconcile:true,message:'Saved absence has not been evaluated.'}}))};mockApi(snap,{reconcile:()=>fail('Reconciliation requires explicitly enabled administration.',403)});render(<ClassSessionAttendance sessionId="session-1"/>);await userEvent.click(await screen.findByRole('button',{name:'Reconcile saved absence'}));await screen.findByText('Reconciliation requires explicitly enabled administration.');expect(screen.getByRole('radio',{name:'Absent'}).getAttribute('aria-checked')).toBe('true');expect(screen.getByRole('button',{name:'Reconcile saved absence'})).toBeTruthy();});
 });

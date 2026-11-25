@@ -1,3 +1,4 @@
+import {provisionIssuanceRule} from '../credit-policies/automatic-issuance';
 import { ConflictException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { CreateAbsencePolicyDto } from './dto/absence.dto';
@@ -10,7 +11,7 @@ export class AbsencePolicyService {
     // Only called by the explicit record-absence command, never by GET/startup.
     return tx.organizationMakeUpPolicyVersion.create({data:{organizationId,version:1,effectiveFrom:now,minimumNoticeHours:24,eligibleAbsenceStatuses:['ABSENT','EXCUSED']}});
   }
-  async append(tx:Prisma.TransactionClient,organizationId:string,dto:CreateAbsencePolicyDto) {
+  async append(tx:Prisma.TransactionClient,organizationId:string,dto:CreateAbsencePolicyDto, noticeOptions:Parameters<typeof provisionIssuanceRule>[3]={}) {
     const creditRules = { ...(dto.creditsEnabled !== undefined ? { creditsEnabled: dto.creditsEnabled } : {}), ...(dto.creditQuantity !== undefined ? { creditQuantity: dto.creditQuantity } : {}), ...(dto.creditLifetimeDays !== undefined ? { creditLifetimeDays: dto.creditLifetimeDays } : {}) };
     const sameCredits = (p: { creditsEnabled?: boolean | null; creditQuantity?: number | null; creditLifetimeDays?: number | null }) => Object.entries(creditRules).every(([key,value])=>p[key as keyof typeof p]===value);
     const start=new Date(dto.effectiveFrom);
@@ -21,6 +22,7 @@ export class AbsencePolicyService {
     if(latest&&sameCredits(latest)&&start.getTime()===latest.effectiveFrom.getTime()&&latest.minimumNoticeHours===dto.minimumNoticeHours&&[...latest.eligibleAbsenceStatuses].sort().join()=== [...dto.eligibleAbsenceStatuses].sort().join())return latest;
     if(latest&&start<=latest.effectiveFrom)throw new ConflictException({message:'Another policy is already scheduled at or after this time. Edit that scheduled policy, or choose a time after it.',reasonCode:'OVERLAPPING_POLICY'});
     if(latest&&latest.effectiveTo===null)await tx.organizationMakeUpPolicyVersion.update({where:{id:latest.id,organizationId},data:{effectiveTo:start}});
-    return tx.organizationMakeUpPolicyVersion.create({data:{...creditRules,organizationId,version:((await tx.organizationMakeUpPolicyVersion.aggregate({where:{organizationId},_max:{version:true}}))._max.version??0)+1,effectiveFrom:start,minimumNoticeHours:dto.minimumNoticeHours,eligibleAbsenceStatuses:dto.eligibleAbsenceStatuses}});
+    const created=await tx.organizationMakeUpPolicyVersion.create({data:{...creditRules,organizationId,version:((await tx.organizationMakeUpPolicyVersion.aggregate({where:{organizationId},_max:{version:true}}))._max.version??0)+1,effectiveFrom:start,minimumNoticeHours:dto.minimumNoticeHours,eligibleAbsenceStatuses:dto.eligibleAbsenceStatuses}});
+    await provisionIssuanceRule(tx,organizationId,created,noticeOptions);return created;
   }
 }

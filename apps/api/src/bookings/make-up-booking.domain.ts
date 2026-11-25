@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 // Foundation commands only: caller must supply one interactive transaction and trusted
 // organization context. API callers must establish their authorization boundary first.
 export type BookingTransaction = Pick<Prisma.TransactionClient, '$queryRaw' | '$executeRaw' | '$executeRawUnsafe'>;
-export type ConfirmBooking = { creditId: string; sessionId: string; compatibilityId: string; idempotencyKey: string };
+export type ConfirmBooking = { creditId: string; sessionId: string; compatibilityId: string|null; idempotencyKey: string };
 export type CancelBooking = { bookingId: string; kind: 'STUDENT' | 'PROVIDER'; reason: string; idempotencyKey: string };
 type Receipt = { id: string; booking_id: string; event_type: string; occurred_at: Date; command_fingerprint: string; evidence: unknown };
 const uuid = (value: string) => value.toLowerCase();
@@ -29,7 +29,7 @@ async function receipt(tx: BookingTransaction, org: string, event: string, dupli
   return { event: result, duplicate };
 }
 export async function confirmMakeUpBooking(tx: BookingTransaction, org: string, input: ConfirmBooking) {
-  const command = { operation: 'CONFIRM', org: uuid(org), creditId: uuid(input.creditId), sessionId: uuid(input.sessionId), compatibilityId: uuid(input.compatibilityId) }, hash = fingerprint(command);
+  const command = { operation: 'CONFIRM', org: uuid(org), creditId: uuid(input.creditId), sessionId: uuid(input.sessionId), compatibilityId: input.compatibilityId?uuid(input.compatibilityId):null }, hash = fingerprint(command);
   await tx.$queryRaw`SELECT id FROM organizations WHERE id=${org}::uuid FOR UPDATE`;
   const prior = await replay(tx,org,input.idempotencyKey,hash); if (prior) return { event: prior, duplicate: true };
   const [c] = await tx.$queryRaw<Array<{ student_id: string; class_group_id: string }>>`SELECT student_id,class_group_id FROM make_up_credits WHERE id=${input.creditId}::uuid AND organization_id=${org}::uuid`;

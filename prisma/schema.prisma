@@ -8,6 +8,8 @@ datasource db {
 }
 
 model Organization {
+  acceptMakeUpBookingsByDefault Boolean @default(false) @map("accept_make_up_bookings_by_default")
+  makeUpEligibilityCriteria String[] @default(["SAME_CLASS_GROUP"]) @map("make_up_eligibility_criteria")
   recurringCreationCommands RecurringScheduleCreationCommand[]
 
   groupPolicyVersions   ClassGroupMakeUpPolicyVersion[]
@@ -314,6 +316,7 @@ model RecurringSchedulePause {
 }
 
 model ClassSession {
+  acceptMakeUpBookings Boolean @default(false) @map("accept_make_up_bookings")
   location String?
   capacityLimit Int? @map("capacity_limit")
   attendanceSectionId String? @map("attendance_section_id") @db.Uuid
@@ -654,6 +657,8 @@ model AbsenceMakeUpEvent {
 }
 
 enum CreditTransactionType {
+  ACCOUNT_DEBIT
+  DEBT_OFFSET
   ISSUE
   EXPIRE
   REVOKE
@@ -717,6 +722,10 @@ model MakeUpCredit {
 }
 
 model CreditTransaction {
+  refundEventId String? @map("refund_event_id") @db.Uuid
+  accountBookingId String? @map("account_booking_id") @db.Uuid
+  settlesDebitId String? @map("settles_debit_id") @db.Uuid
+  attendanceEventId String? @map("attendance_event_id") @db.Uuid
   bookingId          String?               @map("booking_id") @db.Uuid
   bookingEventId     String?               @map("booking_event_id") @db.Uuid
   consumptionId      String?               @map("consumption_id") @db.Uuid
@@ -778,13 +787,14 @@ model ClassGroupMakeUpCompatibility {
 }
 
 model MakeUpBooking {
+  regularEnrollmentId String? @map("regular_enrollment_id") @db.Uuid
   id                      String                        @id @default(uuid()) @db.Uuid
   organizationId          String                        @map("organization_id") @db.Uuid
   studentId               String                        @map("student_id") @db.Uuid
   creditId                String                        @map("credit_id") @db.Uuid
   sourceClassGroupId      String                        @map("source_class_group_id") @db.Uuid
   destinationClassGroupId String                        @map("destination_class_group_id") @db.Uuid
-  compatibilityId         String                        @map("compatibility_id") @db.Uuid
+  compatibilityId         String?                        @map("compatibility_id") @db.Uuid
   confirmedSessionId      String                        @map("confirmed_session_id") @db.Uuid
   occurrenceRootSessionId String                        @default(dbgenerated()) @map("occurrence_root_session_id") @db.Uuid
   recurringScheduleId     String?                       @map("recurring_schedule_id") @db.Uuid
@@ -800,7 +810,7 @@ model MakeUpBooking {
   student                 Student                       @relation(fields: [studentId, organizationId], references: [id, organizationId], onDelete: Restrict)
   credit                  MakeUpCredit                  @relation(fields: [creditId, organizationId, studentId, sourceClassGroupId], references: [id, organizationId, studentId, classGroupId], onDelete: Restrict)
   destinationClassGroup   ClassGroup                    @relation(fields: [destinationClassGroupId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  compatibility           ClassGroupMakeUpCompatibility @relation(fields: [compatibilityId, organizationId, sourceClassGroupId, destinationClassGroupId], references: [id, organizationId, sourceClassGroupId, destinationClassGroupId], onDelete: Restrict)
+  compatibility           ClassGroupMakeUpCompatibility? @relation(fields: [compatibilityId, organizationId, sourceClassGroupId, destinationClassGroupId], references: [id, organizationId, sourceClassGroupId, destinationClassGroupId], onDelete: Restrict)
   confirmedSession        ClassSession                  @relation("MakeUpConfirmedSession", fields: [confirmedSessionId, organizationId, destinationClassGroupId], references: [id, organizationId, classGroupId], onDelete: Restrict)
   occurrenceRootSession   ClassSession                  @relation("MakeUpRootSession", fields: [occurrenceRootSessionId, organizationId, destinationClassGroupId], references: [id, organizationId, classGroupId], onDelete: Restrict)
   events                  MakeUpBookingEvent[]

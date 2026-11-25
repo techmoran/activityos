@@ -12,7 +12,7 @@ import { LookupSelect } from './lookup-select';
 import { ApiError, apiRequest, jsonBody, type ClassGroup, type Instructor } from '@/lib/management-api';
 
 type SessionStatus = 'SCHEDULED' | 'CANCELLED' | 'COMPLETED' | 'PROJECTED';
-type Session = { location?:string|null;capacityLimit?:number|null;
+type Session = { acceptMakeUpBookings?:boolean;location?:string|null;capacityLimit?:number|null;
   id: string; attendanceSectionId?:string|null; attendanceSectionName?:string; entryType: 'PERSISTED'; classGroupId: string; instructorId: string; sessionDate: string;
   startTime: string; endTime: string; timeZone: string; startsAt: string; endsAt: string;
   status: SessionStatus; cancellationReason: string | null;
@@ -70,7 +70,7 @@ type CalendarDiagnosticItem = {
 type View = 'week' | 'list';
 type Dialog = 'create' | 'edit' | 'reschedule' | 'cancel' | 'details' | 'projection-details' | 'materialize' | null;
 
-const EMPTY_FORM = { location:'',capacityLimit:'',attendanceSectionId: '', sessionDate: '', startTime: '17:00', endTime: '18:00', classGroupId: '', instructorId: '', ambiguousTimeResolution: '' };
+const EMPTY_FORM = { acceptMakeUpBookings:false,location:'',capacityLimit:'',attendanceSectionId: '', sessionDate: '', startTime: '17:00', endTime: '18:00', classGroupId: '', instructorId: '', ambiguousTimeResolution: '' };
 
 function localDateInZone(timeZone: string) {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -324,7 +324,7 @@ export function ClassSessionsCalendar() {
 
   function openSessionForm(mode: 'edit' | 'reschedule') {
     if (!selected) return;
-    setForm({location:selected.location??'',capacityLimit:selected.capacityLimit?.toString()??'', attendanceSectionId:selected.attendanceSectionId??'', sessionDate: selected.sessionDate, startTime: selected.startTime, endTime: selected.endTime, classGroupId: selected.classGroupId, instructorId: selected.instructorId, ambiguousTimeResolution: '' });
+    setForm({acceptMakeUpBookings:selected.acceptMakeUpBookings??false,location:selected.location??'',capacityLimit:selected.capacityLimit?.toString()??'', attendanceSectionId:selected.attendanceSectionId??'', sessionDate: selected.sessionDate, startTime: selected.startTime, endTime: selected.endTime, classGroupId: selected.classGroupId, instructorId: selected.instructorId, ambiguousTimeResolution: '' });
     setError(''); setSuccess(''); setDialog(mode);
   }
   function changeForm(key: keyof typeof EMPTY_FORM, value: string) {
@@ -337,7 +337,7 @@ export function ClassSessionsCalendar() {
     sessionSaveLock.current = true;
     setBusy(true); setError(''); setSuccess('');
     try {
-      const body = { ...(dialog==='edit'&&form.location!==(selected?.location??'')?{location:form.location}:{}),...(dialog==='edit'&&form.capacityLimit!==(selected?.capacityLimit?.toString()??'')?{capacityLimit:form.capacityLimit?Number(form.capacityLimit):null}:{}),...(dialog!=='reschedule'&&(form.attendanceSectionId||selected?.attendanceSectionId)?{attendanceSectionId:form.attendanceSectionId||null}:{}), sessionDate: form.sessionDate, startTime: form.startTime, endTime: form.endTime, instructorId: form.instructorId, ...(form.ambiguousTimeResolution ? { ambiguousTimeResolution: form.ambiguousTimeResolution } : {}) };
+      const body = { ...(dialog==='edit'&&form.acceptMakeUpBookings!==(selected?.acceptMakeUpBookings??false)?{acceptMakeUpBookings:form.acceptMakeUpBookings}:{}),...(dialog==='edit'&&form.location!==(selected?.location??'')?{location:form.location}:{}),...(dialog==='edit'&&form.capacityLimit!==(selected?.capacityLimit?.toString()??'')?{capacityLimit:form.capacityLimit?Number(form.capacityLimit):null}:{}),...(dialog!=='reschedule'&&(form.attendanceSectionId||selected?.attendanceSectionId)?{attendanceSectionId:form.attendanceSectionId||null}:{}), sessionDate: form.sessionDate, startTime: form.startTime, endTime: form.endTime, instructorId: form.instructorId, ...(form.ambiguousTimeResolution ? { ambiguousTimeResolution: form.ambiguousTimeResolution } : {}) };
       if (selected && dialog === 'edit') {
         await apiRequest<Session>(`/class-sessions/${selected.id}`, { method: 'PATCH', ...jsonBody(body) });
       } else if (selected && dialog === 'reschedule') {
@@ -400,7 +400,7 @@ export function ClassSessionsCalendar() {
           </li>)}
         </ul>}
       </section>
-      {loading ? <div className="panel session-loading"><LoaderCircle className="spin" size={19} /> Loading calendar…</div> : view === 'week' ? <WeekCalendar dates={dates} sessions={sessions} timeZone={timeZone} onOpen={openEntryDetails} onCreate={openCreate} /> : <SessionList sessions={sessions} timeZone={timeZone} onOpen={openEntryDetails} onEdit={(session) => { setSelected(session); setSelectedProjection(null); setDialog('edit'); setForm({location:session.location??'',capacityLimit:session.capacityLimit?.toString()??'', attendanceSectionId:session.attendanceSectionId??'', sessionDate: session.sessionDate, startTime: session.startTime, endTime: session.endTime, classGroupId: session.classGroupId, instructorId: session.instructorId, ambiguousTimeResolution: '' }); }} onCancel={(session) => { setSelected(session); setSelectedProjection(null); setCancelReason(''); setError(''); setDialog('cancel'); }} />}
+      {loading ? <div className="panel session-loading"><LoaderCircle className="spin" size={19} /> Loading calendar…</div> : view === 'week' ? <WeekCalendar dates={dates} sessions={sessions} timeZone={timeZone} onOpen={openEntryDetails} onCreate={openCreate} /> : <SessionList sessions={sessions} timeZone={timeZone} onOpen={openEntryDetails} onEdit={(session) => { setSelected(session); setSelectedProjection(null); setDialog('edit'); setForm({acceptMakeUpBookings:session.acceptMakeUpBookings??false,location:session.location??'',capacityLimit:session.capacityLimit?.toString()??'', attendanceSectionId:session.attendanceSectionId??'', sessionDate: session.sessionDate, startTime: session.startTime, endTime: session.endTime, classGroupId: session.classGroupId, instructorId: session.instructorId, ambiguousTimeResolution: '' }); }} onCancel={(session) => { setSelected(session); setSelectedProjection(null); setCancelReason(''); setError(''); setDialog('cancel'); }} />}
       <footer className="sessions-footer">{sessions.length} timetable entr{sessions.length === 1 ? 'y' : 'ies'} in this week · Organization timezone: {timeZone}</footer>
     </section>
 
@@ -431,7 +431,7 @@ export function ClassSessionsCalendar() {
           <form className="management-form session-form" onSubmit={saveSession}>
 
             {form.classGroupId&&dialog!=='reschedule'&&<LookupSelect<{id:string;name:string}> label="Attendance section" endpoint={`/class-groups/${form.classGroupId}/attendance-sections`} value={form.attendanceSectionId} onChange={id=>changeForm('attendanceSectionId',id)} renderOption={s=>s.name} placeholder="Optional; blank retains legacy group-wide roster"/>}<div className="form-grid"><label>Date<input required type="date" value={form.sessionDate} onChange={(event) => changeForm('sessionDate', event.target.value)} /></label><LookupSelect<Instructor> endpoint="/instructors/lookup" label="Instructor" required status="ALL" value={form.instructorId} selectedOption={visibleInstructors.find((instructor) => instructor.id === form.instructorId) ?? (selected?.instructorId === form.instructorId ? { ...selected.instructor, email: null, phone: null, classGroups: [] } : undefined)} onChange={(id, instructor) => { if (instructor) setInstructors((current) => current.some((item) => item.id === instructor.id) ? current : [...current, instructor]); changeForm('instructorId', id); }} renderOption={(instructor) => `${instructor.firstName} ${instructor.lastName}${instructor.status === 'INACTIVE' ? ' (inactive)' : ''}`} placeholder="Search instructors" /><label>Starts at<input required type="time" value={form.startTime} onChange={(event) => changeForm('startTime', event.target.value)} /></label><label>Ends at<input required type="time" value={form.endTime} onChange={(event) => changeForm('endTime', event.target.value)} /></label></div>
-            {dialog==='edit'&&<div className="form-grid"><label>Location<input aria-label="Edit session location" maxLength={200} value={form.location} onChange={e=>changeForm('location',e.target.value)}/></label><label>Session capacity<input aria-label="Edit session capacity" type="number" min={1} value={form.capacityLimit} onChange={e=>changeForm('capacityLimit',e.target.value)}/></label></div>}
+            {dialog==='edit'&&<label className="scheduling-checkbox"><input type="checkbox" checked={form.acceptMakeUpBookings} onChange={e=>setForm(current=>({...current,acceptMakeUpBookings:e.target.checked}))}/>Accept make-up bookings</label>}{dialog==='edit'&&<div className="form-grid"><label>Location<input aria-label="Edit session location" maxLength={200} value={form.location} onChange={e=>changeForm('location',e.target.value)}/></label><label>Session capacity<input aria-label="Edit session capacity" type="number" min={1} value={form.capacityLimit} onChange={e=>changeForm('capacityLimit',e.target.value)}/></label></div>}
             <label>DST repeated time<select value={form.ambiguousTimeResolution} onChange={(event) => changeForm('ambiguousTimeResolution', event.target.value)}><option value="">Use backend default; report ambiguous dates</option><option value="EARLIER">Use earlier occurrence</option><option value="LATER">Use later occurrence</option></select><small>Only applies when a local time occurs twice during the autumn clock change.</small></label>
             {error && <div className="form-error" role="alert">{error}</div>}
             <div className="modal-actions"><button type="button" className="secondary-button" disabled={busy} onClick={() => { setDialog(selected ? 'details' : null); setError(''); }}>Cancel</button><button className="primary-button" disabled={busy}>{busy ? 'Saving…' : dialog === 'reschedule' ? 'Create replacement' : 'Save session'}</button></div>

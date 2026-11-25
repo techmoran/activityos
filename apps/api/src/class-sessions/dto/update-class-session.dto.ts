@@ -1,4 +1,4 @@
-import { IsInt, IsString, Min, Max, MaxLength } from 'class-validator';
+import { IsBoolean, IsInt, IsString, Min, Max, MaxLength } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { IsEnum, IsOptional, IsUUID, Matches, ValidateIf } from 'class-validator';
 import { AmbiguousTimeResolutionDto } from './generate-class-sessions.dto';
@@ -6,6 +6,7 @@ import { AmbiguousTimeResolutionDto } from './generate-class-sessions.dto';
 const trim = ({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value;
 
 export class UpdateClassSessionDto {
+  @IsOptional() @IsBoolean() acceptMakeUpBookings?:boolean;
   @IsOptional() @IsUUID() attendanceSectionId?:string|null;
   @IsOptional() @IsString() @MaxLength(200) location?:string;
   @IsOptional() @IsInt() @Min(1) @Max(10000) capacityLimit?:number|null;

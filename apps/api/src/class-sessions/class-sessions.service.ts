@@ -1,3 +1,4 @@
+import {AttendanceCreditService} from '../attendance/attendance-credit.service';
 import {requireSectionWrites} from '../sections/sections.service';
 import { SchedulingSafetyService, schedulingTransaction, safetyEnabled } from '../class-groups/scheduling-safety.service';
 import { AttendanceParticipationService } from '../attendance/attendance-participation.service';
@@ -62,7 +63,8 @@ export class ClassSessionsService {
     @Optional() private readonly instructorAssignments?: ClassGroupInstructorAssignmentsService,
     @Optional() private readonly bookingCancellation?: BookingCancellationService,
     @Optional() private readonly attendanceParticipation?: AttendanceParticipationService,
-    @Optional() private readonly schedulingSafety?: SchedulingSafetyService
+    @Optional() private readonly schedulingSafety?: SchedulingSafetyService,
+    @Optional() private readonly attendanceCredit?: AttendanceCreditService
   ) {}
 
   async list(query: ListClassSessionsDto) {
@@ -314,6 +316,7 @@ export class ClassSessionsService {
         });
       }
 
+      if(this.attendanceCredit&&authorized&&(dto.expectedRevision===undefined||!dto.rosterVersion))throw new ConflictException('Refresh attendance before saving to obtain a current revision and roster token.');
       const recordsById = new Map(currentRecords.map((record) => [record.id, record]));
       let changedCount = participation ? await this.attendanceParticipation!.update(tx, organizationId, sheet, participation, makeUpUpdates) : 0;
       for (const item of sortedUpdates) {
@@ -323,7 +326,13 @@ export class ClassSessionsService {
           where: { id: item.recordId },
           data: { status: item.status, ...(item.status === 'LATE' ? {} : { arrivalAt: null }) }
         });
-        await tx.attendanceEvent.create({
+        let actionEvent:{id:string};
+        if(this.attendanceCredit){
+          const [event]=await tx.$queryRaw<Array<{id:string}>>`INSERT INTO attendance_events(id,organization_id,attendance_sheet_id,attendance_record_id,event_type,previous_status,new_status,actor_id,occurred_at)
+           VALUES(gen_random_uuid(),${organizationId}::uuid,${sheet.id}::uuid,${item.recordId}::uuid,${current.status===null?'MARKED':'CORRECTED'}::"AttendanceEventType",${current.status}::"AttendanceStatus",${item.status}::"AttendanceStatus",NULL,clock_timestamp()) RETURNING id`;
+          actionEvent=event;
+        }else{
+        actionEvent = await tx.attendanceEvent.create({
           data: {
             organizationId,
             attendanceSheetId: sheet.id,
@@ -334,6 +343,8 @@ export class ClassSessionsService {
             actorId: null
           }
         });
+        }
+        if(this.attendanceCredit)await this.attendanceCredit.apply(tx,organizationId,item.recordId,actionEvent.id,authorized);
         changedCount += 1;
       }
       if (changedCount) {
@@ -341,6 +352,20 @@ export class ClassSessionsService {
       }
       return { data: await this.getAttendanceSnapshot(tx, organizationId, id), changedCount };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
+  }
+
+  async reconcileAttendanceCredits(id:string,dto:UpdateAttendanceDto,authorized=false){
+    if(!authorized)throw new ForbiddenException('Make-up reconciliation requires explicitly enabled local development administration.');
+    if(new Set(dto.updates.map(u=>u.recordId)).size!==dto.updates.length||dto.updates.some(u=>u.status!=='ABSENT'))throw new BadRequestException('Select distinct saved Absent records. Reconciliation never changes attendance.');
+    const org=await this.demoOrganization.getId();return this.prisma.$transaction(async tx=>{
+      const{sheet}=await this.lockAttendanceSheetContext(tx,org,id);
+      if(dto.expectedRevision!==sheet.revision||!dto.rosterVersion)throw new ConflictException('Attendance changed. Refresh before reconciling this saved absence.');
+      const session=await tx.classSession.findFirstOrThrow({where:{id,organizationId:org}});const state=await this.attendanceParticipation!.inspect(tx,org,session,sheet);
+      if(state.conflicts.length||(sheet.status==='DRAFT'&&state.rosterChanged))throw new ConflictException('The saved regular cohort changed. Refresh and reconcile the roster before evaluating credits.');
+      if(dto.rosterVersion!==state.rosterVersion)throw new ConflictException('The roster changed. Refresh before reconciling.');
+      for(const u of dto.updates){const record=await tx.attendanceRecord.findFirst({where:{id:u.recordId,organizationId:org,attendanceSheetId:sheet.id,status:'ABSENT'}});if(!record)throw new ConflictException('Select an existing Absent regular attendance record from this sheet.');await this.attendanceCredit!.apply(tx,org,record.id,null,authorized,true);}
+      return{data:await this.getAttendanceSnapshot(tx,org,id)};
+    },{isolationLevel:Prisma.TransactionIsolationLevel.ReadCommitted});
   }
 
   async submitAttendance(id: string, dto: AttendanceVersionDto = {}, authorized = false) {
@@ -365,6 +390,7 @@ export class ClassSessionsService {
           fields: { status: `Mark all ${unmarkedCount} remaining roster record(s) before submitting.` }
         });
       }
+      if(authorized)await tx.$executeRaw`SELECT set_config('activityos.attendance_credit_authorized','on',true)`;
       const submittedAt = new Date();
       await tx.attendanceSheet.update({
         where: { id: sheet.id },
@@ -403,7 +429,7 @@ export class ClassSessionsService {
 
       const created = await tx.classSession.create({
         data: {
-          organizationId, classGroupId: group.id, instructorId: dto.instructorId, attendanceSectionId:dto.attendanceSectionId, location:dto.location?.trim()||null, capacityLimit:dto.capacityLimit,
+          organizationId, acceptMakeUpBookings:dto.acceptMakeUpBookings??(await tx.organization.findUniqueOrThrow({where:{id:organizationId},select:{acceptMakeUpBookingsByDefault:true}})).acceptMakeUpBookingsByDefault, classGroupId: group.id, instructorId: dto.instructorId, attendanceSectionId:dto.attendanceSectionId, location:dto.location?.trim()||null, capacityLimit:dto.capacityLimit,
           recurringScheduleId: null, sessionDate: this.calendarDate(dto.sessionDate),
           startTime: dto.startTime, endTime: dto.endTime, timeZone,
           startsAt: interval.startsAt, endsAt: interval.endsAt, status: 'SCHEDULED'
@@ -458,6 +484,7 @@ export class ClassSessionsService {
         excludeSessionId: session.id, excludeScheduleId: session.recurringScheduleId ?? undefined
       });
       const updated = await this.updateLockedSession(tx, organizationId, session.id, {
+          ...(dto.acceptMakeUpBookings !== undefined ? {acceptMakeUpBookings:dto.acceptMakeUpBookings}:{}),
           ...(dto.attendanceSectionId !== undefined ? { attendanceSectionId:dto.attendanceSectionId } : {}),
           ...(dto.location!==undefined?{location:dto.location?.trim()||null}:{}),
           ...(dto.capacityLimit!==undefined?{capacityLimit:dto.capacityLimit}:{}),
@@ -545,7 +572,7 @@ export class ClassSessionsService {
       const replacement = await tx.classSession.create({
         data: {
           organizationId, classGroupId: original.classGroupId, instructorId: replacementInstructorId,
-          location:original.location,capacityLimit:original.capacityLimit,
+          location:original.location,capacityLimit:original.capacityLimit,acceptMakeUpBookings:original.acceptMakeUpBookings,
           recurringScheduleId: null, sessionDate: this.calendarDate(dto.sessionDate),
           startTime: dto.startTime, endTime: dto.endTime, timeZone,
           startsAt: interval.startsAt, endsAt: interval.endsAt, status: 'SCHEDULED',
@@ -622,7 +649,7 @@ export class ClassSessionsService {
           if (instructors.get(occurrence.instructorId) !== 'ACTIVE') this.materializationConflict('INACTIVE_ASSIGNED_INSTRUCTOR', 'The effective instructor is no longer active. Refresh the calendar.');
           await this.assertNoMaterializationConflict(tx, organizationId, occurrence);
           const created = await tx.classSession.create({ data: {
-            organizationId, classGroupId, recurringScheduleId: scheduleId,
+            organizationId, acceptMakeUpBookings:(await tx.organization.findUniqueOrThrow({where:{id:organizationId},select:{acceptMakeUpBookingsByDefault:true}})).acceptMakeUpBookingsByDefault, classGroupId, recurringScheduleId: scheduleId,
             sourceOccurrenceDate: sourceDate, sessionDate: sourceDate,
             recurringScheduleVersionId: occurrence.scheduleVersionId,
             instructorId: occurrence.instructorId, instructorAssignmentId: occurrence.instructorAssignmentId,
@@ -750,7 +777,9 @@ export class ClassSessionsService {
         }
       }
     });
+    const creditStatuses=this.attendanceCredit?new Map(await Promise.all((sheet?.records??[]).map(async r=>[r.id,await this.attendanceCredit!.status(client as Prisma.TransactionClient,organizationId,r.id)]as const))):null;
     const regularRecords = (sheet?.records ?? []).map((record) => ({
+      ...(creditStatuses?{makeUpCredit:creditStatuses.get(record.id)}:{}),
       participantType: 'REGULAR_ENROLLMENT' as const,
       participantKey: 'REGULAR_ENROLLMENT:' + record.enrollmentId,
       id: record.id,
@@ -765,7 +794,7 @@ export class ClassSessionsService {
       id: r.id, participantType: 'MAKE_UP_BOOKING' as const, participantKey: 'MAKE_UP_BOOKING:' + r.bookingId,
       studentId: r.studentId, student: r.student, bookingId: r.bookingId, enrollmentId: null, status: r.status, arrivalAt: null
     }));
-    const records = [...regularRecords, ...makeUpRecords];
+    const records = [...regularRecords.map(r=>({...r,regularMakeUpBookingId:participation?.bookings.find(b=>b.studentId===r.studentId&&b.regularEnrollmentId===r.enrollmentId)?.id??null})), ...makeUpRecords];
     const marked = records.filter((record) => record.status !== null).length;
     return {
       initialized: Boolean(sheet),
@@ -800,7 +829,7 @@ export class ClassSessionsService {
       rosterChanged: sheet?.status === 'DRAFT' && (participation?.rosterChanged ?? false),
       rosterConflicts: sheet?.status === 'DRAFT' ? participation?.conflicts ?? [] : [],
       inactiveMakeUpRecords: participation?.makeUp.filter(r => !r.active) ?? [],
-      participationCounts: { regular: regularRecords.length, makeUp: makeUpRecords.length },
+      participationCounts: { regular: regularRecords.length, makeUp: makeUpRecords.length,regularSeatMakeUp:participation?.bookings.filter(b=>b.regularEnrollmentId).length??0 },
       summary: { total: records.length, marked, unmarked: records.length - marked }
     };
   }
@@ -830,6 +859,7 @@ export class ClassSessionsService {
 
   private sessionSnapshot(session: {
     attendanceSectionId?:string|null;
+    acceptMakeUpBookings?:boolean;
     location?:string|null; capacityLimit?:number|null;
     id: string;
     classGroupId: string;
@@ -847,6 +877,7 @@ export class ClassSessionsService {
   }) {
     return {
       ...(session.attendanceSectionId?{attendanceSectionId:session.attendanceSectionId}:{}),
+      acceptMakeUpBookings:session.acceptMakeUpBookings??false,
       ...(session.location?{location:session.location}:{}),...(session.capacityLimit?{capacityLimit:session.capacityLimit}:{}),
       id: session.id,
       classGroupId: session.classGroupId,

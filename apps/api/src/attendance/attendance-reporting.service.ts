@@ -100,7 +100,7 @@ export class AttendanceReportingService {
     const [counts] = await tx.$queryRaw<Array<{ presentCount: number; lateCount: number; absentCount: number; excusedCount: number; totalAttendanceRecords: number }>>`SELECT
       count(*) FILTER(WHERE m.status='PRESENT')::int AS "presentCount",count(*) FILTER(WHERE m.status='LATE')::int AS "lateCount",
       count(*) FILTER(WHERE m.status='ABSENT')::int AS "absentCount",count(*) FILTER(WHERE m.status='EXCUSED')::int AS "excusedCount",count(*)::int AS "totalAttendanceRecords"
-      FROM make_up_attendance_records m JOIN attendance_sheets sh ON sh.id=m.attendance_sheet_id AND sh.organization_id=m.organization_id
+      FROM make_up_participation_attendance m JOIN attendance_sheets sh ON sh.id=m.attendance_sheet_id AND sh.organization_id=m.organization_id
       JOIN class_sessions s ON s.id=m.class_session_id AND s.organization_id=m.organization_id
       WHERE m.organization_id=${context.organization.id}::uuid AND m.active AND sh.status='SUBMITTED' AND s.status<>'CANCELLED'
       AND s.ends_at<=${new Date(context.asOf)} AND s.starts_at>=${new Date(context.range.startsAt)} AND s.starts_at<${new Date(context.range.endsBefore)}

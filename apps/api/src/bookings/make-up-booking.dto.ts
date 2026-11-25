@@ -9,6 +9,7 @@ export class ConfirmMakeUpBookingDto {
   @IsUUID() idempotencyKey!: string;
 }
 export class EligibleMakeUpSessionsDto extends PaginationQueryDto {
+  @IsOptional() @IsIn(['credit']) range?: 'credit';
   @IsUUID() studentId!: string;
   @IsUUID() creditId!: string;
   @IsOptional() @IsDateString({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/) fromDate?: string;

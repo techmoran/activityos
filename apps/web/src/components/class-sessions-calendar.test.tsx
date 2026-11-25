@@ -243,7 +243,7 @@ describe('Calendar click-to-create', () => {
     fireEvent.submit(form); fireEvent.submit(form);
     const creates = () => api.calls.filter((c) => c.url.endsWith('/class-sessions') && c.init?.method === 'POST');
     expect(creates()).toHaveLength(1);
-    expect(JSON.parse(String(creates()[0].init?.body))).toEqual({ sessionDate: '2026-10-31', startTime: '08:00', endTime: '09:00', instructorId: group.instructorId, classGroupId: group.id });
+    expect(JSON.parse(String(creates()[0].init?.body))).toEqual({ acceptMakeUpBookings:false,sessionDate: '2026-10-31', startTime: '08:00', endTime: '09:00', instructorId: group.instructorId, classGroupId: group.id });
     await act(async () => release());
     expect(await screen.findByText('Class scheduled successfully.')).toBeTruthy();
     expect(api.requests.filter((url) => url.includes('/calendar?')).length).toBeGreaterThan(readsBefore);

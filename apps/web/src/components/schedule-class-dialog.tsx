@@ -44,6 +44,8 @@ export function ScheduleClassDialog({ timeZone, initialDate, initialStartTime = 
   timeZone: string; initialDate?: string; initialStartTime?: string; initialGroup?: ClassGroup;
   onClose: () => void; onScheduled: (session: ScheduledClass) => void;
 }) {
+  const [acceptMakeUp,setAcceptMakeUp]=useState<boolean|null>(null);const acceptTouched=useRef(false);
+  useEffect(()=>{const a=new AbortController();apiRequest<{acceptMakeUpBookingsByDefault:boolean}>('/organization/scheduling-preferences',{signal:a.signal}).then(p=>{if(!a.signal.aborted&&!acceptTouched.current)setAcceptMakeUp(p.acceptMakeUpBookingsByDefault??false)}).catch(()=>{});return()=>a.abort()},[]);
   const [section,setSection]=useState(''),[location,setLocation]=useState(''),[capacity,setCapacity]=useState('');
   const dateId = useId();
   const dateErrorId = useId();
@@ -117,7 +119,7 @@ export function ScheduleClassDialog({ timeZone, initialDate, initialStartTime = 
     if (Object.keys(next).length) return;
     lock.current = true; setBusy(true);
     try {
-      const result = await apiRequest<ScheduledClass>('/class-sessions', { method: 'POST', ...jsonBody({ classGroupId: group!.id, sessionDate: date, startTime: start, endTime: end, instructorId: selectedInstructor!.id, ...(resolution ? { ambiguousTimeResolution: resolution } : {}),...(section?{attendanceSectionId:section}:{}),...(location.trim()?{location:location.trim()}:{}),...(capacity?{capacityLimit:Number(capacity)}:{}) }) });
+      const result = await apiRequest<ScheduledClass>('/class-sessions', { method: 'POST', ...jsonBody({ ...(acceptMakeUp!==null?{acceptMakeUpBookings:acceptMakeUp}:{}), classGroupId: group!.id, sessionDate: date, startTime: start, endTime: end, instructorId: selectedInstructor!.id, ...(resolution ? { ambiguousTimeResolution: resolution } : {}),...(section?{attendanceSectionId:section}:{}),...(location.trim()?{location:location.trim()}:{}),...(capacity?{capacityLimit:Number(capacity)}:{}) }) });
       onScheduled(result);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not schedule this class. Please try again.');
@@ -147,11 +149,11 @@ export function ScheduleClassDialog({ timeZone, initialDate, initialStartTime = 
         onChange={(g) => { clearErrors('classGroupId', 'instructorId'); setGroup(g ?? undefined); setAssignmentState(g ? 'Loading instructor assignment…' : ''); setAssignments([]); setInstructor(null); setExplicitInstructor(false); setResolution(''); }} />
       <div role="group" aria-label="Schedule type" className="schedule-type-summary"><strong>One-time</strong><span aria-disabled="true">Recurring · Coming soon</span></div>
       <div><label htmlFor={dateId}>Date</label><input id={dateId} data-field="sessionDate" type="date" value={date} disabled={busy} aria-invalid={!!errors.sessionDate} aria-describedby={errors.sessionDate ? dateErrorId : undefined} onChange={(e) => changeDate(e.target.value)} />{errors.sessionDate && <small id={dateErrorId} role="alert" className="field-error">{errors.sessionDate}</small>}</div>
-      {group&&<LookupSelect<{id:string;name:string}> key={group.id} label="Attendance section" endpoint={`/class-groups/${group.id}/attendance-sections`} value={section} onChange={setSection} renderOption={s=>s.name} placeholder="Optional; legacy group-wide roster"/>}
+      {group&&<LookupSelect<{id:string;name:string}> key={`attendance-section:${group.id}`} label="Attendance section" endpoint={`/class-groups/${group.id}/attendance-sections`} value={section} onChange={setSection} renderOption={s=>s.name} placeholder="Optional; legacy group-wide roster"/>}
       <div className="form-grid"><label>Location<input aria-label="Session location" maxLength={200} value={location} onChange={e=>setLocation(e.target.value)}/></label><label>Session capacity<input aria-label="Session capacity" type="number" min={1} max={group?.capacity??10000} value={capacity} placeholder={String(group?.capacity??'Class Group limit')} onChange={e=>setCapacity(e.target.value)}/><small>Blank inherits Class Group capacity. A lower limit is enforced against regular and confirmed make-up participants.</small></label></div>
-      <p className="schedule-zone">All dates and times use {timeZone}.</p>
+      <label className="scheduling-checkbox"><input type="checkbox" checked={acceptMakeUp??false} disabled={busy} onChange={e=>{acceptTouched.current=true;setAcceptMakeUp(e.target.checked)}}/>Accept make-up bookings</label><p className="schedule-zone">All dates and times use {timeZone}.</p>
       <div className="form-grid"><TimeField label="Start Time" value={start} onChange={(v) => changeTime(setStart, v)} error={errors.startTime} disabled={busy} /><TimeField label="End Time" value={end} onChange={(v) => changeTime(setEnd, v)} error={endError} disabled={busy} /></div>
-      <EntityAutocomplete<Instructor> key={group?.id ?? 'no-group'} label="Instructor" placeholder="Start typing an instructor name..." required fieldName="instructorId" invalidSelectionMessage="Select an instructor from the suggestions."
+      <EntityAutocomplete<Instructor> key={`instructor:${group?.id ?? 'no-group'}`} label="Instructor" placeholder="Start typing an instructor name..." required fieldName="instructorId" invalidSelectionMessage="Select an instructor from the suggestions."
         value={selectedInstructor} disabled={busy} getLabel={(i) => `${i.firstName} ${i.lastName}`} loadOptions={loadInstructors} error={errors.instructorId}
         onChange={(i) => { clearErrors('instructorId'); setExplicitInstructor(true); setInstructor(i); }} />
       <small>{!group ? 'Select a class to suggest its instructor.' : assignmentState || (assigned ? 'Suggested for this date. Changes apply to this class only.' : 'Choose an instructor for this class only.')}</small>

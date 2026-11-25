@@ -48,7 +48,7 @@ describe('Schedule Class', () => {
   render(<ScheduleClassDialog {...props} />); await ready();
   const form = save().closest('form')!; fireEvent.submit(form); fireEvent.submit(form);
   const writes = calls.filter((c) => c.init?.method); expect(writes).toHaveLength(1);
-  expect(JSON.parse(String(writes[0].init?.body))).toEqual({ classGroupId: group.id, sessionDate: '2026-11-16', startTime: '16:00', endTime: '17:00', instructorId: instructor.id });
+  expect(JSON.parse(String(writes[0].init?.body))).toEqual({ acceptMakeUpBookings:false,classGroupId: group.id, sessionDate: '2026-11-16', startTime: '16:00', endTime: '17:00', instructorId: instructor.id });
   expect(writes[0].url).toBe('http://localhost:4000/api/v1/class-sessions'); expect(screen.getByRole('button', { name: 'Scheduling…' })).toHaveProperty('disabled', true);
   release(); await waitFor(() => expect(props.onScheduled).toHaveBeenCalledOnce());
  });
@@ -134,3 +134,21 @@ it('links and focuses a missing date, and focuses an API DST resolution error af
  view.unmount(); mockApi({ message: 'Choose a DST occurrence.', fields: { ambiguousTimeResolution: 'Choose EARLIER or LATER.' } }); render(<ScheduleClassDialog {...props} />); await ready(); fireEvent.submit(save().closest('form')!);
  const resolution = await screen.findByLabelText('Repeated local time'); await waitFor(() => expect(document.activeElement).toBe(resolution)); expect(document.getElementById(resolution.getAttribute('aria-describedby')!)?.textContent).toContain('EARLIER or LATER');
 });
+
+
+it('keeps section and instructor sibling keys distinct for each class group', async () => {
+ mockApi();
+ const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+ const view = render(<ScheduleClassDialog {...props} />);
+ await ready();
+ expect(screen.getAllByRole('combobox', { name: 'Attendance section' })).toHaveLength(1);
+ expect(screen.getAllByRole('combobox', { name: 'Instructor' })).toHaveLength(1);
+ view.unmount();
+ render(<ScheduleClassDialog {...props} initialGroup={{ ...group, id: 'another-group' }} />);
+ await ready();
+ expect(screen.getAllByRole('combobox', { name: 'Attendance section' })).toHaveLength(1);
+ expect(screen.getAllByRole('combobox', { name: 'Instructor' })).toHaveLength(1);
+ expect(errors.mock.calls.filter(args => args.some(arg => typeof arg === 'string' && /same key|unique.*key/i.test(arg)))).toEqual([]);
+});
+
+it('allows a per-session make-up override in the creation payload',async()=>{const calls=mockApi();render(<ScheduleClassDialog {...props}/>);await ready();const input=screen.getByRole('checkbox',{name:'Accept make-up bookings'});fireEvent.click(input);fireEvent.click(save());await waitFor(()=>expect(calls.some(c=>c.init?.method==='POST')).toBe(true));expect(JSON.parse(String(calls.find(c=>c.init?.method==='POST')!.init!.body)).acceptMakeUpBookings).toBe(true)});

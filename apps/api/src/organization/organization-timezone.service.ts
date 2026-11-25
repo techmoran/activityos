@@ -1,3 +1,5 @@
+import {recordApproval} from '../common/admin-approval';
+import {SchedulingPreferencesDto} from './dto/scheduling-preferences.dto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { isValidIanaTimezone } from '../class-sessions/session-time';
@@ -14,6 +16,17 @@ export class OrganizationTimezoneService {
     const id = await this.demoOrganization.getId();
     return this.prisma.organization.findUniqueOrThrow({ where: { id }, select: organizationTimezoneSelect });
   }
+
+  async preferences(){const id=await this.demoOrganization.getId();const org=await this.prisma.organization.findUniqueOrThrow({where:{id},select:{acceptMakeUpBookingsByDefault:true,makeUpEligibilityCriteria:true}});return {acceptMakeUpBookingsByDefault:org.acceptMakeUpBookingsByDefault,eligibleReplacementCriteria:org.makeUpEligibilityCriteria};}
+  async savePreferences(dto:SchedulingPreferencesDto){const id=await this.demoOrganization.getId();return this.prisma.$transaction(async tx=>{
+   await tx.$queryRaw`SELECT id FROM organizations WHERE id=${id}::uuid FOR UPDATE`;
+   const before=await tx.organization.findUniqueOrThrow({where:{id}});
+   if(before.acceptMakeUpBookingsByDefault!==dto.acceptMakeUpBookingsByDefault||JSON.stringify(before.makeUpEligibilityCriteria)!==JSON.stringify(dto.eligibleReplacementCriteria)){
+    await tx.organization.update({where:{id},data:{acceptMakeUpBookingsByDefault:dto.acceptMakeUpBookingsByDefault,makeUpEligibilityCriteria:dto.eligibleReplacementCriteria}});
+    await recordApproval(tx,id,'SCHEDULING_PREFERENCES',id,{operatorName:'Local organization administrator',approvalReference:'Organization Profile save'},undefined,{before:{default:before.acceptMakeUpBookingsByDefault,criteria:before.makeUpEligibilityCriteria},after:dto},true);
+   }
+   return {acceptMakeUpBookingsByDefault:dto.acceptMakeUpBookingsByDefault,eligibleReplacementCriteria:dto.eligibleReplacementCriteria};
+  });}
 
   async update(timezone: string) {
     if (!isValidIanaTimezone(timezone)) {

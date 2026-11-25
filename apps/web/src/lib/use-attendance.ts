@@ -9,11 +9,13 @@ export type AttendanceRecord = {
   studentId: string;
   student: { id: string; firstName: string; lastName: string };
   enrollmentId: string | null;
+  regularMakeUpBookingId?:string|null;
   participantType?: 'REGULAR_ENROLLMENT' | 'MAKE_UP_BOOKING';
   participantKey?: string;
   bookingId?: string;
   status: AttendanceStatus;
   arrivalAt: string | null;
+  makeUpCredit?:{code?:string;message?:string;creditId?:string;status?:string|null;canReconcile?:boolean}|null;
 };
 export type AttendanceSnapshot = {
   initialized: boolean;
@@ -45,7 +47,7 @@ export type AttendanceSnapshot = {
   rosterVersion?: string;
   rosterChanged?: boolean;
   rosterConflicts?: { reasonCode: string; studentId: string; message: string }[];
-  participationCounts?: { regular: number; makeUp: number };
+  participationCounts?: { regular: number; makeUp: number;regularSeatMakeUp?:number };
   records: AttendanceRecord[];
   summary: { total: number; marked: number; unmarked: number };
 };
@@ -172,6 +174,12 @@ function coordinator(sessionId: string, notify: (model: Model) => void) {
     }
   }
 
+  async function reconcileCredit(recordId:string){
+    if(!active||pending(model)||model.phase!=='idle')return;
+    emit({phase:'saving',failure:null,notice:''});
+    try{const snapshot=await request(path+'/reconcile-credits',{method:'POST',...jsonBody({updates:[{recordId,status:'ABSENT'}],expectedRevision:model.snapshot?.sheet?.revision,rosterVersion:model.snapshot?.rosterVersion})});if(active){accept(snapshot);emit({phase:'idle',notice:'Saved absence evaluated using its original recorded timestamp.'});}}
+    catch(e){if(active)emit({phase:'idle',failure:failureFor('save',e)})}
+  }
   function select(recordId: string, status: AttendanceStatus) {
     if (!active || !editable(model) || model.needsRefresh || !['idle', 'saving'].includes(model.phase)) return;
     const record = model.snapshot!.records.find((item) => item.id === recordId);
@@ -223,7 +231,7 @@ function coordinator(sessionId: string, notify: (model: Model) => void) {
     emit({ edits, failure: null, needsRefresh: false, notice: 'Unsaved choices for removed participants discarded. Saved attendance history is unchanged.' });
     schedule();
   }
-  return { load, select, initialize, submit, retry, discardRemovedChoices, dispose: () => { active = false; cancelTimer(); abort.abort(); } };
+  return { load, select, initialize, submit, retry, discardRemovedChoices, reconcileCredit, dispose: () => { active = false; cancelTimer(); abort.abort(); } };
 }
 
 export function useAttendance(sessionId: string) {
@@ -239,6 +247,7 @@ export function useAttendance(sessionId: string) {
   const initialize = useCallback(() => controller.current?.initialize(), []);
   const retry = useCallback(() => controller.current?.retry(), []);
   const submit = useCallback(() => controller.current?.submit(), []);
+  const reconcileCredit=useCallback((id:string)=>controller.current?.reconcileCredit(id),[]);
   const discardRemovedChoices = useCallback(() => controller.current?.discardRemovedChoices(), []);
-  return { ...model, select, initialize, retry, submit, discardRemovedChoices, canSubmit: canSubmit(model), hasPending: pending(model) };
+  return { ...model, select, initialize, retry, submit, reconcileCredit, discardRemovedChoices, canSubmit: canSubmit(model), hasPending: pending(model) };
 }

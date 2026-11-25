@@ -41,6 +41,8 @@ export class BookingCancellationService {
     await this.lock(tx,org,[booking]);
     const [state]=await tx.$queryRaw<Array<{status:string;submitted:boolean}>>`SELECT s.status::text status,EXISTS(SELECT 1 FROM attendance_sheets a WHERE a.organization_id=${org}::uuid AND a.class_session_id=s.id AND a.status='SUBMITTED') submitted FROM class_sessions s WHERE s.organization_id=${org}::uuid AND s.id=make_up_current_session(${booking.occurrence_root_session_id}::uuid,${org}::uuid,${booking.destination_class_group_id}::uuid)`;
     if(state.status==='COMPLETED')throw conflict('COMPLETED_SESSION_CANCELLATION_FORBIDDEN','Completed sessions require an audited correction workflow.');
+    const [usage]=await tx.$queryRaw<Array<{used:boolean}>>`SELECT make_up_booking_consumed(${id}::uuid,${org}::uuid) used`;
+    if(usage.used)throw conflict('ATTENDANCE_RECORDED','Replacement attendance is already recorded. Use the audited correction workflow.');
     if(state.submitted)throw conflict('ATTENDANCE_SUBMITTED','Submitted attendance requires an audited correction workflow.');
     if(state.status!=='SCHEDULED')throw conflict('DESTINATION_UNAVAILABLE','This destination cannot accept a new student cancellation.');
     return cancelMakeUpBooking(tx,org,{bookingId:id,kind:'STUDENT',reason,idempotencyKey:key});

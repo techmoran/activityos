@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { Building2, CalendarCheck, Bell, CreditCard, ShieldCheck, SlidersHorizontal, ArrowRight } from 'lucide-react';
 import { ManagementShell } from './management-shell';
 const items = [
-  { name: 'Organization Profile', description: 'Business details and contact information.', icon: Building2 },
+  { name: 'Organization Profile', description: 'Business details and scheduling preferences.', icon: Building2, href: '/settings/organization-profile' },
   { name: 'Absence & Make-up Policy', description: 'Manage your organization default, scheduled changes and policy history.', icon: CalendarCheck, href: '/settings/absence-make-up-policy' },
   { name: 'Notifications', description: 'Communication and reminder preferences.', icon: Bell },
   { name: 'Payments', description: 'Payment and billing configuration.', icon: CreditCard },
@@ -12,7 +12,7 @@ const items = [
 ];
 export function SettingsHub() {
   return <ManagementShell active="settings" title="Settings"><section className="welcome-row"><div><div className="eyebrow">ORGANIZATION SETTINGS</div><h1>Settings</h1><p>Choose an area to manage your organization.</p></div></section><div className="settings-hub">{items.map(item => {
-    const content = <><item.icon size={24} aria-hidden="true" /><h2>{item.name}</h2><p>{item.description}</p>{item.href ? <span className="settings-card-action">Manage policy <ArrowRight size={16} /></span> : <span className="status-pill status-inactive">Coming Soon</span>}</>;
+    const content = <><item.icon size={24} aria-hidden="true" /><h2>{item.name}</h2><p>{item.description}</p>{item.href ? <span className="settings-card-action">{item.name==='Organization Profile'?'Manage profile':'Manage policy'} <ArrowRight size={16} /></span> : <span className="status-pill status-inactive">Coming Soon</span>}</>;
     return item.href ? <Link key={item.name} href={item.href} className="panel settings-card">{content}</Link> : <section key={item.name} className="panel settings-card settings-card-placeholder" aria-label={`${item.name} · Coming Soon`}>{content}</section>;
   })}</div></ManagementShell>;
 }
