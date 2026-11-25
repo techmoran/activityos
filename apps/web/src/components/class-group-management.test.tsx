@@ -342,7 +342,7 @@ it('opens the shared Schedule Class dialog with the exact group and cancels with
   expect(within(dialog).getByRole('heading', { name: 'Schedule Class' })).toBeTruthy();
   expect(within(dialog).getByRole('combobox', { name: 'Class Group' })).toHaveProperty('value', group.name);
   await waitFor(() => expect(within(dialog).getByRole('combobox', { name: 'Instructor' })).toHaveProperty('value', 'Asha Rao'));
-  expect(within(dialog).getByText('Recurring · Coming soon').getAttribute('aria-disabled')).toBe('true');
+  expect(within(dialog).getByRole('radio',{name:'Recurring'})).toHaveProperty('disabled',false);
   await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
   expect(screen.queryByRole('dialog')).toBeNull(); expect(document.activeElement).toBe(launch);
   expect(api.calls.filter((c) => c.init?.method === 'POST')).toHaveLength(0);

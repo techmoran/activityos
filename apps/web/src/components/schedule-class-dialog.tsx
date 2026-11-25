@@ -1,4 +1,6 @@
 'use client';
+import { RecurrenceFields,recurrenceDefaults } from './recurrence-fields';
+import { SessionMakeUpPanel } from './session-make-up-panel';
 import {LookupSelect} from './lookup-select';
 
 
@@ -39,13 +41,15 @@ function TimeField({ label, value, onChange, error, disabled }: { label: string;
   </div>{error && <small id={errorId} role="alert" className="field-error">{error}</small>}</fieldset>;
 }
 
-/** One-time creation only. Local wall-clock values go unchanged to the existing API. */
+/** Shared one-time and recurring creation. Local wall-clock values go unchanged to the existing API. */
 export function ScheduleClassDialog({ timeZone, initialDate, initialStartTime = '17:00', initialGroup, onClose, onScheduled }: {
   timeZone: string; initialDate?: string; initialStartTime?: string; initialGroup?: ClassGroup;
   onClose: () => void; onScheduled: (session: ScheduledClass) => void;
 }) {
   const [acceptMakeUp,setAcceptMakeUp]=useState<boolean|null>(null);const acceptTouched=useRef(false);
   useEffect(()=>{const a=new AbortController();apiRequest<{acceptMakeUpBookingsByDefault:boolean}>('/organization/scheduling-preferences',{signal:a.signal}).then(p=>{if(!a.signal.aborted&&!acceptTouched.current)setAcceptMakeUp(p.acceptMakeUpBookingsByDefault??false)}).catch(()=>{});return()=>a.abort()},[]);
+  const [recurring,setRecurring]=useState(false),[recurrence,setRecurrence]=useState(()=>recurrenceDefaults(initialDate??organizationToday(timeZone)));
+  const commandKey=useRef<string|null>(null);
   const [section,setSection]=useState(''),[location,setLocation]=useState(''),[capacity,setCapacity]=useState('');
   const dateId = useId();
   const dateErrorId = useId();
@@ -114,12 +118,13 @@ export function ScheduleClassDialog({ timeZone, initialDate, initialStartTime = 
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(start)) next.startTime = 'Choose a valid start time.';
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(end) || end <= start) next.endTime = 'End time must be later than start time on the same date.';
     if (!selectedInstructor || selectedInstructor.status !== 'ACTIVE') next.instructorId = 'Choose an active instructor.';
+    if(recurring&&(!recurrence.weekdays.length||recurrence.intervalWeeks<1||recurrence.intervalWeeks>52))next.form='Choose at least one weekday and a week interval from 1 to 52.';
     focusRequest.current = Object.keys(next)[0] ?? null;
     setErrors(next); setError('');
     if (Object.keys(next).length) return;
     lock.current = true; setBusy(true);
     try {
-      const result = await apiRequest<ScheduledClass>('/class-sessions', { method: 'POST', ...jsonBody({ ...(acceptMakeUp!==null?{acceptMakeUpBookings:acceptMakeUp}:{}), classGroupId: group!.id, sessionDate: date, startTime: start, endTime: end, instructorId: selectedInstructor!.id, ...(resolution ? { ambiguousTimeResolution: resolution } : {}),...(section?{attendanceSectionId:section}:{}),...(location.trim()?{location:location.trim()}:{}),...(capacity?{capacityLimit:Number(capacity)}:{}) }) });
+      const result = await apiRequest<ScheduledClass>(recurring?'/recurring-classes':'/class-sessions', { method: 'POST', ...jsonBody({ ...(recurring?{weekdays:recurrence.weekdays,intervalWeeks:recurrence.intervalWeeks,endType:recurrence.endType,...(recurrence.endType==='DATE'?{endDate:recurrence.endDate}:{}),...(recurrence.endType==='COUNT'?{occurrenceCount:recurrence.occurrenceCount}:{}),idempotencyKey:commandKey.current??(commandKey.current=crypto.randomUUID())}:{}), ...(acceptMakeUp!==null?{acceptMakeUpBookings:acceptMakeUp}:{}), classGroupId: group!.id, sessionDate: date, startTime: start, endTime: end, instructorId: selectedInstructor!.id, ...(resolution ? { ambiguousTimeResolution: resolution } : {}),...(section?{attendanceSectionId:section}:{}),...(location.trim()?{location:location.trim()}:{}),...(capacity?{capacityLimit:Number(capacity)}:{}) }) });
       onScheduled(result);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not schedule this class. Please try again.');
@@ -147,18 +152,19 @@ export function ScheduleClassDialog({ timeZone, initialDate, initialStartTime = 
       <EntityAutocomplete<ClassGroup> label="Class Group" placeholder="Start typing a class name..." required fieldName="classGroupId" invalidSelectionMessage="Select a class from the suggestions."
         value={group ?? null} disabled={busy} getLabel={(g) => g.name} loadOptions={loadClassGroups} error={errors.classGroupId}
         onChange={(g) => { clearErrors('classGroupId', 'instructorId'); setGroup(g ?? undefined); setAssignmentState(g ? 'Loading instructor assignment…' : ''); setAssignments([]); setInstructor(null); setExplicitInstructor(false); setResolution(''); }} />
-      <div role="group" aria-label="Schedule type" className="schedule-type-summary"><strong>One-time</strong><span aria-disabled="true">Recurring · Coming soon</span></div>
-      <div><label htmlFor={dateId}>Date</label><input id={dateId} data-field="sessionDate" type="date" value={date} disabled={busy} aria-invalid={!!errors.sessionDate} aria-describedby={errors.sessionDate ? dateErrorId : undefined} onChange={(e) => changeDate(e.target.value)} />{errors.sessionDate && <small id={dateErrorId} role="alert" className="field-error">{errors.sessionDate}</small>}</div>
+      <fieldset className="schedule-type recurrence-type"><legend>Schedule type</legend><label><input type="radio" name="schedule-type" value="one-time" checked={!recurring} disabled={busy} onChange={()=>{setRecurring(false);commandKey.current=null}}/>One-time</label><label><input type="radio" name="schedule-type" value="recurring" checked={recurring} disabled={busy} onChange={()=>{setRecurring(true);commandKey.current=null}}/>Recurring</label></fieldset>
+      <div><label htmlFor={dateId}>{recurring?'Start date':'Date'}</label><input id={dateId} data-field="sessionDate" type="date" value={date} disabled={busy} aria-invalid={!!errors.sessionDate} aria-describedby={errors.sessionDate ? dateErrorId : undefined} onChange={(e) => changeDate(e.target.value)} />{errors.sessionDate && <small id={dateErrorId} role="alert" className="field-error">{errors.sessionDate}</small>}</div>
+      {recurring&&<RecurrenceFields value={recurrence} onChange={v=>{setRecurrence(v);commandKey.current=null}} disabled={busy}/>}
       {group&&<LookupSelect<{id:string;name:string}> key={`attendance-section:${group.id}`} label="Attendance section" endpoint={`/class-groups/${group.id}/attendance-sections`} value={section} onChange={setSection} renderOption={s=>s.name} placeholder="Optional; legacy group-wide roster"/>}
       <div className="form-grid"><label>Location<input aria-label="Session location" maxLength={200} value={location} onChange={e=>setLocation(e.target.value)}/></label><label>Session capacity<input aria-label="Session capacity" type="number" min={1} max={group?.capacity??10000} value={capacity} placeholder={String(group?.capacity??'Class Group limit')} onChange={e=>setCapacity(e.target.value)}/><small>Blank inherits Class Group capacity. A lower limit is enforced against regular and confirmed make-up participants.</small></label></div>
-      <label className="scheduling-checkbox"><input type="checkbox" checked={acceptMakeUp??false} disabled={busy} onChange={e=>{acceptTouched.current=true;setAcceptMakeUp(e.target.checked)}}/>Accept make-up bookings</label><p className="schedule-zone">All dates and times use {timeZone}.</p>
+      <SessionMakeUpPanel checked={acceptMakeUp??false} disabled={busy} onChange={checked=>{acceptTouched.current=true;setAcceptMakeUp(checked)}}/><p className="schedule-zone">All dates and times use {timeZone}.</p>
       <div className="form-grid"><TimeField label="Start Time" value={start} onChange={(v) => changeTime(setStart, v)} error={errors.startTime} disabled={busy} /><TimeField label="End Time" value={end} onChange={(v) => changeTime(setEnd, v)} error={endError} disabled={busy} /></div>
       <EntityAutocomplete<Instructor> key={`instructor:${group?.id ?? 'no-group'}`} label="Instructor" placeholder="Start typing an instructor name..." required fieldName="instructorId" invalidSelectionMessage="Select an instructor from the suggestions."
         value={selectedInstructor} disabled={busy} getLabel={(i) => `${i.firstName} ${i.lastName}`} loadOptions={loadInstructors} error={errors.instructorId}
         onChange={(i) => { clearErrors('instructorId'); setExplicitInstructor(true); setInstructor(i); }} />
       <small>{!group ? 'Select a class to suggest its instructor.' : assignmentState || (assigned ? 'Suggested for this date. Changes apply to this class only.' : 'Choose an instructor for this class only.')}</small>
       {(errors.ambiguousTimeResolution || resolution) && <label>Repeated local time<select data-field="ambiguousTimeResolution" aria-invalid={!!errors.ambiguousTimeResolution} aria-describedby={errors.ambiguousTimeResolution ? resolutionErrorId : undefined} aria-label="Repeated local time" value={resolution} disabled={busy} onChange={(e) => setResolution(e.target.value)}><option value="">Choose an occurrence</option><option value="EARLIER">Earlier occurrence</option><option value="LATER">Later occurrence</option></select><small id={resolutionErrorId} className="field-error" role="alert">{errors.ambiguousTimeResolution}</small></label>}
-      <section className="schedule-preview" aria-label="Schedule summary" aria-live="polite"><strong>{group?.name ?? 'Choose a class group'}</strong><span>{longDate} · {scheduleTimeLabel(start)} – {scheduleTimeLabel(end)}</span><span>{selectedInstructor ? `${selectedInstructor.firstName} ${selectedInstructor.lastName}` : 'Choose an instructor'} · this class only</span><p>{errors.startTime || endError ? 'Check the time range before scheduling.' : 'One class session will be scheduled.'}</p></section>
+      <section className="schedule-preview" aria-label="Schedule summary" aria-live="polite"><strong>{group?.name ?? 'Choose a class group'}</strong><span>{longDate} · {scheduleTimeLabel(start)} – {scheduleTimeLabel(end)}</span><span>{selectedInstructor ? `${selectedInstructor.firstName} ${selectedInstructor.lastName}` : 'Choose an instructor'} · this class only</span><p>{errors.startTime || endError ? 'Check the time range before scheduling.' : recurring?'A recurring series will be scheduled.':'One class session will be scheduled.'}</p></section>
       {error && <div className="form-error" data-field="form" tabIndex={-1} role="alert">{error}</div>}
       {uncertainOutcome && <p role="alert">The response was lost, so this class may already be scheduled. Close this dialog and check the Calendar before trying again.</p>}
       <div className="modal-actions"><button type="button" className="secondary-button" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" className="primary-button" disabled={busy || uncertainOutcome}>{busy ? 'Scheduling…' : 'Schedule Class'}</button></div>

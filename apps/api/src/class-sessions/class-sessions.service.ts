@@ -44,7 +44,7 @@ const sessionRelatedSelect = {
 const sessionDetailInclude = {
   classGroup: { select: { id: true, name: true, status: true } },
   instructor: { select: { id: true, firstName: true, lastName: true, status: true } },
-  recurringSchedule: { select: { id: true, dayOfWeek: true, startTime: true, endTime: true, archivedAt: true } },
+  recurringSchedule: { select: { managed:true, id: true, dayOfWeek: true, startTime: true, endTime: true, archivedAt: true } },
   rescheduledFrom: { select: sessionRelatedSelect },
   rescheduledTo: { select: sessionRelatedSelect },
   history: {
@@ -89,7 +89,7 @@ export class ClassSessionsService {
         include: {
           classGroup: { select: { id: true, name: true, status: true } },
           instructor: { select: { id: true, firstName: true, lastName: true, status: true } },
-          recurringSchedule: { select: { id: true, dayOfWeek: true, startTime: true, endTime: true, archivedAt: true } }
+          recurringSchedule: { select: { managed: true, id: true, dayOfWeek: true, startTime: true, endTime: true, archivedAt: true } }
         }
       }),
       this.prisma.classSession.count({ where })
@@ -138,7 +138,7 @@ export class ClassSessionsService {
         include: {
           classGroup: { select: { id: true, name: true, status: true } },
           instructor: { select: { id: true, firstName: true, lastName: true, status: true } },
-          recurringSchedule: { select: { id: true, dayOfWeek: true, startTime: true, endTime: true, archivedAt: true } }
+          recurringSchedule: { select: { managed: true, id: true, dayOfWeek: true, startTime: true, endTime: true, archivedAt: true } }
         }
       })
     ]);
@@ -152,9 +152,8 @@ export class ClassSessionsService {
       .map((session) => `${session.recurringScheduleId}:${(session.sourceOccurrenceDate ?? session.sessionDate).toISOString().slice(0, 10)}`));
     const persisted = persistedRows
       .filter((session) => session.sessionDate >= fromDate && session.sessionDate <= toDate)
-      .map(({ sourceOccurrenceDate: _sourceDate, ...session }) => { void _sourceDate; return session; })
       .filter((session) => (!query.instructorId || session.instructorId === query.instructorId) && (!query.status || session.status === query.status))
-      .map((session) => ({ ...this.serializeSession(session), entryType: 'PERSISTED' as const }));
+      .map(({ sourceOccurrenceDate, ...session }) => ({ ...this.serializeSession(session), sourceOccurrenceDate: sourceOccurrenceDate?.toISOString().slice(0, 10) ?? null, entryType: 'PERSISTED' as const }));
 
     const projected = (!query.status || query.status === 'SCHEDULED') ? resolutions
       .flatMap((resolution) => resolution.resolvedOccurrences)
@@ -470,6 +469,16 @@ export class ClassSessionsService {
       const date = dto.sessionDate ?? session.sessionDate.toISOString().slice(0, 10);
       const startTime = dto.startTime ?? session.startTime;
       const endTime = dto.endTime ?? session.endTime;
+      if (session.recurringScheduleId && (
+        date !== session.sessionDate.toISOString().slice(0, 10) ||
+        startTime !== session.startTime ||
+        endTime !== session.endTime ||
+        (dto.location !== undefined && (dto.location?.trim() || null) !== session.location) ||
+        (dto.capacityLimit !== undefined && dto.capacityLimit !== session.capacityLimit) ||
+        (dto.acceptMakeUpBookings === false && session.acceptMakeUpBookings)
+      )) {
+        await this.assertNoConfirmedMakeUpBookings(tx, organizationId, id);
+      }
       let startsAt = session.startsAt;
       let endsAt = session.endsAt;
       const timeChanged = dto.sessionDate !== undefined || dto.startTime !== undefined || dto.endTime !== undefined;
@@ -484,6 +493,7 @@ export class ClassSessionsService {
         excludeSessionId: session.id, excludeScheduleId: session.recurringScheduleId ?? undefined
       });
       const updated = await this.updateLockedSession(tx, organizationId, session.id, {
+          ...(session.recurringScheduleId?{seriesException:true}:{}),
           ...(dto.acceptMakeUpBookings !== undefined ? {acceptMakeUpBookings:dto.acceptMakeUpBookings}:{}),
           ...(dto.attendanceSectionId !== undefined ? { attendanceSectionId:dto.attendanceSectionId } : {}),
           ...(dto.location!==undefined?{location:dto.location?.trim()||null}:{}),
@@ -604,6 +614,21 @@ export class ClassSessionsService {
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
         return await schedulingTransaction(this.prisma, this.schedulingSafety, organizationId, [dto.sourceOccurrenceDate].filter((value): value is string => !!value), async (tx) => {
+          return this.materializeWithin(tx,organizationId,classGroupId,scheduleId,dto);
+        }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 15000, passThroughRaces: true });
+      } catch (error) {
+        // The failed transaction has ended before relookup; never query an aborted transaction.
+        if (error instanceof Prisma.PrismaClientKnownRequestError && ['P2002', 'P2034'].includes(error.code)) {
+          if (attempt < 2) continue;
+          this.materializationConflict('MATERIALIZATION_RACE', 'The occurrence changed during persistence. Refresh the calendar and retry.');
+        }
+        throw error;
+      }
+    }
+    throw new Error('Unreachable materialization retry state');
+  }
+
+  async materializeWithin(tx:Prisma.TransactionClient,organizationId:string,classGroupId:string,scheduleId:string,dto:MaterializeOccurrenceDto){
           await this.lockOrganization(tx, organizationId);
           await this.lockClassGroupSchedule(tx, organizationId, classGroupId);
           await this.lockClassGroupRow(tx, organizationId, classGroupId);
@@ -642,14 +667,16 @@ export class ClassSessionsService {
             this.materializationConflict(paused ? 'PAUSED' : diagnostic?.reasonCode ?? 'OCCURRENCE_NOT_RESOLVABLE', paused ? 'This recurring date is paused. Refresh the calendar.' : diagnostic?.message ?? 'This date no longer resolves to exactly one recurring occurrence. Refresh its schedule details.');
           }
           const occurrence = matches[0];
-          if (occurrence.scheduleVersionId !== dto.expectedScheduleVersionId || occurrence.timezoneVersionId !== dto.expectedTimezoneVersionId || occurrence.instructorAssignmentId !== dto.expectedInstructorAssignmentId) {
+          if (occurrence.scheduleVersionId !== dto.expectedScheduleVersionId || occurrence.timezoneVersionId !== dto.expectedTimezoneVersionId || occurrence.instructorAssignmentId !== (dto.expectedInstructorAssignmentId??null)) {
             this.materializationConflict('STALE_PROJECTION', 'The recurrence version, timezone or instructor assignment changed. Refresh the calendar and confirm the updated occurrence.');
           }
           const instructors = await this.lockInstructorRows(tx, organizationId, [occurrence.instructorId]);
           if (instructors.get(occurrence.instructorId) !== 'ACTIVE') this.materializationConflict('INACTIVE_ASSIGNED_INSTRUCTOR', 'The effective instructor is no longer active. Refresh the calendar.');
           await this.assertNoMaterializationConflict(tx, organizationId, occurrence);
+          const versionSettings=(await tx.recurringScheduleVersion.findUniqueOrThrow({where:{id:occurrence.scheduleVersionId},select:{sessionSettings:true}})).sessionSettings as {location?:string;capacityLimit?:number|null;acceptMakeUpBookings?:boolean};
           const created = await tx.classSession.create({ data: {
-            organizationId, acceptMakeUpBookings:(await tx.organization.findUniqueOrThrow({where:{id:organizationId},select:{acceptMakeUpBookingsByDefault:true}})).acceptMakeUpBookingsByDefault, classGroupId, recurringScheduleId: scheduleId,
+            location:versionSettings.location??null,capacityLimit:versionSettings.capacityLimit??null,
+            organizationId, acceptMakeUpBookings:versionSettings.acceptMakeUpBookings??(await tx.organization.findUniqueOrThrow({where:{id:organizationId},select:{acceptMakeUpBookingsByDefault:true}})).acceptMakeUpBookingsByDefault, classGroupId, recurringScheduleId: scheduleId,
             sourceOccurrenceDate: sourceDate, sessionDate: sourceDate,
             recurringScheduleVersionId: occurrence.scheduleVersionId,
             instructorId: occurrence.instructorId, instructorAssignmentId: occurrence.instructorAssignmentId,
@@ -664,17 +691,6 @@ export class ClassSessionsService {
             ambiguousTimeResolution: occurrence.ambiguousTimeResolution
           });
           return { data: { session: await this.getSessionDetail(tx, organizationId, created.id), created: true } };
-        }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 15000, passThroughRaces: true });
-      } catch (error) {
-        // The failed transaction has ended before relookup; never query an aborted transaction.
-        if (error instanceof Prisma.PrismaClientKnownRequestError && ['P2002', 'P2034'].includes(error.code)) {
-          if (attempt < 2) continue;
-          this.materializationConflict('MATERIALIZATION_RACE', 'The occurrence changed during persistence. Refresh the calendar and retry.');
-        }
-        throw error;
-      }
-    }
-    throw new Error('Unreachable materialization retry state');
   }
 
   private materializationConflict(reasonCode: string, message: string): never {
@@ -1024,7 +1040,7 @@ export class ClassSessionsService {
         AND b.occurrence_root_session_id=(SELECT make_up_root_session(s.id,s.organization_id,s.class_group_id)
           FROM class_sessions s WHERE s.id=${sessionId}::uuid AND s.organization_id=${organizationId}::uuid)) AS booked
     `;
-    if (result.booked) throw new ConflictException({ reasonCode: 'SESSION_HAS_BOOKINGS', message: 'This class session has confirmed make-up bookings. Resolve those bookings before cancelling the session.' });
+    if (result.booked) throw new ConflictException({ reasonCode: 'SESSION_HAS_BOOKINGS', message: 'This class session has confirmed make-up bookings. Resolve those bookings before changing or cancelling the session.' });
   }
 
   private async lockAttendanceSheetContext(tx: Prisma.TransactionClient, organizationId: string, sessionId: string) {

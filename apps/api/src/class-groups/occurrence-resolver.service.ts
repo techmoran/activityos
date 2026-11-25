@@ -68,7 +68,7 @@ export interface ResolvedOccurrence extends OccurrenceBase {
   endsAt: string;
   ambiguous: boolean;
   ambiguousTimeResolution: AmbiguousTimeResolution | null;
-  instructorAssignmentId: string;
+  instructorAssignmentId: string | null;
   instructorAssignmentProvenance: RecurrenceVersionProvenance;
   instructorId: string;
   instructorName: string;
@@ -95,7 +95,7 @@ export interface UnresolvedOccurrence extends OccurrenceBase {
   endsAt?: string;
   ambiguous?: boolean;
   ambiguousTimeResolution?: AmbiguousTimeResolution | null;
-  instructorAssignmentId?: string;
+  instructorAssignmentId?: string | null;
   instructorId?: string;
   candidateTimezoneVersionIds?: string[];
   candidateInstructorAssignmentIds?: string[];
@@ -117,6 +117,7 @@ type ResolverData = {
   schedules: Array<{
     id: string; classGroupId: string; attendanceSectionId?:string|null;
     versions: Array<{
+      sessionSettings?: Prisma.JsonValue;
       id: string; timezoneVersionId: string; effectiveFrom: Date; effectiveTo: Date | null;
       anchorLocalDate: Date; anchorProvenance: RecurrenceAnchorProvenance; provenance: RecurrenceVersionProvenance;
       frequency: RecurrenceFrequency; interval: number; pattern: RecurrencePattern; weekdayMask: number | null;
@@ -127,7 +128,7 @@ type ResolverData = {
   }>;
   timezones: Array<{ id: string; timezone: string; effectiveFrom: Date; effectiveTo: Date | null; provenance: TimezoneVersionProvenance }>;
   assignments: Array<{
-    id: string; instructorId: string; effectiveFrom: Date; effectiveTo: Date | null; provenance: RecurrenceVersionProvenance;
+    id: string | null; instructorId: string; effectiveFrom: Date; effectiveTo: Date | null; provenance: RecurrenceVersionProvenance;
     instructor: { id: string; organizationId: string; firstName: string; lastName: string; status: 'ACTIVE' | 'INACTIVE' };
   }>;
 };
@@ -254,7 +255,9 @@ export class OccurrenceResolverService {
           const endsBefore = pause.endsBefore ? dateOnly(pause.endsBefore) : null;
           return date >= startsOn && (endsBefore === null || date < endsBefore);
         });
-        const assignments = data.assignments.filter((assignment) => isInHalfOpenDateRange(date, assignment.effectiveFrom, assignment.effectiveTo));
+        const settings=version.sessionSettings as {instructorId?:string}|undefined;
+        const override=settings?.instructorId?data.assignments.find(a=>a.instructorId===settings.instructorId):undefined;
+        const assignments = settings?.instructorId ? (override?[{...override,id:null}]:[]) : data.assignments.filter((assignment) => isInHalfOpenDateRange(date, assignment.effectiveFrom, assignment.effectiveTo));
         const assignment = assignments.length === 1 ? assignments[0] : undefined;
         const timezoneResolution = this.resolveTimezone(rule, date, data.timezones);
         const issueCodes: OccurrenceDiagnosticCode[] = [];
@@ -324,7 +327,7 @@ export class OccurrenceResolverService {
           timezoneVersionId: timezoneResolution.timezoneVersion.id, startsAt: timeOccurrence.startsAt, endsAt: timeOccurrence.endsAt,
           ambiguous: timeOccurrence.ambiguous, ambiguousTimeResolution: timeOccurrence.ambiguousTimeResolution,
           ...(assignment ? { instructorAssignmentId: assignment.id, instructorId: assignment.instructorId } : {}),
-          ...(assignments.length > 1 ? { candidateInstructorAssignmentIds: assignments.map((item) => item.id) } : {})
+          ...(assignments.length > 1 ? { candidateInstructorAssignmentIds: assignments.flatMap((item) => item.id?[item.id]:[]) } : {})
         };
         candidates.push({ occurrence: temporal, instructorAssignment: assignment, overlapKeys: new Set(), overlapKinds: new Set() });
         if (instructor?.status !== 'ACTIVE') continue;
@@ -415,7 +418,7 @@ export class OccurrenceResolverService {
         where: { archivedAt: null }, orderBy: { id: 'asc' }, select: {
           id: true, classGroupId: true, attendanceSectionId:true,
           versions: { orderBy: [{ effectiveFrom: 'asc' }, { id: 'asc' }], select: {
-            id: true, timezoneVersionId: true, effectiveFrom: true, effectiveTo: true, anchorLocalDate: true,
+            sessionSettings:true, id: true, timezoneVersionId: true, effectiveFrom: true, effectiveTo: true, anchorLocalDate: true,
             anchorProvenance: true, provenance: true, frequency: true, interval: true, pattern: true, weekdayMask: true,
             dayOfMonth: true, ordinal: true, weekday: true, startTime: true, endTime: true, ambiguousTimeResolution: true,
             timezoneVersion: { select: { id: true, timezone: true, effectiveFrom: true, effectiveTo: true, provenance: true } }
@@ -436,11 +439,13 @@ export class OccurrenceResolverService {
       }
     })
   ]);
+  const overrideIds=groups.flatMap(g=>g.recurringSchedules.flatMap(s=>s.versions.map(v=>(v.sessionSettings as {instructorId?:string})?.instructorId).filter((id):id is string=>!!id)));
+  const overrideTeachers=overrideIds.length?await tx.instructor.findMany({where:{organizationId,id:{in:overrideIds}},select:{id:true,organizationId:true,firstName:true,lastName:true,status:true}}):[];
   return groups.map((group) => ({
     group: { id: group.id, name: group.name, organizationId: group.organizationId },
     schedules: group.recurringSchedules,
     timezones,
-    assignments: assignments.filter((assignment) => assignment.classGroupId === group.id)
+    assignments: [...assignments.filter((assignment) => assignment.classGroupId === group.id),...overrideTeachers.map(instructor=>({id:null,instructorId:instructor.id,effectiveFrom:new Date("9999-01-01"),effectiveTo:null,provenance:"PROVIDER_CREATED" as const,instructor}))]
   } as ResolverData));
   }
 
@@ -542,7 +547,7 @@ export class OccurrenceResolverService {
         scheduleVersionId: occurrence.scheduleVersionId, occurrenceDate: occurrence.localDate,
         occurrenceKey: occurrence.occurrenceKey,
         ...(timezoneVersionId ? { timezoneVersionIds: [timezoneVersionId] } : {}),
-        ...(assignments.length ? { instructorAssignmentIds: assignments.map((item) => item.id) } : {})
+        ...(assignments.length ? { instructorAssignmentIds: assignments.flatMap((item) => item.id?[item.id]:[]) } : {})
       });
     }
   }

@@ -69,7 +69,7 @@ describe('Stage 6A occurrence materialization (isolated PostgreSQL, retained aud
     const group = await prisma.classGroup.create({ data: { organizationId: f.org.id, instructorId, name: 'Other Synthetic Group' } });
     await prisma.classGroupInstructorAssignment.create({ data: { organizationId: f.org.id, classGroupId: group.id, instructorId, effectiveFrom: date('2020-01-01'), provenance: 'PROVIDER_CREATED' } });
     const schedule = await prisma.recurringSchedule.create({ data: { organizationId: f.org.id, classGroupId: group.id, dayOfWeek: getIsoWeekday(f.day), startTime: '10:00', endTime: '11:00' } });
-    const { id: _id, createdAt: _created, ...config } = f.version; void _id; void _created;
+    const { id: _id, createdAt: _created, sessionSettings: _settings, ...config } = f.version; void _id; void _created;
     const version = await prisma.recurringScheduleVersion.create({ data: { ...config, classGroupId: group.id, scheduleId: schedule.id } });
     return { group, schedule, version };
   }
@@ -119,7 +119,7 @@ describe('Stage 6A occurrence materialization (isolated PostgreSQL, retained aud
 
   it('uses half-open recurrence version boundaries', async () => {
     const f = await fixture(); await prisma.recurringScheduleVersion.update({ where: { id: f.version.id }, data: { effectiveTo: date(f.day) } });
-    const { id: _id, createdAt: _created, ...config } = f.version; void _id; void _created;
+    const { id: _id, createdAt: _created, sessionSettings: _settings, ...config } = f.version; void _id; void _created;
     const next = await prisma.recurringScheduleVersion.create({ data: { ...config, effectiveFrom: date(f.day), startTime: '11:00', endTime: '12:00' } });
     await post(f).expect(409); const response = await post(f, { ...f.dto, expectedScheduleVersionId: next.id }).expect(201); expect(response.body.data.session.startTime).toBe('11:00');
   });
@@ -187,8 +187,10 @@ describe('Stage 6A occurrence materialization (isolated PostgreSQL, retained aud
     const first = await post(f).expect(201); const id = first.body.data.session.id; const path = `/api/v1/class-sessions/${id}/attendance`;
     expect((await request(app.getHttpServer()).get(path).expect(200)).body.data.initialized).toBe(false);
     const roster = await request(app.getHttpServer()).post(path + '/initialize').send({}).expect(201); expect(roster.body.data.records).toHaveLength(1); expect(roster.body.data.records[0].enrollmentId).toBe(enrollment.id);
-    await request(app.getHttpServer()).patch(path).send({ updates: [{ recordId: roster.body.data.records[0].id, status: 'PRESENT' }] }).expect(200);
-    const submitted = await request(app.getHttpServer()).post(path + '/submit').send({}).expect(201); expect(submitted.body.data.sheet.status).toBe('SUBMITTED');
+    const draft = roster.body.data;
+    const saved = await request(app.getHttpServer()).patch(path).send({ updates: [{ recordId: draft.records[0].id, status: 'PRESENT' }], expectedRevision: draft.sheet.revision, rosterVersion: draft.rosterVersion }).expect(200);
+    const updated = saved.body.data;
+    const submitted = await request(app.getHttpServer()).post(path + '/submit').send({ expectedRevision: updated.sheet.revision, rosterVersion: updated.rosterVersion }).expect(201); expect(submitted.body.data.sheet.status).toBe('SUBMITTED');
     await request(app.getHttpServer()).post(path + '/submit').send({}).expect(409); expect(await prisma.enrollment.findUnique({ where: { id: enrollment.id } })).toEqual(enrollment);
     expect(await prisma.attendanceEvent.count({ where: { organizationId: f.org.id, eventType: 'ROSTER_SUBMITTED' } })).toBe(1);
   });
@@ -226,7 +228,7 @@ describe('Stage 6A occurrence materialization (isolated PostgreSQL, retained aud
     expect((await post(f).expect(409)).body.error.reasonCode).toBe('INACTIVE_ASSIGNED_INSTRUCTOR');
     await prisma.instructor.update({ where: { id: f.instructor.id }, data: { status: 'ACTIVE' } });
     const schedule = await prisma.recurringSchedule.create({ data: { organizationId: f.org.id, classGroupId: f.group.id, dayOfWeek: getIsoWeekday(f.day), startTime: '12:00', endTime: '13:00' } });
-    const { id: _id, createdAt: _created, ...config } = f.version; void _id; void _created;
+    const { id: _id, createdAt: _created, sessionSettings: _settings, ...config } = f.version; void _id; void _created;
     await prisma.recurringScheduleVersion.create({ data: { ...config, scheduleId: schedule.id } });
     expect((await post(f).expect(409)).body.error.reasonCode).toBe('OVERLAPPING_OCCURRENCES'); expect(await sessionRows(f)).toHaveLength(0);
   });

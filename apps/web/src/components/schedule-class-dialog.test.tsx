@@ -28,10 +28,11 @@ function mockApi(reject?: Record<string, unknown>, gate?: Promise<void>) {
 const save = () => within(screen.getByRole('dialog')).getByRole('button', { name: 'Schedule Class' });
 async function ready() { await waitFor(() => expect(screen.getByRole('combobox', { name: 'Instructor' })).toHaveProperty('value', 'Assigned Teacher')); }
 describe('Schedule Class', () => {
- it('uses one-time only, live 12-hour summary and date-effective assignment instead of mirror', async () => {
+ it('defaults to one-time, supports recurrence, and uses live 12-hour summary and date-effective assignment instead of mirror', async () => {
   mockApi(); render(<ScheduleClassDialog {...props} />); await ready();
   expect(screen.getByRole('group', { name: 'Schedule type' }).textContent).toContain('One-time');
-  expect(screen.getByText('Recurring · Coming soon').getAttribute('aria-disabled')).toBe('true');
+  expect(screen.getByRole('radio',{name:'One-time'})).toHaveProperty('checked',true);
+  expect(screen.getByRole('radio',{name:'Recurring'})).toHaveProperty('disabled',false);
   expect(screen.getByLabelText('Start Time AM/PM')).toHaveProperty('value', 'PM');
   expect(screen.getByRole('region', { name: 'Schedule summary' }).textContent).toContain('4:00 PM – 5:00 PM');
   fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2027-01-01' } });
@@ -152,3 +153,5 @@ it('keeps section and instructor sibling keys distinct for each class group', as
 });
 
 it('allows a per-session make-up override in the creation payload',async()=>{const calls=mockApi();render(<ScheduleClassDialog {...props}/>);await ready();const input=screen.getByRole('checkbox',{name:'Accept make-up bookings'});fireEvent.click(input);fireEvent.click(save());await waitFor(()=>expect(calls.some(c=>c.init?.method==='POST')).toBe(true));expect(JSON.parse(String(calls.find(c=>c.init?.method==='POST')!.init!.body)).acceptMakeUpBookings).toBe(true)});
+
+it('submits recurring weekdays, interval and count through the managed series endpoint',async()=>{const calls=mockApi();render(<ScheduleClassDialog {...props}/>);await ready();fireEvent.click(screen.getByRole('radio',{name:'Recurring'}));fireEvent.change(screen.getByLabelText('Repeat every (weeks)'),{target:{value:'2'}});fireEvent.click(screen.getByLabelText('Wed'));fireEvent.change(screen.getByLabelText('Recurrence ends'),{target:{value:'COUNT'}});fireEvent.change(screen.getByLabelText('Number of classes'),{target:{value:'6'}});fireEvent.click(save());await waitFor(()=>expect(props.onScheduled).toHaveBeenCalledOnce());const write=calls.find(c=>c.init?.method==='POST')!;expect(write.url).toContain('/recurring-classes');expect(JSON.parse(String(write.init?.body))).toMatchObject({weekdays:[1,3],intervalWeeks:2,endType:'COUNT',occurrenceCount:6,acceptMakeUpBookings:false,classGroupId:group.id,instructorId:instructor.id});});

@@ -1,4 +1,4 @@
-import { IsUUID, Matches } from 'class-validator';
+import { IsOptional, IsUUID, Matches } from 'class-validator';
 
 export class MaterializeOccurrenceDto {
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
@@ -10,6 +10,6 @@ export class MaterializeOccurrenceDto {
   @IsUUID()
   expectedTimezoneVersionId!: string;
 
-  @IsUUID()
-  expectedInstructorAssignmentId!: string;
+  @IsOptional() @IsUUID()
+  expectedInstructorAssignmentId?: string | null;
 }

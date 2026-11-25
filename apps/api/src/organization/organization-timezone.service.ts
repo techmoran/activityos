@@ -5,6 +5,7 @@ import { Prisma } from '@prisma/client';
 import { isValidIanaTimezone } from '../class-sessions/session-time';
 import { DemoOrganizationService } from '../common/demo-organization.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { createInitialTimezoneSnapshot } from './organization-timezone-snapshot';
 
 const organizationTimezoneSelect = { id: true, name: true, timezone: true } satisfies Prisma.OrganizationSelect;
 
@@ -65,18 +66,7 @@ export class OrganizationTimezoneService {
       }
 
       if (history.length === 0) {
-        // This covers organizations created after the migration or by a local
-        // development fixture. It is a technical snapshot, not an inferred
-        // historical business-effective date.
-        const baselineAt = await this.databaseInstant(tx);
-        const baseline = await tx.organizationTimezoneVersion.create({
-          data: {
-            organizationId,
-            timezone: organization.timezone,
-            effectiveFrom: baselineAt,
-            provenance: 'INITIAL_SNAPSHOT'
-          }
-        });
+        const baseline = await createInitialTimezoneSnapshot(tx, organizationId, organization.timezone);
         history.push(baseline);
         activeVersion = [baseline];
       }

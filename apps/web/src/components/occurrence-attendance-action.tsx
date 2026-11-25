@@ -4,7 +4,7 @@ import { ApiError, apiRequest, jsonBody } from '@/lib/management-api';
 
 export type AttendanceProjection = {
   classGroupId: string; scheduleId: string; sessionDate: string;
-  scheduleVersionId: string; timezoneVersionId: string; instructorAssignmentId: string;
+  scheduleVersionId: string; timezoneVersionId: string; instructorAssignmentId: string | null;
 };
 
 /** Shared Stage 6A request coordinator. Display never persists or initializes a roster. */

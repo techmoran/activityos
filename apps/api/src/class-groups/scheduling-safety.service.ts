@@ -95,6 +95,14 @@ export class SchedulingSafetyService {
         }
       }
     }
+    const conflicts=await tx.$queryRaw<Array<{a:string;b:string;student:string;date:Date;groupId:string}>>`
+      SELECT DISTINCT a.id a,b.id b,pa.student_id student,a.session_date date,a.class_group_id "groupId"
+      FROM class_sessions a JOIN class_sessions b ON a.organization_id=b.organization_id AND a.id<b.id AND a.starts_at<b.ends_at AND b.starts_at<a.ends_at
+      CROSS JOIN LATERAL (SELECT student_id FROM section_regular_participants(a.organization_id,a.id) UNION SELECT student_id FROM make_up_bookings m WHERE m.organization_id=a.organization_id AND m.status='CONFIRMED' AND make_up_current_session(m.occurrence_root_session_id,m.organization_id,m.destination_class_group_id)=a.id) pa
+      CROSS JOIN LATERAL (SELECT student_id FROM section_regular_participants(b.organization_id,b.id) UNION SELECT student_id FROM make_up_bookings m WHERE m.organization_id=b.organization_id AND m.status='CONFIRMED' AND make_up_current_session(m.occurrence_root_session_id,m.organization_id,m.destination_class_group_id)=b.id) pb
+      WHERE a.organization_id=${organizationId}::uuid AND a.status='SCHEDULED' AND b.status='SCHEDULED' AND pa.student_id=pb.student_id AND (a.starts_at>clock_timestamp() OR b.starts_at>clock_timestamp()) LIMIT 1001`;
+    if(conflicts.length>1000)throw new ConflictException('Too many student scheduling conflicts to validate safely.');
+    for(const c of conflicts){const key=JSON.stringify(['STUDENT',c.a,c.b,c.student]);issues.set(key,{key,conflictType:'STUDENT',occurrenceDate:c.date.toISOString().slice(0,10),occurrenceKeys:['s:'+c.a,'s:'+c.b],classGroupId:c.groupId,message:'A student already has an overlapping regular class or confirmed make-up booking.'})}
     return issues;
   }
 }

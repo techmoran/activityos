@@ -18,7 +18,7 @@ export type WorkspaceEntry = {
   timing: 'UPCOMING' | 'IN_PROGRESS' | 'ENDED'; needsAttention: boolean; bucket: string;
   action: 'TAKE_ATTENDANCE' | 'CONTINUE' | 'VIEW_ATTENDANCE' | 'VIEW_SESSION' | 'MATERIALIZE';
   replacementSessionId: string | null; rescheduledFromSessionId: string | null;
-  materialization: null | { classGroupId: string; scheduleId: string; sessionDate: string; scheduleVersionId: string; timezoneVersionId: string; instructorAssignmentId: string };
+  materialization: null | { classGroupId: string; scheduleId: string; sessionDate: string; scheduleVersionId: string; timezoneVersionId: string; instructorAssignmentId: string | null };
 };
 
 /** No compatibility-mirror synchronization, session creation or per-row attendance calls. */

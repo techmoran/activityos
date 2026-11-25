@@ -124,6 +124,8 @@ model ClassGroup {
 }
 
 model RecurringSchedule {
+  managed Boolean @default(false)
+  generatedThrough DateTime? @map("generated_through") @db.Date
   attendanceSectionId String? @map("attendance_section_id") @db.Uuid
   creationCommands RecurringScheduleCreationCommand[]
 
@@ -244,6 +246,7 @@ model OrganizationTimezoneVersion {
 }
 
 model RecurringScheduleVersion {
+  sessionSettings Json @default("{}") @map("session_settings")
   creationCommands RecurringScheduleCreationCommand[]
 
   absenceRequests AbsenceRequest[]
@@ -316,6 +319,7 @@ model RecurringSchedulePause {
 }
 
 model ClassSession {
+  seriesException Boolean @default(false) @map("series_exception")
   acceptMakeUpBookings Boolean @default(false) @map("accept_make_up_bookings")
   location String?
   capacityLimit Int? @map("capacity_limit")

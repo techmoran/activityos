@@ -281,3 +281,17 @@ a.settings-card:hover, a.settings-card:focus-visible { border-color: #9675e6; }
 label.scheduling-checkbox { display:flex; flex-direction:row; align-items:center; gap:10px; font-size:12px; }
 label.scheduling-checkbox input[type=checkbox] { width:16px; height:16px; min-height:0; flex:0 0 auto; margin:0; accent-color:#7654d8; }
 @media(max-width:640px) { .organization-profile-panel dl { grid-template-columns:minmax(0,1fr); gap:6px; } .organization-profile-panel dd { margin-bottom:10px; } }
+
+/* Shared Create/Edit Session make-up settings panel. */
+.session-make-up-panel { grid-column:1 / -1; width:100%; min-width:0; padding:16px; display:grid; gap:12px; text-align:left; }
+.session-make-up-panel h3 { margin:0; font-size:13px; font-weight:700; color:var(--text); }
+.session-make-up-panel label.scheduling-checkbox { display:flex; flex-direction:row; align-items:center; justify-content:flex-start; gap:10px; text-align:left; margin:0; }
+.session-make-up-panel p { margin:0; color:var(--muted); font-size:12px; line-height:1.6; }
+
+.recurrence-panel { grid-column:1/-1; min-width:0; padding:16px; display:grid; gap:12px; text-align:left; }
+.recurrence-panel h3 { margin:0; font-size:13px; }.recurrence-panel p { margin:0; font-size:11px; color:var(--muted); line-height:1.6; }
+.recurrence-panel fieldset,.recurrence-type { border:1px solid var(--line); border-radius:8px; padding:12px; min-width:0; }
+.recurrence-weekdays { display:flex; flex-wrap:wrap; gap:12px; }
+.recurrence-panel label.scheduling-checkbox,.schedule-class-dialog .management-form .recurrence-type label { display:flex; flex-direction:row; align-items:center; gap:8px; margin:0; }
+.recurrence-panel input[type=checkbox],.recurrence-type input[type=radio] { width:16px; height:16px; min-height:0; margin:0; accent-color:#7654d8; }
+.recurrence-type { display:flex; gap:18px; }
