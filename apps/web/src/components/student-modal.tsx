@@ -5,7 +5,7 @@ import React from 'react';
 import { Check, LoaderCircle, Plus, Users, X } from 'lucide-react';
 import { validateStudentInput } from '@activityos/student-validation';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
+import { managementFetch } from '@/lib/management-api';
 type Student = {
   id: string;
   firstName: string;
@@ -69,7 +69,7 @@ export function StudentModal({ student, onClose, onSaved }: { student: Student |
     submitLock.current = true;
     setSubmitting(true);
     try {
-      const response = await fetch(`${API_URL}/students${student ? `/${student.id}` : ''}`, {
+      const response = await managementFetch(`/students${student ? `/${student.id}` : ''}`, {
         method: student ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

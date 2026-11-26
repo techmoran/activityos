@@ -1,3 +1,4 @@
+import { organizationScopeWhere } from '../common/demo-organization.service';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -30,7 +31,7 @@ export class AttendanceWorkspaceService {
     const asOf = new Date();
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');
-      const organization = await tx.organization.findUniqueOrThrow({ where: { slug: process.env.DEMO_ORGANIZATION_SLUG ?? 'demo-dance-academy' }, select: { id: true, name: true, timezone: true } });
+      const organization = await tx.organization.findUniqueOrThrow({ where: organizationScopeWhere(), select: { id: true, name: true, timezone: true } });
       const organizationId = organization.id;
       const today = new Intl.DateTimeFormat('sv-SE', { timeZone: organization.timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(asOf);
       const fromDate = query.fromDate ?? today;

@@ -1,3 +1,4 @@
+import { organizationScopeWhere } from '../common/demo-organization.service';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -16,7 +17,7 @@ export class AttendanceMatrixService {
       await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');
       await tx.$executeRawUnsafe("SET LOCAL statement_timeout='15s'");
       const organization = await tx.organization.findUniqueOrThrow({
-        where: { slug: process.env.DEMO_ORGANIZATION_SLUG ?? 'demo-dance-academy' },
+        where: organizationScopeWhere(),
         select: { id: true, name: true, timezone: true }
       });
       const group = await tx.classGroup.findFirst({ where: { id: query.classGroupId, organizationId: organization.id }, select: { id: true, name: true, status: true } });

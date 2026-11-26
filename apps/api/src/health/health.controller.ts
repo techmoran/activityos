@@ -1,7 +1,9 @@
+import { PublicHealth } from '../identity/workspace.guard';
 import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Controller('health')
+@PublicHealth()
 export class HealthController {
   constructor(private readonly prisma: PrismaService) {}
 

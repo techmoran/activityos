@@ -1,5 +1,25 @@
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
 
+type RequestIdentity = { getToken: () => Promise<string | null>; organizationId?: string };
+let requestIdentity: RequestIdentity | undefined;
+
+export function setApiIdentity(identity: RequestIdentity) {
+  requestIdentity = identity;
+  return () => { if (requestIdentity === identity) requestIdentity = undefined; };
+}
+
+export async function managementFetch(path: string, init?: RequestInit) {
+  const identity = requestIdentity;
+  if (!identity) return fetch(`${API_URL}${path}`, { cache: 'no-store', ...init });
+  const token = await identity.getToken();
+  if (!token || identity !== requestIdentity) throw new ApiError('Your session or workspace changed. Reload and try again.', undefined, 401);
+  const headers = new Headers(init?.headers);
+  headers.set('Authorization', `Bearer ${token}`);
+  if (identity.organizationId) headers.set('X-ActivityOS-Organization', identity.organizationId);
+  else headers.delete('X-ActivityOS-Organization');
+  return fetch(`${API_URL}${path}`, { ...init, cache: 'no-store', headers });
+}
+
 export class ApiError extends Error {
   fields?: Record<string, string>;
   status?: number;
@@ -12,7 +32,7 @@ export class ApiError extends Error {
 }
 
 export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_URL}${path}`, { cache: 'no-store', ...init });
+  const response = await managementFetch(path, init);
   const body = await response.json();
   if (!response.ok) throw new ApiError(body?.error?.message ?? 'The request could not be completed.', body?.error?.fields, response.status);
   return body.data as T;
@@ -22,7 +42,7 @@ export type PaginationMetadata = { page: number; pageSize: number; totalRecords:
 export type PaginatedResult<T> = { data: T[]; pagination: PaginationMetadata; asOf?: string; emptyReason?:string };
 
 export async function apiRequestPaginated<T>(path: string, init?: RequestInit): Promise<PaginatedResult<T>> {
-  const response = await fetch(`${API_URL}${path}`, { cache: 'no-store', ...init });
+  const response = await managementFetch(path, init);
   const body = await response.json();
   if (!response.ok) throw new ApiError(body?.error?.message ?? 'The request could not be completed.', body?.error?.fields, response.status);
   const data = Array.isArray(body?.data) ? body.data as T[] : [];

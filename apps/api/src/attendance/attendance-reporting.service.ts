@@ -1,3 +1,4 @@
+import { organizationScopeWhere } from '../common/demo-organization.service';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -52,7 +53,7 @@ export class AttendanceReportingService {
     const asOf = new Date();
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');
-      const organization = await tx.organization.findUniqueOrThrow({ where: { slug: process.env.DEMO_ORGANIZATION_SLUG ?? 'demo-dance-academy' }, select: { id: true, name: true, timezone: true } });
+      const organization = await tx.organization.findUniqueOrThrow({ where: organizationScopeWhere(), select: { id: true, name: true, timezone: true } });
       try { getCalendarDates(query.fromDate, query.toDate, organization.timezone, 366); }
       catch (cause) { throw new BadRequestException({ message: (cause as Error).message, fields: { toDate: (cause as Error).message } }); }
       const [bounds] = await tx.$queryRaw<Array<{ start: Date; end: Date }>>`SELECT ${query.fromDate}::date::timestamp AT TIME ZONE ${organization.timezone} AS start, (${query.toDate}::date+1)::timestamp AT TIME ZONE ${organization.timezone} AS end`;

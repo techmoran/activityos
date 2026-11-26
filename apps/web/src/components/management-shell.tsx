@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import React from 'react';
+import { WorkspaceMenu, WorkspaceSummary } from './workspace-session';
 import { useState } from 'react';
-import { Activity, CalendarDays, ChevronDown, Clock3, GraduationCap, LayoutDashboard, Menu, Settings2, Users, X } from 'lucide-react';
+import { Activity, CalendarDays, Clock3, GraduationCap, LayoutDashboard, Menu, Settings2, Users, X } from 'lucide-react';
 
 export function ManagementShell({ active, title, children }: { active: 'instructors' | 'classes' | 'students' | 'sessions' | 'attendance' | 'credits' | 'bookings' | 'settings'; title: string; children: React.ReactNode }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -11,7 +12,7 @@ export function ManagementShell({ active, title, children }: { active: 'instruct
     {mobileNavOpen && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)} />}
     <aside className={`sidebar ${mobileNavOpen ? 'sidebar-open' : ''}`}>
       <div className="brand-row"><div className="brand-mark"><Activity size={20} strokeWidth={2.5} /></div><span className="brand-name">activity<span>os</span></span><button className="icon-button sidebar-close" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)}><X size={18} /></button></div>
-      <div className="org-switcher"><span className="org-avatar">D</span><span className="org-copy"><strong>Demo Dance Academy</strong><small>Provider workspace</small></span><ChevronDown size={15} /></div>
+      <WorkspaceSummary />
       <div className="nav-label">WORKSPACE</div>
       <nav className="main-nav" aria-label="Main navigation">
         <Link className="nav-link" href="/"><LayoutDashboard size={18} /><span>Overview</span></Link>
@@ -29,6 +30,6 @@ export function ManagementShell({ active, title, children }: { active: 'instruct
       </nav>
       <div className="sidebar-bottom"><div className="help-card"><strong>Need a hand?</strong><p>We’re here to help you get set up.</p><a href="mailto:support@activityos.ai">Visit help center →</a></div><div className="profile-row"><span className="profile-avatar">DA</span><span className="profile-copy"><strong>Dance Admin</strong><small>Administrator</small></span></div></div>
     </aside>
-    <main className="main-area"><header className="topbar"><button className="icon-button menu-button" aria-label="Open navigation" onClick={() => setMobileNavOpen(true)}><Menu size={21} /></button><div className="breadcrumbs"><Link href="/">Workspace</Link><span className="crumb-slash">/</span><strong>{title}</strong></div><div className="topbar-actions"><div className="local-badge"><span />Local development</div><span className="top-avatar">DA</span></div></header><div className="content-wrap">{children}</div></main>
+    <main className="main-area"><header className="topbar"><button className="icon-button menu-button" aria-label="Open navigation" onClick={() => setMobileNavOpen(true)}><Menu size={21} /></button><div className="breadcrumbs"><Link href="/">Workspace</Link><span className="crumb-slash">/</span><strong>{title}</strong></div><div className="topbar-actions"><div className="local-badge"><span />Local development</div><WorkspaceMenu /></div></header><div className="content-wrap">{children}</div></main>
   </div>;
 }

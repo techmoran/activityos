@@ -1,3 +1,4 @@
+import { authenticatedWorkspace } from '../identity/request-context';
 import {AttendanceCreditService} from '../attendance/attendance-credit.service';
 import {requireSectionWrites} from '../sections/sections.service';
 import { SchedulingSafetyService, schedulingTransaction, safetyEnabled } from '../class-groups/scheduling-safety.service';
@@ -511,7 +512,7 @@ export class ClassSessionsService {
   }
 
   async cancelSession(id: string, dto: CancelClassSessionDto,providerBookingCancellationAuthorized=false) {
-    if(process.env.NODE_ENV==='production')throw new ForbiddenException({reasonCode:'BOOKING_ADMIN_AUTHORIZATION_REQUIRED',message:'Session cancellation requires authenticated administration in production.'});
+    if(process.env.NODE_ENV==='production'&&!authenticatedWorkspace())throw new ForbiddenException({reasonCode:'BOOKING_ADMIN_AUTHORIZATION_REQUIRED',message:'Session cancellation requires authenticated administration in production.'});
     const organizationId = await this.demoOrganization.getId();
     return schedulingTransaction(this.prisma, this.schedulingSafety, organizationId, [], async (tx) => {
       await tx.$executeRawUnsafe("SET LOCAL TIME ZONE 'UTC'");
@@ -673,7 +674,7 @@ export class ClassSessionsService {
           const instructors = await this.lockInstructorRows(tx, organizationId, [occurrence.instructorId]);
           if (instructors.get(occurrence.instructorId) !== 'ACTIVE') this.materializationConflict('INACTIVE_ASSIGNED_INSTRUCTOR', 'The effective instructor is no longer active. Refresh the calendar.');
           await this.assertNoMaterializationConflict(tx, organizationId, occurrence);
-          const versionSettings=(await tx.recurringScheduleVersion.findUniqueOrThrow({where:{id:occurrence.scheduleVersionId},select:{sessionSettings:true}})).sessionSettings as {location?:string;capacityLimit?:number|null;acceptMakeUpBookings?:boolean};
+          const versionSettings=(await tx.recurringScheduleVersion.findUniqueOrThrow({where:{id:occurrence.scheduleVersionId,organizationId},select:{sessionSettings:true}})).sessionSettings as {location?:string;capacityLimit?:number|null;acceptMakeUpBookings?:boolean};
           const created = await tx.classSession.create({ data: {
             location:versionSettings.location??null,capacityLimit:versionSettings.capacityLimit??null,
             organizationId, acceptMakeUpBookings:versionSettings.acceptMakeUpBookings??(await tx.organization.findUniqueOrThrow({where:{id:organizationId},select:{acceptMakeUpBookingsByDefault:true}})).acceptMakeUpBookingsByDefault, classGroupId, recurringScheduleId: scheduleId,
@@ -772,7 +773,7 @@ export class ClassSessionsService {
   private async getSessionDetail(client: Prisma.TransactionClient | PrismaService, organizationId: string, id: string) {
     const session = await client.classSession.findFirst({ where: { id, organizationId }, include: sessionDetailInclude });
     if (!session) throw new NotFoundException('Class session not found');
-    return {...this.serializeSession(session),...(session.attendanceSectionId?{attendanceSectionName:(await client.attendanceSection.findUnique({where:{id:session.attendanceSectionId},select:{name:true}}))?.name}:{} )};
+    return {...this.serializeSession(session),...(session.attendanceSectionId?{attendanceSectionName:(await client.attendanceSection.findUnique({where:{id:session.attendanceSectionId,organizationId},select:{name:true}}))?.name}:{} )};
   }
 
   private async getAttendanceSnapshot(client: Prisma.TransactionClient | PrismaService, organizationId: string, id: string) {
@@ -830,7 +831,7 @@ export class ClassSessionsService {
         status: session.status,
         origin: session.origin,
         recurringScheduleId: session.recurringScheduleId,
-        ...(session.attendanceSectionId?{attendanceSectionId:session.attendanceSectionId,attendanceSectionName:(await client.attendanceSection.findUnique({where:{id:session.attendanceSectionId},select:{name:true}}))?.name}:{})
+        ...(session.attendanceSectionId?{attendanceSectionId:session.attendanceSectionId,attendanceSectionName:(await client.attendanceSection.findUnique({where:{id:session.attendanceSectionId,organizationId},select:{name:true}}))?.name}:{})
       },
       sheet: sheet ? {
         id: sheet.id,

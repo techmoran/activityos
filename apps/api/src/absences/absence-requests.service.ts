@@ -1,3 +1,4 @@
+import { organizationScopeWhere } from '../common/demo-organization.service';
 import { createHash } from 'node:crypto';
 import { policyClock, policyRule, recordedPolicy, resolvePolicy } from '../credit-policies/policy-resolver';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
@@ -26,7 +27,7 @@ export class AbsenceRequestsService {
       if(!write)await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');
       const [ready]=await tx.$queryRaw<Array<{ready:boolean}>>`SELECT to_regclass('public.absence_requests') IS NOT NULL AND to_regclass('public.absence_eligibility_decisions') IS NOT NULL AND to_regclass('public.organization_make_up_policy_versions') IS NOT NULL AND to_regclass('public.absence_make_up_events') IS NOT NULL AS ready`;
       if(!ready.ready)throw new ServiceUnavailableException('Absence recording is unavailable until its approved database migration is applied. Existing attendance and scheduling remain available.');
-      const org=await tx.organization.findUniqueOrThrow({where:{slug:process.env.DEMO_ORGANIZATION_SLUG??'demo-dance-academy'},select:{id:true,name:true,timezone:true}});
+      const org=await tx.organization.findUniqueOrThrow({where:organizationScopeWhere(),select:{id:true,name:true,timezone:true}});
       if(write)await tx.$queryRaw`SELECT id FROM organizations WHERE id=${org.id}::uuid FOR UPDATE`;
       return read(tx,org);
     },{isolationLevel:write?Prisma.TransactionIsolationLevel.ReadCommitted:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:20000});

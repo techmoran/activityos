@@ -1,3 +1,4 @@
+import { requestIdentity } from '../identity/request-context';
 import { DevelopmentCreditAdminGuard } from './development-credit-admin.guard';
 import { issueFingerprint } from './credits.service';
 import { plainToInstance } from 'class-transformer';
@@ -11,12 +12,11 @@ describe('Credit administration contracts', () => {
     expect(issueFingerprint('other', 'absence', 'student')).not.toBe(issueFingerprint('org', 'absence', 'student'));
     expect(issueFingerprint('org', 'other', 'student')).not.toBe(issueFingerprint('org', 'absence', 'student'));
   });
-  it('blocks production mutations without inventing administrator authentication', () => {
-    const previous = process.env.NODE_ENV;
-    try {
-      process.env.NODE_ENV = 'production'; expect(() => new DevelopmentCreditAdminGuard().canActivate()).toThrow(/authorization boundary/);
-      process.env.NODE_ENV = 'development'; expect(new DevelopmentCreditAdminGuard().canActivate()).toBe(true);
-    } finally { if (previous === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = previous; }
+  it('requires organization authorization for credit administration', () => {
+    const guard = new DevelopmentCreditAdminGuard();
+    expect(() => requestIdentity.run({}, () => guard.canActivate())).toThrow();
+    expect(() => requestIdentity.run({ accountId: 'account', organizationId: 'org', roles: ['FINANCE_MANAGER'] }, () => guard.canActivate())).toThrow();
+    expect(requestIdentity.run({ accountId: 'account', organizationId: 'org', roles: ['ADMINISTRATOR'] }, () => guard.canActivate())).toBe(true);
   });
   it('rejects invalid keys, blank approvals and unsupported rules', async () => {
     expect(await validate(plainToInstance(IssueCreditDto, { idempotencyKey: 'bad' }))).not.toHaveLength(0);

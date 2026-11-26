@@ -295,3 +295,24 @@ label.scheduling-checkbox input[type=checkbox] { width:16px; height:16px; min-he
 .recurrence-panel label.scheduling-checkbox,.schedule-class-dialog .management-form .recurrence-type label { display:flex; flex-direction:row; align-items:center; gap:8px; margin:0; }
 .recurrence-panel input[type=checkbox],.recurrence-type input[type=radio] { width:16px; height:16px; min-height:0; margin:0; accent-color:#7654d8; }
 .recurrence-type { display:flex; gap:18px; }
+
+.identity-screen { min-height:100svh; display:grid; place-items:center; padding:24px 16px; }
+.identity-panel { width:min(100%,480px); padding:24px; }
+.identity-panel h1 { margin:0 0 14px; }
+.identity-panel p { margin:0 0 16px; }
+.identity-panel-heading,.identity-actions,.workspace-header { display:flex; align-items:center; gap:12px; }
+.identity-panel-heading { justify-content:space-between; }
+.identity-actions { justify-content:flex-end; }
+.identity-actions a { display:inline-flex; align-items:center; }
+.organization-onboarding fieldset { border:0; padding:0; margin:0; min-width:0; }
+.organization-onboarding fieldset:not([hidden]) { display:grid; gap:12px; }
+.organization-onboarding label a { text-decoration:underline; }
+.workspace-list { list-style:none; padding:0; display:grid; gap:8px; }
+.workspace-menu { position:relative; }
+.workspace-menu summary { display:flex; align-items:center; gap:6px; list-style:none; cursor:pointer; font-size:12px; font-weight:600; }
+.workspace-menu summary span { max-width:180px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.workspace-menu-options { position:absolute; z-index:15; top:calc(100% + 12px); right:0; width:min(250px,80vw); padding:8px; }
+.workspace-menu-options button,.workspace-menu-options a { display:grid; gap:4px; width:100%; text-align:left; background:transparent; border:0; border-radius:6px; padding:9px; color:inherit; }
+.workspace-menu-options button:hover,.workspace-menu-options a:hover { background:#f1edfc; }
+.workspace-menu-options button:disabled { opacity:.65; cursor:default; }
+@media(max-width:560px) { .workspace-menu summary span { max-width:95px; } .workspace-header { gap:8px; } }

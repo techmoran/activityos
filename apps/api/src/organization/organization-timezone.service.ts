@@ -15,7 +15,7 @@ export class OrganizationTimezoneService {
 
   async get() {
     const id = await this.demoOrganization.getId();
-    return this.prisma.organization.findUniqueOrThrow({ where: { id }, select: organizationTimezoneSelect });
+    return this.prisma.organization.findUniqueOrThrow({ where: { id }, select: { ...organizationTimezoneSelect, organizationType: true, businessEmail: true, businessPhone: true, businessAddress: true, country: true, currency: true } });
   }
 
   async preferences(){const id=await this.demoOrganization.getId();const org=await this.prisma.organization.findUniqueOrThrow({where:{id},select:{acceptMakeUpBookingsByDefault:true,makeUpEligibilityCriteria:true}});return {acceptMakeUpBookingsByDefault:org.acceptMakeUpBookingsByDefault,eligibleReplacementCriteria:org.makeUpEligibilityCriteria};}

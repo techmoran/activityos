@@ -7,7 +7,86 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum OrganizationRole {
+  OWNER
+  ADMINISTRATOR
+  INSTRUCTOR
+  FINANCE_MANAGER
+}
+
+model UserAccount {
+  id          String   @id @default(uuid()) @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  identities  ExternalIdentity[]
+  memberships OrganizationMembership[]
+  registrations OrganizationRegistration[]
+
+  @@map("user_accounts")
+}
+
+model ExternalIdentity {
+  provider    String
+  issuer      String
+  subject     String
+  accountId   String      @map("account_id") @db.Uuid
+  verifiedEmail String    @map("verified_email")
+  account     UserAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@id([provider, issuer, subject])
+  @@index([accountId])
+  @@map("external_identities")
+}
+
+model OrganizationMembership {
+  organizationId String @map("organization_id") @db.Uuid
+  accountId      String @map("account_id") @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  account        UserAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(6)
+  roles          OrganizationRoleAssignment[]
+
+  @@id([organizationId, accountId])
+  @@index([accountId, revokedAt])
+  @@map("organization_memberships")
+}
+
+model OrganizationRoleAssignment {
+  organizationId String @map("organization_id") @db.Uuid
+  accountId      String @map("account_id") @db.Uuid
+  role           OrganizationRole
+  membership     OrganizationMembership @relation(fields: [organizationId, accountId], references: [organizationId, accountId], onDelete: Restrict)
+
+  @@id([organizationId, accountId, role])
+  @@map("organization_role_assignments")
+}
+
+model OrganizationRegistration {
+  accountId      String @map("account_id") @db.Uuid
+  commandKey     String @map("command_key") @db.Uuid
+  organizationId String @unique @map("organization_id") @db.Uuid
+  fingerprint    String
+  termsVersion   String @map("terms_version")
+  privacyVersion String @map("privacy_version")
+  acceptedAt     DateTime @default(now()) @map("accepted_at") @db.Timestamptz(6)
+  account        UserAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@id([accountId, commandKey])
+  @@map("organization_registrations")
+}
+
 model Organization {
+  organizationType String? @map("organization_type")
+  businessEmail    String? @map("business_email")
+  businessPhone    String? @map("business_phone")
+  businessAddress  String? @map("business_address")
+  country          String? @db.Char(2)
+  currency         String? @db.Char(3)
+  memberships      OrganizationMembership[]
+  registration     OrganizationRegistration?
+
   acceptMakeUpBookingsByDefault Boolean @default(false) @map("accept_make_up_bookings_by_default")
   makeUpEligibilityCriteria String[] @default(["SAME_CLASS_GROUP"]) @map("make_up_eligibility_criteria")
   recurringCreationCommands RecurringScheduleCreationCommand[]

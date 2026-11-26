@@ -1,3 +1,4 @@
+import { forEachOrganization } from '../identity/organization-jobs';
 import {recordApproval} from '../common/admin-approval';
 import {BadRequestException,ConflictException,Injectable,Logger,OnModuleInit,OnModuleDestroy,ServiceUnavailableException} from '@nestjs/common';
 import {Prisma,RecurringScheduleVersion} from '@prisma/client';
@@ -17,7 +18,7 @@ const day=(d:Date)=>d.toISOString().slice(0,10);
 export class ManagedRecurringService implements OnModuleInit,OnModuleDestroy {
  private timer?:ReturnType<typeof setInterval>;private running=false;private readonly log=new Logger(ManagedRecurringService.name);
  constructor(private p:PrismaService,private org:DemoOrganizationService,private sessions:ClassSessionsService,private resolver:OccurrenceResolverService,private safety:SchedulingSafetyService){}
- private enabled(){return ['development','test'].includes(process.env.NODE_ENV??'')&&process.env.RECURRING_SCHEDULING_ENABLED==='true'&&process.env.SCHEDULING_SAFETY_ENABLED==='true'}
+ private enabled(){return process.env.RECURRING_SCHEDULING_ENABLED==='true'&&process.env.SCHEDULING_SAFETY_ENABLED==='true'}
  private require(){if(!this.enabled())throw new ServiceUnavailableException('Recurring scheduling is not enabled in this local environment.')}
  onModuleInit(){if(this.enabled()&&process.env.NODE_ENV!=='test'){this.timer=setInterval(()=>void this.roll(),60000);this.timer.unref();void this.roll()}}
  onModuleDestroy(){if(this.timer)clearInterval(this.timer)}
@@ -25,7 +26,7 @@ export class ManagedRecurringService implements OnModuleInit,OnModuleDestroy {
   if (this.running) return;
   this.running = true;
   try {
-   const organizationId = await this.org.getId();
+   await forEachOrganization(this.p, async organizationId => {
    let afterId: string | undefined;
    while (true) {
     const rows: Array<{id: string}> = await this.p.recurringSchedule.findMany({
@@ -41,6 +42,7 @@ export class ManagedRecurringService implements OnModuleInit,OnModuleDestroy {
     if (rows.length < 100) break;
     afterId = rows[rows.length - 1].id;
    }
+   }, organizationId => this.log.warn(`Unable to generate classes for organization ${organizationId}`));
   } catch (error) {
    this.log.warn('Rolling generation could not run. Use the series Refresh upcoming classes action to retry.');
   } finally {
@@ -100,7 +102,11 @@ export class ManagedRecurringService implements OnModuleInit,OnModuleDestroy {
   if(conflict.bad)throw new ConflictException('An enrolled student already has an overlapping class or confirmed make-up booking. No series changes were saved.');
   const [capacity]=await tx.$queryRaw<Array<{bad:boolean}>>`SELECT EXISTS(SELECT FROM class_sessions s JOIN class_groups g ON g.id=s.class_group_id WHERE s.organization_id=${org}::uuid AND s.recurring_schedule_id=${id}::uuid AND s.status='SCHEDULED' AND s.starts_at>clock_timestamp() AND make_up_occupied_seats(s.organization_id,s.class_group_id,make_up_root_session(s.id,s.organization_id,s.class_group_id),s.starts_at)>LEAST(g.capacity,COALESCE(s.capacity_limit,g.capacity))) bad`;
   if(capacity.bad)throw new ConflictException('Session capacity is below the number of enrolled and confirmed make-up participants. No changes were saved.');
-  await tx.recurringSchedule.update({where:{id},data:{generatedThrough:schedule.generatedThrough&&schedule.generatedThrough>new Date(to)?schedule.generatedThrough:new Date(to)}});return{count,first,generatedThrough:to};
+  const through = new Date(to);
+  if (!schedule.generatedThrough || schedule.generatedThrough < through) {
+   await tx.recurringSchedule.update({where:{id},data:{generatedThrough:through}});
+  }
+  return{count,first,generatedThrough:to};
  }
  private async protected(tx:Tx,org:string,id:string,from:string){
   const schedule=await tx.recurringSchedule.findFirstOrThrow({where:{id,organizationId:org,managed:true,archivedAt:null}});

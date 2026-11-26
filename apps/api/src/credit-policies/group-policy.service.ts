@@ -1,3 +1,4 @@
+import { organizationScopeWhere } from '../common/demo-organization.service';
 import {provisionIssuanceRule} from './automatic-issuance';
 import {recordApproval} from '../common/admin-approval';
 import { resolveLocalDateTime } from '../class-sessions/session-time';
@@ -15,7 +16,7 @@ export class GroupPolicyService {
     try{return await this.prisma.$transaction(async tx=>{
       if(!write)await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');
       await tx.$executeRawUnsafe("SET LOCAL lock_timeout='5s'");
-      const org=await tx.organization.findUnique({where:{slug:process.env.DEMO_ORGANIZATION_SLUG??'demo-dance-academy'},select:{id:true}});
+      const org=await tx.organization.findUnique({where:organizationScopeWhere(),select:{id:true}});
       if(!org)throw new NotFoundException('Organization not found');
       const [schema]=await tx.$queryRaw<Array<{ready:boolean}>>`SELECT to_regclass('public.class_group_make_up_policy_versions') IS NOT NULL AS ready`;
       if(!schema.ready)throw new ServiceUnavailableException({reasonCode:'GROUP_POLICY_FOUNDATION_PENDING',message:'Group policy foundation is not deployed.'});

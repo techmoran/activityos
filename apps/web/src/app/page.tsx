@@ -2,14 +2,15 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Activity, ArrowRight, Bell, CalendarDays, ChevronDown, CircleHelp, Clock3,
+  Activity, ArrowRight, Bell, CalendarDays, CircleHelp, Clock3,
   GraduationCap, LayoutDashboard, LoaderCircle, Menu, MoreHorizontal, Plus,
   Settings2, Sparkles, Users, X
 } from 'lucide-react';
 import Link from 'next/link';
 import { StudentModal } from '@/components/student-modal';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
+import { apiRequest } from '@/lib/management-api';
+import { WorkspaceMenu, WorkspaceSummary } from '@/components/workspace-session';
 
 type ActivityEntry = {
   id: string;
@@ -35,10 +36,7 @@ type Dashboard = {
 };
 
 async function fetchDashboardData(): Promise<Dashboard> {
-  const response = await fetch(`${API_URL}/dashboard/summary`, { cache: 'no-store' });
-  const body = await response.json();
-  if (!response.ok) throw new Error(body?.error?.message ?? 'Could not load the dashboard.');
-  return body.data as Dashboard;
+  return apiRequest<Dashboard>('/dashboard/summary');
 }
 
 function displayError(error: unknown) {
@@ -105,7 +103,7 @@ export default function DashboardPage() {
       {mobileNavOpen && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)} />}
       <aside className={`sidebar ${mobileNavOpen ? 'sidebar-open' : ''}`}>
         <div className="brand-row"><div className="brand-mark"><Activity size={20} strokeWidth={2.5} /></div><span className="brand-name">activity<span>os</span></span><button className="icon-button sidebar-close" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)}><X size={18} /></button></div>
-        <button className="org-switcher"><span className="org-avatar">{dashboard?.organization.name.slice(0, 1) ?? 'A'}</span><span className="org-copy"><strong>{dashboard?.organization.name ?? 'Provider workspace'}</strong><small>Provider workspace</small></span><ChevronDown size={15} /></button>
+        <WorkspaceSummary fallbackName={dashboard?.organization.name} />
         <div className="nav-label">WORKSPACE</div>
         <nav className="main-nav" aria-label="Main navigation">
           <Link className="nav-link active" href="/"><LayoutDashboard size={18} /><span>Overview</span></Link>
@@ -120,7 +118,7 @@ export default function DashboardPage() {
       </aside>
 
       <main className="main-area" id="overview">
-        <header className="topbar"><button className="icon-button menu-button" aria-label="Open navigation" onClick={() => setMobileNavOpen(true)}><Menu size={21} /></button><div className="breadcrumbs"><span>Workspace</span><span className="crumb-slash">/</span><strong>Overview</strong></div><div className="topbar-actions"><div className="local-badge"><span />Local development</div><button className="icon-button notification-button" aria-label="Notifications"><Bell size={19} /><i /></button><span className="top-avatar">DA</span></div></header>
+        <header className="topbar"><button className="icon-button menu-button" aria-label="Open navigation" onClick={() => setMobileNavOpen(true)}><Menu size={21} /></button><div className="breadcrumbs"><span>Workspace</span><span className="crumb-slash">/</span><strong>Overview</strong></div><div className="topbar-actions"><div className="local-badge"><span />Local development</div><button className="icon-button notification-button" aria-label="Notifications"><Bell size={19} /><i /></button><WorkspaceMenu /></div></header>
         <div className="content-wrap dashboard-content">
           <section className="welcome-row dashboard-welcome"><div><div className="eyebrow"><Sparkles size={14} /> PROVIDER OVERVIEW</div><h1>{dashboard?.organization.name ?? 'Your organization'} <span className="wave">✳</span></h1><p>Your activity operations at a glance.</p></div><button className="primary-button" onClick={() => setFormOpen(true)}><Plus size={17} /> Add student</button></section>
           {error && <div className="error-banner" role="alert"><span>{error}</span><button onClick={() => void loadDashboard()}>Try again</button></div>}
