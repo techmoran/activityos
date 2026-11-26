@@ -7,6 +7,7 @@ import { LoaderCircle } from 'lucide-react';
 import { ApiError, apiRequest } from '@/lib/management-api';
 import { ManagementShell } from './management-shell';
 import { StudentCreditBalance } from './student-credit-balance';
+import { StudentGuardians } from './families-management';
 import { EnrollmentManagement } from './enrollment-management';
 
 type Student = { id: string; firstName: string; lastName: string; email: string | null; phone: string | null; status: 'ACTIVE' | 'INACTIVE'; createdAt: string };
@@ -39,6 +40,7 @@ export function StudentDetails() {
       <div className="detail-stats"><div className="stat-card"><div className="stat-label">Student status</div><div className="stat-value small-value">{student.status}</div><div className="stat-note">Enrollment depends on an active student record.</div></div><div className="stat-card"><div className="stat-label">Student since</div><div className="stat-value small-value">{new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(student.createdAt))}</div><div className="stat-note">Profile created date</div></div></div>
       <section className="panel absence-panel"><h2>Make-up bookings</h2><p>Use available credits to book eligible classes and review upcoming or cancelled bookings.</p><Link href={`/make-up-bookings?studentId=${student.id}`}>Manage make-up bookings →</Link></section>
       <section className="panel absence-panel"><h2>Attendance and make-up history</h2><Link href={`/attendance/history?studentId=${student.id}`}>Original absence and replacement history</Link><p><Link href={`/attendance/reports?studentId=${student.id}`}>Attendance reports</Link></p></section>
+      <StudentGuardians studentId={student.id} />
       <StudentCreditBalance key={student.id} studentId={student.id} />
       <EnrollmentManagement studentId={student.id} />
     </>}

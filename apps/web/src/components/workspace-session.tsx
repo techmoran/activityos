@@ -82,13 +82,13 @@ function SignedInWorkspace({ children, userId, getToken }: {
     {pathname === '/onboarding' || active ? <Fragment key={active?.id}>{children}</Fragment> :
       <main className="identity-screen"><section className="panel identity-panel">
         <div className="identity-panel-heading"><h1>Choose a workspace</h1><UserButton /></div>
-        {directory.workspaces.length === 0 && <p>Create an organization to get started.</p>}
+        {directory.workspaces.length === 0 && <p>Open My Family to view linked students, or create an organization to use the Admin Portal.</p>}
         <ul className="workspace-list">{directory.workspaces.map(workspace => <li key={workspace.id}>
           <button className="secondary-button" disabled={!workspace.access} onClick={() => select(workspace.id)}>
             {workspace.name} · {roleLabel(workspace.roles)}
           </button>
         </li>)}</ul>
-        <Link className="primary-button" href="/onboarding">Create organization</Link>
+        <div className="family-actions"><Link className="primary-button" href="/onboarding">Create organization</Link><Link className="secondary-button" href="/family">My Family</Link></div>
       </section></main>}
   </WorkspaceContext.Provider>;
 }
@@ -96,7 +96,7 @@ function SignedInWorkspace({ children, userId, getToken }: {
 export function WorkspaceSession({ children }: { children: ReactNode }) {
   const { isLoaded, userId, getToken } = useAuth();
   const pathname = usePathname();
-  if (/^\/sign-(in|up)(\/|$)/.test(pathname) || /^\/dev-policies\/(terms|privacy)$/.test(pathname)) return children;
+  if (pathname === '/family' || pathname === '/family/invite' || /^\/sign-(in|up)(\/|$)/.test(pathname) || /^\/dev-policies\/(terms|privacy)$/.test(pathname)) return children;
   if (!isLoaded || !userId) return <WorkspaceLoading label="Checking your session…" />;
   return <SignedInWorkspace key={userId} userId={userId} getToken={getToken}>{children}</SignedInWorkspace>;
 }
@@ -123,6 +123,7 @@ export function WorkspaceMenu() {
           <strong>{item.name}</strong><small>{roleLabel(item.roles)}</small>
         </button>)}
         <Link href="/onboarding">Create organization</Link>
+        <Link href="/family">My Family</Link>
       </div>
     </details>
     <UserButton />

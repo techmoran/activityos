@@ -15,6 +15,8 @@ enum OrganizationRole {
 }
 
 model UserAccount {
+  guardianGrants GuardianStudentGrant[]
+  acceptedGuardianInvitations GuardianInvitation[]
   id          String   @id @default(uuid()) @db.Uuid
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   identities  ExternalIdentity[]
@@ -78,6 +80,9 @@ model OrganizationRegistration {
 }
 
 model Organization {
+  guardians Guardian[]
+  guardianPolicyUrl String? @map("guardian_policy_url")
+  guardianPolicyVersion String? @map("guardian_policy_version")
   organizationType String? @map("organization_type")
   businessEmail    String? @map("business_email")
   businessPhone    String? @map("business_phone")
@@ -124,6 +129,7 @@ model Organization {
 }
 
 model Student {
+  guardianLinks GuardianStudent[]
   makeUpBookings MakeUpBooking[]
   makeUpCredits  MakeUpCredit[]
 
@@ -1237,4 +1243,85 @@ model AbsenceParticipationEvidence {
  evidence Json
  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
  @@map("absence_participation_evidence")
+}
+
+model Guardian {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  firstName String @map("first_name")
+  lastName String @map("last_name")
+  email String?
+  phone String?
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  links GuardianStudent[]
+  invitations GuardianInvitation[]
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, email])
+  @@index([organizationId, lastName, firstName])
+  @@map("guardians")
+}
+
+model GuardianStudent {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  guardianId String @map("guardian_id") @db.Uuid
+  studentId String @map("student_id") @db.Uuid
+  relationship String
+  primaryContact Boolean @default(false) @map("primary_contact")
+  loginEnabled Boolean @default(true) @map("login_enabled")
+  guardian Guardian @relation(fields: [guardianId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  student Student @relation(fields: [studentId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  grant GuardianStudentGrant?
+
+  @@unique([guardianId, studentId])
+  @@unique([id, organizationId])
+  @@index([organizationId, studentId])
+  @@map("guardian_students")
+}
+
+model GuardianStudentGrant {
+  relationshipId String @id @map("relationship_id") @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  accountId String @map("account_id") @db.Uuid
+  grantedAt DateTime @default(now()) @map("granted_at") @db.Timestamptz(6)
+  relationship GuardianStudent @relation(fields: [relationshipId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  account UserAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@unique([relationshipId, organizationId])
+  @@index([accountId])
+  @@map("guardian_student_grants")
+}
+
+model GuardianInvitation {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  guardianId String @map("guardian_id") @db.Uuid
+  email String
+  relationshipIds String[] @map("relationship_ids") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  acceptedAt DateTime? @map("accepted_at") @db.Timestamptz(6)
+  acceptedById String? @map("accepted_by_id") @db.Uuid
+  acknowledgment Json?
+  guardian Guardian @relation(fields: [guardianId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  acceptedBy UserAccount? @relation(fields: [acceptedById], references: [id], onDelete: Restrict)
+  notification GuardianNotification?
+
+  @@index([organizationId, guardianId, createdAt])
+  @@map("guardian_invitations")
+}
+
+model GuardianNotification {
+  invitationId String @id @map("invitation_id") @db.Uuid
+  attempts Int @default(0)
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  leaseUntil DateTime? @map("lease_until") @db.Timestamptz(6)
+  deliveredAt DateTime? @map("delivered_at") @db.Timestamptz(6)
+  failedAt DateTime? @map("failed_at") @db.Timestamptz(6)
+  invitation GuardianInvitation @relation(fields: [invitationId], references: [id], onDelete: Restrict)
+
+  @@index([nextAttemptAt])
+  @@map("guardian_notifications")
 }

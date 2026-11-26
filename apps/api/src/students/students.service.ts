@@ -1,4 +1,6 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { GuardiansService } from '../families/guardians.service';
+import { lockOrganizationRow } from '../common/organization-row-lock';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { DemoOrganizationService } from '../common/demo-organization.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -11,7 +13,7 @@ import { paginationSkip, withPagination } from '../common/pagination';
 
 @Injectable()
 export class StudentsService {
-  constructor(private readonly prisma: PrismaService, private readonly demoOrganization: DemoOrganizationService) {}
+  constructor(private readonly prisma: PrismaService, private readonly demoOrganization: DemoOrganizationService, @Optional() private readonly guardians?: GuardiansService) {}
 
   async list(query: Partial<ListStudentsQueryDto> = {}) {
     const organizationId = await this.demoOrganization.getId();
@@ -78,7 +80,7 @@ export class StudentsService {
 
   async create(dto: CreateStudentDto) {
     const organizationId = await this.demoOrganization.getId();
-    const student = await this.prisma.student.create({
+    const create = (db: Prisma.TransactionClient) => db.student.create({
       data: {
         organizationId,
         firstName: dto.firstName.trim(),
@@ -88,6 +90,12 @@ export class StudentsService {
       },
       select: { id: true, firstName: true, lastName: true, email: true, phone: true, status: true, createdAt: true }
     });
+    const student = dto.guardians?.length ? await this.prisma.$transaction(async tx => {
+      await lockOrganizationRow(tx, organizationId);
+      const created = await create(tx);
+      for (const guardian of dto.guardians!) await this.guardians!.addWithin(tx, organizationId, created.id, guardian);
+      return created;
+    }) : await create(this.prisma);
     return { data: student };
   }
 

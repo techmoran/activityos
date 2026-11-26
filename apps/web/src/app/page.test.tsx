@@ -41,7 +41,7 @@ describe('Provider Overview dashboard', () => {
     expect(settings.className).toBe('nav-link muted-link');
     expect(settings.querySelector('svg')).not.toBeNull();
     expect(sidebar.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
-      '/', '/students', '/class-groups', '/instructors', '/class-sessions',
+      '/', '/students', '/families', '/class-groups', '/instructors', '/class-sessions',
       '/attendance', '/make-up-credits', '/settings', 'mailto:support@activityos.ai'
     ]);
     expect(sidebar.getByRole('link', { name: 'Overview' }).className).toContain('active');

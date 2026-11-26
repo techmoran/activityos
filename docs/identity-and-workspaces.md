@@ -31,3 +31,13 @@ See [Clerk Next.js setup](https://clerk.com/docs/nextjs/getting-started/quicksta
 ## Local registration without published policies
 
 For synthetic registration tests, set `ACTIVITYOS_LOCAL_POLICIES=true` in `apps/api/.env` and `apps/web/.env.local`. Run both apps in development mode at `http://localhost:3000`, with the API's `WEB_ORIGIN` set to that exact value. Leave the four published policy variables unset to use the local documents. The API records `local-terms-v1` and `local-privacy-v1`. Production requires both published HTTPS URLs and both revision IDs. Explicit policy settings take precedence, and incomplete settings disable registration.
+
+## Families and parent onboarding
+
+Add a guardian in **Parents & Guardians** when creating a student, or manage the relationships from the student profile or **Families**. To reuse a contact, select **Link existing guardian**. Portal login is enabled by default for a new relationship and requires an email. Disabling portal login or unlinking removes that student's permission immediately. Other accepted student permissions remain active. Re-enabling access requires a new invitation.
+
+In local development, set `GUARDIAN_MAIL_MODE=preview` and a random `GUARDIAN_INVITATION_SECRET` of at least 32 characters in `apps/api/.env`. Keep `WEB_ORIGIN=http://localhost:3000`. Select **Preview invitation** on a pending guardian, then open the link in a separate browser profile signed in as the intended parent. No mail is sent in preview mode. Invitations expire in seven days and can be accepted once. Resending supersedes the previous link.
+
+The parent signs in with the verified primary Clerk email that received the invitation, confirms the contact and student details, and acknowledges the current, versioned Terms and Privacy policies. Configure an additional policy under **Families → Organization parent policy** to include its HTTPS URL and revision in new acceptances. The **My Family** workspace shows only the students for whom the account has accepted, enabled permissions.
+
+For real delivery, set `GUARDIAN_MAIL_MODE=webhook`, a stable `GUARDIAN_INVITATION_SECRET`, `GUARDIAN_INVITATION_ORIGIN` to the HTTPS web origin, and configure `GUARDIAN_MAIL_WEBHOOK_URL` and `GUARDIAN_MAIL_WEBHOOK_SECRET` on the API. The HTTPS endpoint receives a bearer-authenticated JSON POST with `type`, `to`, `organization`, `subject`, `text`, and `invitationUrl`. The receiver should deduplicate sends with the `Idempotency-Key` header. The outbox retries failed deliveries up to five times. An administrator can then resend. Store the signing secret securely and keep it stable while links are outstanding.

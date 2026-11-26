@@ -316,3 +316,18 @@ label.scheduling-checkbox input[type=checkbox] { width:16px; height:16px; min-he
 .workspace-menu-options button:hover,.workspace-menu-options a:hover { background:#f1edfc; }
 .workspace-menu-options button:disabled { opacity:.65; cursor:default; }
 @media(max-width:560px) { .workspace-menu summary span { max-width:95px; } .workspace-header { gap:8px; } }
+
+.family-records { display:grid; gap:14px; }
+.family-card,.family-editor { border:1px solid var(--border, #e7e4ed); border-radius:10px; padding:14px; min-width:0; }
+.family-editor { display:grid; gap:10px; margin-top:10px; }
+.family-card h3,.family-editor h3,.family-link-row p { margin:0; }
+.family-card p { overflow-wrap:anywhere; }
+.family-links { list-style:none; display:grid; gap:10px; padding:0; }
+.family-link-row,.family-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.family-link-row > :first-child { flex:1 1 130px; }
+.family-link-row a,.family-card .button-link { text-decoration:underline; }
+.family-portal { width:min(100%, 640px); max-width:640px; }
+.family-policy-ack a { text-decoration:underline; }
+.student-modal:has(.family-editor) { max-height:calc(100dvh - 32px); overflow:auto; }
+.student-modal .family-editor label.scheduling-checkbox { display:flex; flex-direction:row; align-items:center; gap:7px; }
+.student-modal .family-editor input[type=checkbox] { width:16px; height:16px; }

@@ -24,6 +24,7 @@ export class WorkspaceGuard implements CanActivate {
     const identity = requestIdentity.getStore();
     if (!identity) throw new ForbiddenException('Request identity is unavailable.');
     if (level === 'identity') {
+      identity.principal = principal;
       identity.accountId = await this.accounts.resolveAccount(principal);
       return true;
     }

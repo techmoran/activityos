@@ -1,8 +1,10 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import type { ExternalPrincipal } from './clerk-identity.service';
 import type { OrganizationRole } from '@prisma/client';
 
 export type RequestIdentity = {
   accountId?: string;
+  principal?: ExternalPrincipal;
   organizationId?: string;
   roles?: OrganizationRole[];
 };

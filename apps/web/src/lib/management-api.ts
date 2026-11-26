@@ -120,3 +120,16 @@ export type ClassGroup = {
   instructor: Instructor; organization: { timezone: string }; recurringSchedules: Schedule[]; archivedSchedules: Schedule[];
   activeEnrollmentCount: number; remainingCapacity: number; isFull: boolean;
 };
+
+/** Account-scoped portal requests carry a session token without an admin workspace header. */
+export async function accountApiRequest<T>(getToken: () => Promise<string | null>, path: string, init?: RequestInit): Promise<T> {
+  const token = await getToken();
+  if (!token) throw new ApiError('Sign in to continue.', undefined, 401);
+  const headers = new Headers(init?.headers);
+  headers.delete('X-ActivityOS-Organization');
+  headers.set('Authorization', 'Bearer ' + token);
+  const response = await fetch(API_URL + path, { ...init, cache: 'no-store', headers });
+  const body = await response.json();
+  if (!response.ok) throw new ApiError(body?.error?.message ?? 'The request could not be completed.', body?.error?.fields, response.status);
+  return body.data as T;
+}

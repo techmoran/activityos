@@ -108,6 +108,7 @@ export default function DashboardPage() {
         <nav className="main-nav" aria-label="Main navigation">
           <Link className="nav-link active" href="/"><LayoutDashboard size={18} /><span>Overview</span></Link>
           <Link className="nav-link" href="/students"><Users size={18} /><span>Students</span><span className="nav-count">{loading ? '—' : dashboard?.counts.students ?? '—'}</span></Link>
+          <Link className="nav-link" href="/families"><Users size={18} /><span>Families</span></Link>
           <Link className="nav-link" href="/class-groups"><CalendarDays size={18} /><span>Class groups</span></Link>
           <Link className="nav-link" href="/instructors"><GraduationCap size={18} /><span>Instructors</span></Link>
         </nav>

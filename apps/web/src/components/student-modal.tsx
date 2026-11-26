@@ -5,6 +5,8 @@ import React from 'react';
 import { Check, LoaderCircle, Plus, Users, X } from 'lucide-react';
 import { validateStudentInput } from '@activityos/student-validation';
 
+import { StudentGuardians } from './families-management';
+import { GuardianFields, guardianPayload, initialGuardianDraft } from './guardian-fields';
 import { managementFetch } from '@/lib/management-api';
 type Student = {
   id: string;
@@ -36,6 +38,9 @@ export function StudentModal({ student, onClose, onSaved }: { student: Student |
   const [formError, setFormError] = useState('');
   const [success, setSuccess] = useState(false);
   const submitLock = useRef(false);
+  const [guardians, setGuardians] = useState<Array<{ id: number; draft: ReturnType<typeof initialGuardianDraft> }>>([]);
+  const guardianKey = useRef(0);
+  const [editingGuardians, setEditingGuardians] = useState(false);
 
   function validateField(field: keyof StudentValues, nextValues = values) {
     const errors = validateStudentInput(nextValues);
@@ -78,7 +83,7 @@ export function StudentModal({ student, onClose, onSaved }: { student: Student |
           lastName: values.lastName.trim(),
           email: values.email.trim() || null,
           phone: values.phone.trim() || null,
-          ...(student ? { status } : {})
+          ...(student ? { status } : guardians.length ? { guardians: guardians.map(({ draft }) => guardianPayload(draft)) } : {})
         })
       });
       const body = await response.json();
@@ -108,9 +113,25 @@ export function StudentModal({ student, onClose, onSaved }: { student: Student |
         <StudentField label="Email address" value={values.email} error={fieldErrors.email} onChange={(value) => changeField('email', value)} onBlur={() => blurField('email')} type="email" maxLength={254} placeholder="family@example.com" />
         <StudentField label="Phone number" value={values.phone} error={fieldErrors.phone} onChange={(value) => changeField('phone', value)} onBlur={() => blurField('phone')} type="tel" placeholder="(555) 000-0000" />
         {student && <label>Status<select aria-label="Student status" value={status} onChange={(event) => setStatus(event.target.value as 'ACTIVE' | 'INACTIVE')}><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>}
+        {!student && <section className="family-editor" aria-label="Parents and guardians">
+          <div className="identity-panel-heading"><h3>Parents &amp; Guardians</h3>
+            <button type="button" className="secondary-button" onClick={() => {
+              const id = guardianKey.current++;
+              setGuardians(rows => [...rows, { id, draft: initialGuardianDraft() }]);
+            }}>Add guardian</button></div>
+          {guardians.map(({ id, draft }) => <fieldset key={id} className="family-editor">
+            <legend>Guardian</legend>
+            <GuardianFields draft={draft} onChange={patch => setGuardians(rows => rows.map(item => item.id === id ? { ...item, draft: { ...item.draft, ...patch } } : item))} />
+            <button type="button" className="secondary-button" onClick={() => setGuardians(rows => rows.filter(item => item.id !== id))}>Remove guardian</button>
+          </fieldset>)}
+        </section>}
         {formError && <div className="form-error" role="alert">{formError}</div>}
         <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose} disabled={submitting}>Cancel</button><button type="submit" className="primary-button" disabled={submitting}>{submitting ? <><LoaderCircle className="spin" size={16} /> Saving…</> : <>{student ? <Check size={16} /> : <Plus size={16} />} {student ? 'Save changes' : 'Add student'}</>}</button></div>
       </form>}
+      {student && !success && <details className="family-editor" onToggle={event => setEditingGuardians(event.currentTarget.open)}>
+        <summary>Parents &amp; Guardians</summary>
+        {editingGuardians && <StudentGuardians studentId={student.id} />}
+      </details>}
     </section>
   </div>;
 }
