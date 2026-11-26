@@ -331,3 +331,71 @@ label.scheduling-checkbox input[type=checkbox] { width:16px; height:16px; min-he
 .student-modal:has(.family-editor) { max-height:calc(100dvh - 32px); overflow:auto; }
 .student-modal .family-editor label.scheduling-checkbox { display:flex; flex-direction:row; align-items:center; gap:7px; }
 .student-modal .family-editor input[type=checkbox] { width:16px; height:16px; }
+
+.parent-workspace { min-height:100dvh; }
+.parent-topbar { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; padding:14px clamp(16px,4vw,40px); background:white; border-bottom:1px solid var(--line); }
+.parent-brand { display:flex; align-items:center; gap:9px; color:#6848c6; }
+.parent-brand span { color:var(--muted); font-size:12px; }
+.parent-layout,.parent-empty { width:min(100% - 28px,1150px); margin:16px auto; }
+.parent-layout,.parent-content { display:grid; gap:14px; min-width:0; align-content:start; }
+.parent-sidebar { display:grid; align-content:start; gap:12px; padding:12px; min-width:0; }
+.parent-header-actions { display:flex; align-items:center; gap:10px; margin-inline-start:auto; min-width:0; }
+.parent-student-selector { position:relative; display:flex; align-items:center; gap:8px; min-width:0; max-width:min(230px,60vw); min-height:40px; padding:5px 9px; border:1px solid #e6def8; border-radius:10px; background:#faf8ff; color:#6848c6; }
+.parent-student-selector:hover { background:#f1edfc; }
+.parent-student-selector:focus-within { outline:2px solid #7759bf; outline-offset:2px; }
+.parent-student-selector > svg,.parent-student-avatar { flex:none; }
+.parent-student-avatar { display:grid; place-items:center; width:28px; height:28px; border-radius:8px; background:#ebe3fc; font-size:11px; font-weight:700; text-transform:uppercase; }
+.parent-student-copy { display:grid; min-width:0; gap:2px; text-align:left; }
+.parent-student-copy strong,.parent-student-copy small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.parent-student-copy strong { font-size:12px; }
+.parent-student-copy small { color:var(--muted); font-size:10px; }
+.parent-student-selector select { position:absolute; inset:0; width:100%; height:100%; cursor:pointer; opacity:0; }
+.parent-filter input { min-width:0; width:100%; padding:8px; border:1px solid var(--line); border-radius:7px; background:white; color:inherit; font:inherit; }
+.parent-workspace-footer { width:min(100% - 28px,1150px); margin:16px auto 24px; }
+.parent-workspace-footer button { display:inline-flex; align-items:center; gap:5px; padding:7px 0; border:0; background:transparent; color:#6544b5; font-size:12px; }
+.parent-workspace-footer button:hover { text-decoration:underline; }
+.parent-nav { display:flex; overflow-x:auto; gap:4px; }
+.parent-nav button { display:flex; align-items:center; gap:6px; border:0; background:transparent; border-radius:7px; padding:9px; color:var(--muted); font-size:12px; font-weight:600; white-space:nowrap; }
+.parent-nav button.active,.parent-entry button[aria-pressed=true] { color:#6848c6; background:#f1edfc; }
+.parent-content .welcome-row { margin-bottom:0; }
+.parent-panel { min-width:0; }
+.parent-panel a { color:#6544b5; text-decoration:underline; overflow-wrap:anywhere; }
+.parent-stat-strip { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+.parent-stat-strip div { display:grid; gap:3px; padding:8px; border-radius:8px; background:#f5f1fc; text-align:center; }
+.parent-stat-strip strong { font-size:19px; color:#6544b5; }
+.parent-stat-strip span { font-size:11px; }
+.parent-entry { display:grid; gap:6px; overflow-wrap:anywhere; }
+.parent-class-row { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:clamp(6px,2vw,16px); }
+.parent-class-details { display:grid; gap:4px; min-width:0; }
+.parent-class-status { justify-self:center; max-width:85px; padding:4px 7px; text-align:center; background:#f3f2f5; color:#555060; }
+.parent-class-status[data-response=attending] { background:#e6f5ec; color:#22623e; }
+.parent-class-status[data-response=absent] { background:#fcebec; color:#922f38; }
+.parent-class-actions { display:flex; justify-self:end; align-items:center; gap:5px; white-space:nowrap; }
+@media (max-width:420px) {
+  .parent-class-row { grid-template-columns:minmax(0,1fr) auto auto; }
+}
+.parent-class-actions .secondary-button { padding-inline:clamp(6px,1.5vw,12px); }
+.parent-class-actions .secondary-button,
+.parent-makeup-action[aria-expanded] { background:#f3f2f5; border-color:#e2dfe8; color:#555060; }
+.parent-class-actions .parent-response-attending[aria-pressed=true] { background:#e6f5ec; border-color:#b8dec7; color:#22623e; }
+.parent-class-actions .parent-response-absent[aria-expanded=true],
+.parent-class-actions .parent-response-absent[data-reported=true] { background:#fcebec; border-color:#ecc2c6; color:#922f38; }
+.parent-entry p,.parent-booking .family-links { margin:0; }
+.parent-entry > .status-pill,.parent-entry > button { justify-self:start; }
+.parent-class-row > .parent-class-status { margin-inline:0; }
+.parent-booking { padding-block:6px; }
+.parent-booking > button { margin-top:6px; }
+.parent-filter { display:grid; align-items:end; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.parent-filter > button { justify-self:start; }
+@media(min-width:760px) {
+  .parent-layout { grid-template-columns:minmax(180px,225px) minmax(0,1fr); align-items:start; }
+  .parent-nav { display:grid; overflow:visible; }
+  .parent-filter { grid-template-columns:repeat(2,minmax(120px,180px)) auto; }
+}
+
+.parent-panel-heading,.parent-attendance-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
+.parent-attendance-heading strong { text-align:right; }
+.parent-class-row.parent-makeup-row { grid-template-columns:minmax(0,1fr) auto; }
+.parent-makeup-action { justify-self:end; max-width:120px; height:auto; min-height:32px; padding-block:5px; }
+.parent-replacement-option[data-selected=true] { background:#ebf4ff; border-color:#9cbfec; }
+.parent-replacement-option .parent-makeup-action[aria-pressed=true] { background:#d9eaff; border-color:#9cbfec; color:#24538c; }

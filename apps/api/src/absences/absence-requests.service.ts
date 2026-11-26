@@ -1,3 +1,5 @@
+import { assertParentStudent } from '../parent/student-grant';
+import { requestIdentity } from '../identity/request-context';
 import { organizationScopeWhere } from '../common/demo-organization.service';
 import { createHash } from 'node:crypto';
 import { policyClock, policyRule, recordedPolicy, resolvePolicy } from '../credit-policies/policy-resolver';
@@ -46,6 +48,7 @@ export class AbsenceRequestsService {
   private async event(tx:Prisma.TransactionClient,row:AbsenceRequest,type:'RECORDED'|'ACKNOWLEDGED'|'REJECTED'|'WITHDRAWN',previous:AbsenceRequest['state']|null,reason:string,evidence:Prisma.InputJsonValue){await tx.absenceMakeUpEvent.create({data:{organizationId:row.organizationId,absenceRequestId:row.id,eventType:type,previousState:previous,newState:row.state,reason,evidence,actorId:null,occurredAt:new Date()}});}
 
   create(dto:RecordAbsenceDto){return this.run(true,async(tx,org)=>{
+    await assertParentStudent(tx, org.id, dto.studentId);
     const {idempotencyKey,...semantic}=dto;
     const fingerprint=createHash('sha256').update(JSON.stringify(Object.fromEntries(Object.entries(semantic).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>[k,k.endsWith('Id')&&typeof v==='string'?v.toLowerCase():v])))).digest('hex');
     if(idempotencyKey){const [prior]=await tx.$queryRaw<Array<{fingerprint:string;result:unknown}>>`SELECT fingerprint,result FROM make_up_command_receipts WHERE organization_id=${org.id}::uuid AND command_key=${idempotencyKey}::uuid`;if(prior){if(prior.fingerprint!==fingerprint)throw new ConflictException({reasonCode:'IDEMPOTENCY_KEY_REUSED',message:'This notice key belongs to different inputs.'});return prior.result;}}
@@ -57,6 +60,7 @@ export class AbsenceRequestsService {
     const o=await this.occurrences.resolve(tx,org.id,dto);
     const existing=await tx.absenceRequest.findFirst({where:{organizationId:org.id,studentId:dto.studentId,...this.identity(o)}});if(existing)return finish({request:await this.detail(tx,org.id,existing.id),duplicate:true});
     if(dto.sessionId&&o.resolvedSessionId!==dto.sessionId)throw new ConflictException({message:`This lesson was rescheduled. Select its replacement session ${o.resolvedSessionId}.`,reasonCode:'REPLACEMENT_REQUIRED',fields:{sessionId:'Use the current replacement session.'}});
+    if(requestIdentity.getStore()?.parentStudentId && o.startsAt <= new Date()) throw new ConflictException('Parents can report absences only for upcoming classes.');
     if(o.cancelled)throw new ConflictException({message:'Cancelled lessons cannot receive a new absence request.',reasonCode:'CANCELLED_OCCURRENCE'});
     const enrollment=await this.enrollment(tx,org.id,dto.studentId,o);
     const [participation]=await tx.$queryRaw<Array<{regular:boolean}>>`SELECT is_regular_participant(${org.id}::uuid,${dto.studentId}::uuid,${o.classGroupId}::uuid,CASE WHEN ${o.resolvedSessionId}::uuid IS NOT NULL THEN (SELECT attendance_section_id FROM class_sessions WHERE id=${o.resolvedSessionId}::uuid AND organization_id=${org.id}::uuid) ELSE (SELECT attendance_section_id FROM recurring_schedules WHERE id=${o.recurringScheduleId}::uuid AND organization_id=${org.id}::uuid) END,${o.startsAt}) regular`;

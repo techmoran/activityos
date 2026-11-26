@@ -1,5 +1,5 @@
-import { ParentLanding } from '@/components/parent-portal';
+import { ParentWorkspace } from '@/components/parent-workspace';
 
 export default function FamilyPage() {
-  return <ParentLanding />;
+  return <ParentWorkspace />;
 }

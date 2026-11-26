@@ -1,3 +1,4 @@
+import { assertParentStudent } from '../parent/student-grant';
 import { organizationScopeWhere } from '../common/demo-organization.service';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -127,13 +128,14 @@ export class AttendanceReportingService {
     });
   }
 
-  student(studentId: string, query: AttendanceReportPageDto) {
+  student(studentId: string, query: AttendanceReportPageDto, officialOnly = false) {
     return this.snapshot(query, async (tx, context) => {
+      await assertParentStudent(tx, context.organization.id, studentId);
       const student = await tx.student.findFirst({ where: { id: studentId, organizationId: context.organization.id }, select: { id: true, firstName: true, lastName: true, status: true } });
       if (!student) throw new NotFoundException('Student not found');
       const sql = this.cohort(context, query, studentId);
       const [counts] = await tx.$queryRaw<ReportCounts[]>(Prisma.sql`${sql} SELECT ${aggregateCounts} FROM cohort`);
-      const pagination = this.pagination(counts.sessionCount, query);
+      const pagination = this.pagination(officialOnly ? counts.submittedDueSessions : counts.sessionCount, query);
       const entries = await tx.$queryRaw<Array<{
         recordId: string; enrollmentId: string; attendanceStatus: string | null; sheetStatus: string;
         sheetId: string; revision: number; submittedAt: Date | null; sessionId: string; classGroupId: string; classGroupName: string;
@@ -146,6 +148,7 @@ export class AttendanceReportingService {
         c.rescheduled_from_session_id AS "rescheduledFromSessionId",replacement.id AS "replacementSessionId",c.official,c.unmarked_all AS "unmarkedSheetRecords"
         FROM cohort c JOIN attendance_records r ON r.attendance_sheet_id=c.sheet_id AND r.organization_id=c.organization_id AND r.student_id=${studentId}::uuid
         LEFT JOIN class_sessions replacement ON replacement.rescheduled_from_session_id=c.id AND replacement.organization_id=c.organization_id
+        ${officialOnly ? Prisma.sql`WHERE c.official` : Prisma.empty}
         ORDER BY c.starts_at DESC,c.id,r.id LIMIT ${pagination.pageSize} OFFSET ${(pagination.page-1)*pagination.pageSize}`);
       return { ...context, student, regularAttendanceScope: 'REGULAR_ENROLLMENT', makeUpAttendance: await this.makeUpMetrics(tx, context, query.classGroupId, studentId), summary: attendanceReportMetrics(counts), summaryScope: 'SAVED_ROSTER_HISTORY', entries: entries.map(e => ({ ...e, participantType: 'REGULAR_ENROLLMENT' })), pagination };
     });

@@ -6,7 +6,6 @@ import React, { useEffect, useRef, useState, type FormEvent } from 'react';
 import { accountApiRequest, jsonBody } from '@/lib/management-api';
 
 type Student = { id: string; firstName: string; lastName: string };
-type FamilyStudent = Student & { organization: { id: string; name: string } };
 type Policy = { url: string; version: string };
 type InvitationReview = {
   guardian: { firstName: string; lastName: string; email: string; phone: string | null };
@@ -20,42 +19,6 @@ const invitationSessionKey = 'activityos.guardian-invitation';
 const invitePath = '/family/invite';
 const fullName = (student: Student) => student.firstName + ' ' + student.lastName;
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'The request could not be completed.';
-
-export function ParentLanding() {
-  const { isLoaded, userId, getToken } = useAuth();
-  if (!isLoaded || !userId) return <main className="identity-screen"><p role="status">Checking your session…</p></main>;
-  return <FamilyStudents key={userId} getToken={getToken} />;
-}
-
-function FamilyStudents({ getToken }: { getToken: () => Promise<string | null> }) {
-  const [students, setStudents] = useState<FamilyStudent[]>();
-  const [error, setError] = useState('');
-  useEffect(() => {
-    const request = new AbortController();
-    const refresh = () => {
-      if (document.visibilityState === 'hidden') return;
-      void accountApiRequest<FamilyStudent[]>(getToken, '/family', { signal: request.signal })
-        .then(data => { if (!request.signal.aborted) { setStudents(data); setError(''); } })
-        .catch(err => { if (!request.signal.aborted) { setStudents(undefined); setError(errorText(err)); } });
-    };
-    refresh();
-    const timer = window.setInterval(refresh, 15000);
-    document.addEventListener('visibilitychange', refresh);
-    return () => { request.abort(); window.clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
-  }, [getToken]);
-  return <main className="identity-screen"><section className="panel identity-panel family-portal">
-    <div className="identity-panel-heading"><h1>My Family</h1><UserButton /></div>
-    {!students && !error && <p role="status">Loading linked students…</p>}
-    {error && <p role="alert">{error}</p>}
-    {students?.length === 0 && <p>No students are linked to your account. Open the invitation from your organization to request access.</p>}
-    <ul className="family-links">{students?.map(student => <li key={student.id} className="family-card">
-      <strong>{fullName(student)}</strong><p>{student.organization.name}</p>
-    </li>)}</ul>
-    <button type="button" className="secondary-button" onClick={() => window.location.assign('/')}>
-      Back to workspaces
-    </button>
-  </section></main>;
-}
 
 export function ParentInvitation() {
   const auth = useAuth();
