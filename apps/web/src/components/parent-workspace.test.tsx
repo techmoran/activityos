@@ -13,7 +13,7 @@ vi.mock('@/lib/management-api', () => ({ accountApiRequest: fixtures.request, js
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); fixtures.request.mockReset(); });
 
-it('remembers an authorized child, scopes requests after switching, and reserves Payments without invoice data', async () => {
+it('remembers an authorized child, scopes requests after switching, and requires a separate authorization for billing', async () => {
   const values = new Map([['activityos.parent-student.fixture-parent', 'child-b']]);
   vi.stubGlobal('localStorage', { getItem: (key: string) => values.get(key), setItem: (key: string, value: string) => values.set(key, value) });
   fixtures.request.mockImplementation(async (_token, path: string) => {
@@ -22,6 +22,7 @@ it('remembers an authorized child, scopes requests after switching, and reserves
       { id: 'child-b', firstName: 'Second', lastName: 'Student', organization: { id: 'org-b', name: 'Second Studio' } }
     ];
     if (path.endsWith('/dashboard')) return { sessions: [] };
+    if (path.endsWith('/billing')) return null;
     if (path.endsWith('/attendance')) return { summary: { presentCount: 0, lateCount: 0, absentCount: 0, excusedCount: 0 } };
     if (path.includes('/makeups')) return { availableQuantity: 0, notices: [], bookings: [] };
     throw new Error('Unexpected fixture request');
@@ -35,7 +36,8 @@ it('remembers an authorized child, scopes requests after switching, and reserves
   await waitFor(() => expect(fixtures.request.mock.calls.some(([, path]) => path === '/family/students/child-a/dashboard')).toBe(true));
   expect(values.get('activityos.parent-student.fixture-parent')).toBe('child-a');
   fireEvent.click(screen.getByRole('button', { name: 'Payments' }));
-  expect(screen.getByText('Payments and billing aren’t available in ActivityOS yet.')).toBeTruthy();
+  expect(await screen.findByText(/Billing access has not been granted/)).toBeTruthy();
+  expect(fixtures.request.mock.calls.some(([, path]) => path === '/family/students/child-a/billing')).toBe(true);
 });
 
 it('puts both responses in the class row and asks for a reason before submitting an absence', async () => {

@@ -1,5 +1,7 @@
 'use client';
 
+import {ParentBillingView, type ParentBilling} from './billing-invoice';
+
 import { UserButton, useAuth } from '@clerk/nextjs';
 import { Activity, ArrowLeft, CalendarDays, ChevronDown, CreditCard, FileText, LayoutDashboard, Mail, Settings2, UserRound } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -37,6 +39,13 @@ export function ParentWorkspace() {
   const { isLoaded, userId, getToken } = useAuth();
   if (!isLoaded || !userId) return <main className="identity-screen"><p role="status">Checking your session…</p></main>;
   return <SignedInParent key={userId} userId={userId} getToken={getToken} />;
+}
+
+function ParentPayments({request}: {request: Request}) {
+  const {data, error} = useParentData<ParentBilling | null>(request, '/billing');
+  if (error) return <Panel title="Billing"><p role="alert">{error}</p></Panel>;
+  if (data === undefined) return <Panel title="Billing"><p role="status">Loading billing…</p></Panel>;
+  return <ParentBillingView data={data}/>;
 }
 
 function SignedInParent({ userId, getToken }: { userId: string; getToken: () => Promise<string | null> }) {
@@ -106,7 +115,7 @@ function SignedInParent({ userId, getToken }: { userId: string; getToken: () => 
         <div className="welcome-row"><div><h1>{tab}</h1><p>{personName(student)} · {student.organization.name}</p></div></div>
         {tab === 'Dashboard' && <ParentDashboard request={request} />}
         {tab === 'Attendance' && <ParentAttendance request={request} onDashboard={() => setTab('Dashboard')} />}
-        {tab === 'Payments' && <Panel title="Billing"><p>Payments and billing aren’t available in ActivityOS yet.</p></Panel>}
+        {tab === 'Payments' && <ParentPayments request={request} />}
         {tab === 'Account' && <ParentAccount request={request} students={students!} />}
         {tab === 'Policies' && <ParentPolicies request={request} />}
         {tab === 'Settings' && <ParentSettings request={request} />}

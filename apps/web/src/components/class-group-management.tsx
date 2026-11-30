@@ -6,6 +6,7 @@ import { ScheduleClassDialog } from './schedule-class-dialog';
 
 import { ClassGroupPolicySection } from './credit-policy-panel';
 import Link from 'next/link';
+import {ClassGroupBilling} from './class-group-billing';
 import React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
@@ -265,7 +266,7 @@ export function ClassGroupDetails() {
     {error && <div className="error-banner" role="alert">{error}<button onClick={() => void load()}>Try again</button></div>}
     {!loading && group && <>
       <section className="panel class-group-overview" aria-labelledby="class-group-title">
-        <div className="class-group-overview-heading"><div><div className="eyebrow">CLASS GROUP WORKSPACE · {organizationName || 'ORGANIZATION'}</div><div className="class-group-title-line"><h1 id="class-group-title">{group.name}</h1><span className={`status-pill ${group.status === 'ACTIVE' ? 'status-active' : 'status-inactive'}`}>{group.status}</span></div><p>{group.description || 'No description added.'}</p></div><div className="session-top-actions">{group.status === 'ACTIVE' && <button className="primary-button" onClick={() => setSchedulingClass(true)}>Schedule Class</button>}<button className="secondary-button" onClick={() => setEditing(true)}>Edit group</button></div></div>
+        <div className="class-group-overview-heading"><div><div className="eyebrow">CLASS GROUP WORKSPACE · {organizationName || 'ORGANIZATION'}</div><div className="class-group-title-line"><h1 id="class-group-title">{group.name}</h1><span className={`status-pill ${group.status === 'ACTIVE' ? 'status-active' : 'status-inactive'}`}>{group.status}</span></div><p>{group.description || 'No description added.'}</p></div><div className="session-top-actions">{group.status === 'ACTIVE' && <button className="primary-button" onClick={() => setSchedulingClass(true)}>Schedule Class</button>}<a className="secondary-button" href="#class-group-billing">Billing &amp; tuition</a><button className="secondary-button" onClick={() => setEditing(true)}>Edit group</button></div></div>
         <div className="class-group-overview-facts">
           <div><span>Active students</span><strong>{group.activeEnrollmentCount} <small>/ {group.capacity}</small></strong><small>{group.isFull ? 'Class is full' : `${group.remainingCapacity} spots remaining`}</small></div>
           <div><span>Current instructor</span><strong>{group.instructor.firstName} {group.instructor.lastName}</strong><small>{group.instructor.status === 'INACTIVE' ? 'Assigned instructor is inactive' : group.instructor.email ?? 'No email added'}</small></div>
@@ -273,6 +274,7 @@ export function ClassGroupDetails() {
           <div><span>Organization timezone</span><strong>{group.organization.timezone}</strong><small>{organizationName || 'Local schedule time'}</small></div>
         </div>
       </section>
+      <ClassGroupBilling key={group.id} groupId={group.id} hasRecurringSchedule={group.recurringSchedules.length > 0} />
       <details className="panel workspace-section workspace-students" open>
         <summary><span className="workspace-section-title">Students</span><span className="workspace-section-meta">{group.activeEnrollmentCount} active · {group.remainingCapacity} spots available</span></summary>
         <div className="workspace-section-content"><EnrollmentManagement classGroupId={group.id} onChanged={() => void load()} /></div>
@@ -325,7 +327,7 @@ export function ClassGroupDetails() {
     </>}
     {editing && group && <ClassGroupForm group={group} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); void load(); }} />}
     {scheduledSessionId && <p className="success-banner" role="status">Class scheduled successfully. <Link href={`/class-sessions?sessionId=${scheduledSessionId}`}>View scheduled class</Link></p>}
-    {schedulingClass && group && <ScheduleClassDialog timeZone={group.organization.timezone} initialGroup={group} onClose={() => setSchedulingClass(false)} onScheduled={(session) => { setSchedulingClass(false); setScheduledSessionId(session.id); setScheduleNotice(''); void fetchGroupSessions(group); }} />}
+    {schedulingClass && group && <ScheduleClassDialog timeZone={group.organization.timezone} initialGroup={group} onClose={() => setSchedulingClass(false)} onScheduled={(session) => { setSchedulingClass(false); setScheduledSessionId(session.id ?? ''); setScheduleNotice(session.id ? '' : 'Series saved. The organization is closed on its initial dates.'); if (!session.id) void load(); void fetchGroupSessions(group); }} />}
     {scheduleEdit !== undefined && group && <ScheduleForm groupId={group.id} timezone={group.organization.timezone} schedule={scheduleEdit} initialVersions={scheduleEdit ? scheduleVersions[scheduleEdit.id] : undefined} scheduleVersionError={scheduleVersionError} onClose={() => setScheduleEdit(undefined)} onSaved={(notice) => { setScheduleEdit(undefined); if (notice) setScheduleNotice(notice); void load(); }} />}
     {pauseSchedule && group && <SchedulePauseForm groupId={group.id} schedule={pauseSchedule} timezone={group.organization.timezone} pauses={schedulePauses[pauseSchedule.id] ?? []} onClose={() => setPauseSchedule(null)} onSaved={(notice) => { setPauseSchedule(null); setScheduleNotice(notice); void load(); }} />}
   </ManagementShell>;

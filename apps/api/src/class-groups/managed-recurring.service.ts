@@ -82,8 +82,9 @@ export class ManagedRecurringService implements OnModuleInit,OnModuleDestroy {
   const s=await this.settings(tx,org,dto),r=s.rule;
   const schedule=await tx.recurringSchedule.create({data:{organizationId:org,classGroupId:dto.classGroupId,managed:true,attendanceSectionId:dto.attendanceSectionId??null,dayOfWeek:[...dto.weekdays].sort()[0],startTime:dto.startTime,endTime:dto.endTime}});
   const v=await tx.recurringScheduleVersion.create({data:{organizationId:org,classGroupId:dto.classGroupId,scheduleId:schedule.id,timezoneVersionId:s.timezoneVersionId,effectiveFrom:new Date(dto.sessionDate),effectiveTo:s.effectiveTo?new Date(s.effectiveTo):null,anchorLocalDate:new Date(dto.sessionDate),anchorProvenance:'PROVIDER_CONFIRMED',provenance:'PROVIDER_CREATED',frequency:'WEEKLY',pattern:'WEEKLY_DAYS',interval:r.interval,weekdayMask:r.weekdayMask,startTime:r.startTime,endTime:r.endTime,ambiguousTimeResolution:r.ambiguousTimeResolution,sessionSettings:s.settings}});
-  const generated=await this.fill(tx,org,schedule.id,dto.sessionDate);if(!generated.first)throw new BadRequestException('No future classes occur in the initial 56-day window. Choose an earlier matching weekday.');
-  const result={data:{...generated.first,recurringScheduleId:schedule.id,generatedCount:generated.count}};
+  const generated=await this.fill(tx,org,schedule.id,dto.sessionDate);if(!generated.first && !generated.holidayCount)throw new BadRequestException('No future classes occur in the initial 56-day window. Choose an earlier matching weekday.');
+  const first = generated.first ?? {id: null, sessionDate: dto.sessionDate, classGroupId: dto.classGroupId};
+  const result={data:{...first,recurringScheduleId:schedule.id,generatedCount:generated.count,holidayCount:generated.holidayCount}};
   await tx.recurringScheduleCreationCommand.create({data:{organizationId:org,classGroupId:dto.classGroupId,scheduleId:schedule.id,initialVersionId:v.id,idempotencyKey:dto.idempotencyKey,requestFingerprint:fingerprint,normalizedRequest:JSON.parse(JSON.stringify(dto)),resultPayload:JSON.parse(JSON.stringify(result))}});return result;
  })}
  async get(id:string){const org=await this.org.getId();return{data:await this.p.recurringSchedule.findFirstOrThrow({where:{id,organizationId:org,managed:true},include:{versions:{orderBy:{effectiveFrom:'desc'}}}})}}
@@ -106,7 +107,7 @@ export class ManagedRecurringService implements OnModuleInit,OnModuleDestroy {
   if (!schedule.generatedThrough || schedule.generatedThrough < through) {
    await tx.recurringSchedule.update({where:{id},data:{generatedThrough:through}});
   }
-  return{count,first,generatedThrough:to};
+  return{count,first,generatedThrough:to,holidayCount:resolved.holidaySuppressedOccurrences?.filter(o=>o.scheduleId===id).length ?? 0};
  }
  private async protected(tx:Tx,org:string,id:string,from:string){
   const schedule=await tx.recurringSchedule.findFirstOrThrow({where:{id,organizationId:org,managed:true,archivedAt:null}});

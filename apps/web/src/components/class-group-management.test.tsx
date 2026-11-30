@@ -51,6 +51,7 @@ function mockApi(options: { versions?: ReturnType<typeof version>[]; pauses?: Re
     const url = String(input);
     calls.push({ url, init });
     if (url.endsWith('/class-groups/group-1')) return response(group);
+    if (url.endsWith('/billing/groups/group-1')) return response({prices: [], rates: [], history: [], enrollments: [], currency: 'USD', today: '2026-11-29', upcoming: '2026-12-01'});
     if (url.endsWith('/organization')) return response({ id: 'org-1', name: 'Demo Dance Academy', timezone: group.organization.timezone });
     if (url.endsWith('/class-groups/group-1/instructor-assignments') && init?.method !== 'POST') return response({ timezone: group.organization.timezone, compatibilityInstructor: group.instructor, assignments: [assignmentFixture()] });
     if (url.endsWith('/class-groups/group-1/instructor-assignments') && init?.method === 'POST') return response({ assignment: assignmentFixture({ id: 'assignment-2', effectiveFrom: JSON.parse(String(init.body)).effectiveFrom, status: 'UPCOMING' }), created: true, compatibilityMirrorUpdated: false });

@@ -17,7 +17,7 @@ function lookup<T>(endpoint: string, search: string, page: number, signal: Abort
 const loadClassGroups = (search: string, page: number, signal: AbortSignal) => lookup<ClassGroup>('/class-groups/lookup', search, page, signal);
 const loadInstructors = (search: string, page: number, signal: AbortSignal) => lookup<Instructor>('/instructors/lookup', search, page, signal);
 
-export type ScheduledClass = { id: string; sessionDate: string; classGroupId: string };
+export type ScheduledClass = { id: string | null; sessionDate: string; classGroupId: string };
 export function organizationToday(timeZone: string) {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }

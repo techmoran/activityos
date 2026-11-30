@@ -179,7 +179,7 @@ export function StudentGuardians({ studentId }: { studentId: string }) {
 
 export function FamiliesManagement() {
   return <ManagementShell active="families" title="Families">
-    <div className="welcome-row"><div><h1>Families</h1><p>Manage guardian contacts and student portal access.</p></div></div>
+    <div className="welcome-row"><div><h1>Families</h1><p>Manage guardian contacts and student portal access.</p></div><Link className="secondary-button" href="/payments?tab=accounts">Manage billing accounts</Link></div>
     <FamilyRecords />
     <OrganizationGuardianPolicy />
   </ManagementShell>;

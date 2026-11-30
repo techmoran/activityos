@@ -1,3 +1,4 @@
+import { assertOpenDate } from '../billing/billing-calendar';
 import { authenticatedWorkspace } from '../identity/request-context';
 import {AttendanceCreditService} from '../attendance/attendance-credit.service';
 import {requireSectionWrites} from '../sections/sections.service';
@@ -420,6 +421,7 @@ export class ClassSessionsService {
       if (instructors.get(dto.instructorId) !== 'ACTIVE') this.throwUnavailableInstructor();
       const timeZone = await this.getOrganizationTimezone(tx, organizationId);
       const interval = this.resolveSessionInterval(dto.sessionDate, dto.startTime, dto.endTime, timeZone, dto.ambiguousTimeResolution);
+      await assertOpenDate(tx, organizationId, interval.startsAt);
       await this.assertNoSessionConflict(tx, {
         organizationId, classGroupId: group.id, classGroupName: group.name,
         instructorId: dto.instructorId, sessionDate: dto.sessionDate,
@@ -488,6 +490,7 @@ export class ClassSessionsService {
         startsAt = interval.startsAt;
         endsAt = interval.endsAt;
       }
+      if (timeChanged) await assertOpenDate(tx, organizationId, startsAt);
       await this.assertNoSessionConflict(tx, {
         organizationId, classGroupId: group.id, classGroupName: group.name,
         instructorId: nextInstructorId, sessionDate: date, startTime, endTime, startsAt, endsAt,
@@ -566,6 +569,7 @@ export class ClassSessionsService {
       const group = await this.getActiveGroup(tx, organizationId, original.classGroupId);
       const timeZone = await this.getOrganizationTimezone(tx, organizationId);
       const interval = this.resolveSessionInterval(dto.sessionDate, dto.startTime, dto.endTime, timeZone, dto.ambiguousTimeResolution);
+      await assertOpenDate(tx, organizationId, interval.startsAt);
       const existingReplacement = await tx.classSession.findFirst({
         where: { organizationId, rescheduledFromSessionId: original.id }, select: { id: true }
       });
@@ -662,6 +666,9 @@ export class ClassSessionsService {
           if (group.status !== 'ACTIVE' || schedule.archivedAt) this.materializationConflict('INACTIVE_RECURRENCE', 'This class group or recurring schedule is inactive or archived. Refresh the calendar.');
           const [resolution] = await this.occurrenceResolver.resolveOccurrencesWithinTransaction(tx, organizationId, [classGroupId], dto.sourceOccurrenceDate, dto.sourceOccurrenceDate);
           const matches = resolution.resolvedOccurrences.filter((item) => item.scheduleId === scheduleId && item.localDate === dto.sourceOccurrenceDate);
+          if (resolution.holidaySuppressedOccurrences?.some(item => item.scheduleId === scheduleId)) {
+            this.materializationConflict('HOLIDAY_CLOSURE', 'The organization is closed on this occurrence date.');
+          }
           if (matches.length !== 1) {
             const paused = resolution.pauseSuppressedOccurrences.some((item) => item.scheduleId === scheduleId && item.localDate === dto.sourceOccurrenceDate);
             const diagnostic = resolution.diagnostics.find((item) => item.scheduleId === scheduleId);

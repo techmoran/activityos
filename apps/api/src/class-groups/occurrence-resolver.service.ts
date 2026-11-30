@@ -1,3 +1,4 @@
+import { localDate } from '../billing/billing-calendar';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { AmbiguousTimeResolution, Prisma, RecurrenceAnchorProvenance, RecurrenceFrequency, RecurrencePattern, RecurrenceVersionProvenance, TimezoneVersionProvenance } from '@prisma/client';
 import { DemoOrganizationService } from '../common/demo-organization.service';
@@ -109,10 +110,12 @@ export interface OccurrenceResolution {
   resolvedOccurrences: ResolvedOccurrence[];
   pauseSuppressedOccurrences: PauseSuppressedOccurrence[];
   unresolvedOccurrences: UnresolvedOccurrence[];
+  holidaySuppressedOccurrences?: Array<OccurrenceBase & { startsAt: string; closure: string }>;
   diagnostics: OccurrenceDiagnostic[];
 }
 
 type ResolverData = {
+  holidays?: { timezone: string; closures: Array<{ name: string; startsOn: Date; endsOn: Date }> };
   group: { id: string; name: string; organizationId: string };
   schedules: Array<{
     id: string; classGroupId: string; attendanceSectionId?:string|null;
@@ -260,6 +263,15 @@ export class OccurrenceResolverService {
         const assignments = settings?.instructorId ? (override?[{...override,id:null}]:[]) : data.assignments.filter((assignment) => isInHalfOpenDateRange(date, assignment.effectiveFrom, assignment.effectiveTo));
         const assignment = assignments.length === 1 ? assignments[0] : undefined;
         const timezoneResolution = this.resolveTimezone(rule, date, data.timezones);
+        const time = timezoneResolution.occurrence;
+        if (data.holidays && time && !pauses.length) {
+          const day = localDate(new Date(time.startsAt), data.holidays.timezone);
+          const closure = data.holidays.closures.find(h => h.startsOn <= day && h.endsOn >= day);
+          if (closure) {
+            (result.holidaySuppressedOccurrences ??= []).push({ ...common, startsAt: time.startsAt, closure: closure.name });
+            continue;
+          }
+        }
         const issueCodes: OccurrenceDiagnosticCode[] = [];
         if (assignments.length === 0) issueCodes.push('NO_EFFECTIVE_INSTRUCTOR_ASSIGNMENT');
         else if (assignments.length > 1) issueCodes.push('AMBIGUOUS_INSTRUCTOR_ASSIGNMENT');
@@ -439,9 +451,12 @@ export class OccurrenceResolverService {
       }
     })
   ]);
+  const organization = tx.holidayClosure ? await tx.organization.findUnique({where: {id: organizationId}, select: {timezone: true}}) : null;
+  const closures = organization ? await tx.holidayClosure.findMany({where: {organizationId, enabled: true}}) : [];
   const overrideIds=groups.flatMap(g=>g.recurringSchedules.flatMap(s=>s.versions.map(v=>(v.sessionSettings as {instructorId?:string})?.instructorId).filter((id):id is string=>!!id)));
   const overrideTeachers=overrideIds.length?await tx.instructor.findMany({where:{organizationId,id:{in:overrideIds}},select:{id:true,organizationId:true,firstName:true,lastName:true,status:true}}):[];
   return groups.map((group) => ({
+    holidays: organization && closures.length ? {timezone: organization.timezone, closures} : undefined,
     group: { id: group.id, name: group.name, organizationId: group.organizationId },
     schedules: group.recurringSchedules,
     timezones,

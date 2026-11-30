@@ -1,3 +1,4 @@
+import { assertOpenDate } from '../billing/billing-calendar';
 import { assertParentStudent } from '../parent/student-grant';
 import { requestIdentity } from '../identity/request-context';
 import {recordApproval} from '../common/admin-approval';
@@ -123,8 +124,9 @@ export class MakeUpBookingsService {
       compatibilityId=prior.compatibility_id;
     }else{
       const credit=await this.subject(tx,org,dto.studentId,dto.creditId);
-      const session=await tx.classSession.findFirst({where:{id:dto.destinationSessionId,organizationId:org},select:{id:true,classGroupId:true}});
+      const session=await tx.classSession.findFirst({where:{id:dto.destinationSessionId,organizationId:org},select:{id:true,classGroupId:true,startsAt:true}});
       if(!session)throw new NotFoundException('Destination session not found');
+      await assertOpenDate(tx,org,session.startsAt);
       await tx.$queryRaw`SELECT lock_make_up_booking_subject(${org}::uuid,${dto.studentId}::uuid,${credit.class_group_id}::uuid,${session.classGroupId}::uuid,${session.id}::uuid,${credit.id}::uuid) IS NULL`;
       await this.subject(tx,org,dto.studentId,dto.creditId);const asOf=await this.clock(tx);await this.available(tx,org,credit.id,asOf);
       const [noticeDecision]=await tx.$queryRaw<Array<{decision:{eligible:boolean;reasons:string[]}}>>`SELECT notice_destination_decision(${org}::uuid,${credit.id}::uuid,${session.id}::uuid,${asOf}::timestamptz) decision`;

@@ -1351,3 +1351,170 @@ model ParentParticipation {
   @@id([organizationId, studentId, occurrenceKey, accountId])
   @@map("parent_participation")
 }
+
+model HolidayClosure {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  name String
+  startsOn DateTime @db.Date
+  endsOn DateTime @db.Date
+  nominalDate DateTime? @db.Date
+  federalKey String?
+  enabled Boolean @default(false)
+  @@unique([organizationId, federalKey])
+  @@unique([organizationId, name, startsOn, endsOn])
+  @@index([organizationId, startsOn, endsOn])
+}
+
+model BillingSettings {
+  organizationId String @id @db.Uuid
+  frequency Int @default(1)
+  currency String @db.Char(3)
+  leadDays Int @default(0)
+  dueDays Int @default(14)
+  siblingBasisPoints Int @default(0)
+  siblingPolicy String @default("ADDITIONAL")
+  zelleRecipient String @default("")
+  zelleMemo String @default("")
+  automaticFrom DateTime? @db.Date
+  lastGeneratedOn DateTime? @db.Date
+}
+
+model BillingPrice {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  groupId String @db.Uuid
+  effectiveFrom DateTime @db.Date
+  frequency Int?
+  mode String
+  amount Int
+  @@unique([organizationId, groupId, effectiveFrom])
+}
+
+model BillingRateAdjustment {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  enrollmentId String @db.Uuid
+  effectiveFrom DateTime @db.Date
+  amount Int
+  reason String
+  @@unique([organizationId, enrollmentId, effectiveFrom])
+}
+
+model BillingAccount {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  name String
+  responsibleId String @db.Uuid
+  students BillingStudent[]
+  viewers BillingViewer[]
+  invoices BillingInvoice[]
+  payments BillingPayment[]
+  @@unique([id, organizationId])
+}
+
+model BillingStudent {
+  organizationId String @db.Uuid
+  studentId String @db.Uuid
+  accountId String @db.Uuid
+  account BillingAccount @relation(fields: [accountId, organizationId], references: [id, organizationId])
+  @@id([organizationId, studentId])
+}
+
+model BillingViewer {
+  organizationId String @db.Uuid
+  accountId String @db.Uuid
+  guardianId String @db.Uuid
+  account BillingAccount @relation(fields: [accountId, organizationId], references: [id, organizationId])
+  @@id([accountId, organizationId, guardianId])
+}
+
+model BillingInvoice {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  accountId String @db.Uuid
+  account BillingAccount @relation(fields: [accountId, organizationId], references: [id, organizationId])
+  runDate DateTime @db.Date
+  generationKey String
+  dueDate DateTime @db.Date
+  currency String @db.Char(3)
+  number Int?
+  issuedAt DateTime?
+  voidedAt DateTime?
+  details Json
+  manual Json @default("[]")
+  total Int
+  charges BillingCharge[]
+  credits BillingCreditNote[]
+  allocations BillingAllocation[]
+  @@unique([id, organizationId, accountId])
+  @@unique([organizationId, number])
+  @@unique([organizationId, accountId, generationKey])
+}
+
+model BillingCharge {
+  organizationId String @db.Uuid
+  accountId String @db.Uuid
+  studentId String @db.Uuid
+  groupId String @db.Uuid
+  startsOn DateTime @db.Date
+  endsOn DateTime @db.Date
+  invoiceId String @db.Uuid
+  invoice BillingInvoice @relation(fields: [invoiceId, organizationId, accountId], references: [id, organizationId, accountId])
+  @@id([organizationId, studentId, groupId, startsOn])
+}
+
+model BillingPayment {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  accountId String @db.Uuid
+  account BillingAccount @relation(fields: [accountId, organizationId], references: [id, organizationId])
+  currency String @db.Char(3)
+  amount Int
+  paidOn DateTime @db.Date
+  method String
+  reference String
+  notes String
+  recordedBy String @db.Uuid
+  reversedOn DateTime? @db.Date
+  allocations BillingAllocation[]
+  @@unique([id, organizationId, accountId])
+  @@unique([organizationId, method, reference])
+}
+
+model BillingAllocation {
+  organizationId String @db.Uuid
+  accountId String @db.Uuid
+  paymentId String @db.Uuid
+  invoiceId String @db.Uuid
+  payment BillingPayment @relation(fields: [paymentId, organizationId, accountId], references: [id, organizationId, accountId])
+  invoice BillingInvoice @relation(fields: [invoiceId, organizationId, accountId], references: [id, organizationId, accountId])
+  amount Int
+  @@id([paymentId, invoiceId])
+}
+
+model BillingAudit {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  actorId String? @db.Uuid
+  action String
+  subjectId String @db.Uuid
+  evidence Json
+  createdAt DateTime @default(now())
+  @@index([organizationId, subjectId, createdAt])
+}
+
+model BillingCreditNote {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  accountId String @db.Uuid
+  invoiceId String @db.Uuid
+  commandId String @db.Uuid
+  amount Int
+  reason String
+  effectiveOn DateTime @db.Date
+  issuedBy String @db.Uuid
+  invoice BillingInvoice @relation(fields: [invoiceId, organizationId, accountId], references: [id, organizationId, accountId])
+  @@unique([organizationId, commandId])
+  @@index([invoiceId])
+}
