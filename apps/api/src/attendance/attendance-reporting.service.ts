@@ -64,7 +64,7 @@ export class AttendanceReportingService {
   }
 
   /** Shared parameterized SQL; no resolver, current enrollment or compatibility-mirror reads. */
-  private cohort(context: Context, query: AttendanceReportQueryDto, studentId?: string) {
+  private cohort(context: Context, query: AttendanceReportQueryDto, studentId = query.studentId) {
     const org = context.organization.id;
     return Prisma.sql`WITH sessions AS (
       SELECT s.*, g.name AS group_name, i.first_name AS instructor_first_name,i.last_name AS instructor_last_name,
@@ -77,6 +77,7 @@ export class AttendanceReportingService {
       LEFT JOIN attendance_sheets sh ON sh.class_session_id=s.id AND sh.organization_id=s.organization_id
       WHERE s.organization_id=${org}::uuid AND s.starts_at>=${new Date(context.range.startsAt)} AND s.starts_at<${new Date(context.range.endsBefore)}
         ${query.classGroupId ? Prisma.sql`AND s.class_group_id=${query.classGroupId}::uuid` : Prisma.empty}
+        ${query.instructorId ? Prisma.sql`AND s.instructor_id=${query.instructorId}::uuid` : Prisma.empty}
         ${studentId ? Prisma.sql`AND EXISTS (SELECT 1 FROM attendance_records ar WHERE ar.organization_id=${org}::uuid AND ar.class_session_id=s.id AND ar.student_id=${studentId}::uuid)` : Prisma.empty}
     ), roster AS MATERIALIZED (
       SELECT r.attendance_sheet_id,
@@ -96,7 +97,7 @@ export class AttendanceReportingService {
   }
 
   /** Separate scope: legacy official metrics above remain regular-enrollment-only. */
-  private async makeUpMetrics(tx: Prisma.TransactionClient, context: Context, groupId?: string, studentId?: string) {
+  private async makeUpMetrics(tx: Prisma.TransactionClient, context: Context, groupId?: string, studentId?: string, instructorId?: string) {
     const [schema] = await tx.$queryRaw<Array<{ ready: boolean }>>`SELECT to_regclass('public.make_up_attendance_records') IS NOT NULL ready`;
     if (!schema?.ready) return { scope: 'MAKE_UP_BOOKING', presentCount: 0, lateCount: 0, absentCount: 0, excusedCount: 0, totalAttendanceRecords: 0 };
     const [counts] = await tx.$queryRaw<Array<{ presentCount: number; lateCount: number; absentCount: number; excusedCount: number; totalAttendanceRecords: number }>>`SELECT
@@ -106,6 +107,7 @@ export class AttendanceReportingService {
       JOIN class_sessions s ON s.id=m.class_session_id AND s.organization_id=m.organization_id
       WHERE m.organization_id=${context.organization.id}::uuid AND m.active AND sh.status='SUBMITTED' AND s.status<>'CANCELLED'
       AND s.ends_at<=${new Date(context.asOf)} AND s.starts_at>=${new Date(context.range.startsAt)} AND s.starts_at<${new Date(context.range.endsBefore)}
+      ${instructorId ? Prisma.sql`AND s.instructor_id=${instructorId}::uuid` : Prisma.empty}
       ${groupId ? Prisma.sql`AND m.class_group_id=${groupId}::uuid` : Prisma.empty}
       ${studentId ? Prisma.sql`AND m.student_id=${studentId}::uuid` : Prisma.empty}`;
     return { scope: 'MAKE_UP_BOOKING', ...counts };
@@ -114,7 +116,7 @@ export class AttendanceReportingService {
   summary(query: AttendanceReportQueryDto) {
     return this.snapshot(query, async (tx, context) => {
       const [counts] = await tx.$queryRaw<ReportCounts[]>(Prisma.sql`${this.cohort(context, query)} SELECT ${aggregateCounts} FROM cohort`);
-      return { ...context, regularAttendanceScope: 'REGULAR_ENROLLMENT', ...attendanceReportMetrics(counts), makeUpAttendance: await this.makeUpMetrics(tx, context, query.classGroupId) };
+      return { ...context, regularAttendanceScope: 'REGULAR_ENROLLMENT', ...attendanceReportMetrics(counts), makeUpAttendance: await this.makeUpMetrics(tx, context, query.classGroupId, query.studentId, query.instructorId) };
     });
   }
 
@@ -141,16 +143,25 @@ export class AttendanceReportingService {
         sheetId: string; revision: number; submittedAt: Date | null; sessionId: string; classGroupId: string; classGroupName: string;
         sessionDate: string; startTime: string; endTime: string; timeZone: string; startsAt: Date; endsAt: Date; sessionStatus: string;
         instructorId: string; instructorName: string; origin: string; sourceOccurrenceDate: string | null; recurringScheduleId: string | null;
-        rescheduledFromSessionId: string | null; replacementSessionId: string | null; official: boolean; unmarkedSheetRecords: number;
+        rescheduledFromSessionId: string | null; replacementSessionId: string | null; makeUpSessionId: string | null; official: boolean; unmarkedSheetRecords: number;
       }>>(Prisma.sql`${sql} SELECT r.id AS "recordId",r.enrollment_id AS "enrollmentId",r.status AS "attendanceStatus",c.sheet_status AS "sheetStatus",c.sheet_id AS "sheetId",c.revision,c.submitted_at AS "submittedAt",
         c.id AS "sessionId",c.class_group_id AS "classGroupId",c.group_name AS "classGroupName",c.session_date::text AS "sessionDate",c.start_time AS "startTime",c.end_time AS "endTime",c.time_zone AS "timeZone",c.starts_at AS "startsAt",c.ends_at AS "endsAt",c.status AS "sessionStatus",
         c.instructor_id AS "instructorId",c.instructor_first_name||' '||c.instructor_last_name AS "instructorName",c.origin,c.source_occurrence_date::text AS "sourceOccurrenceDate",c.recurring_schedule_id AS "recurringScheduleId",
-        c.rescheduled_from_session_id AS "rescheduledFromSessionId",replacement.id AS "replacementSessionId",c.official,c.unmarked_all AS "unmarkedSheetRecords"
+        c.rescheduled_from_session_id AS "rescheduledFromSessionId",replacement.id AS "replacementSessionId",makeup.destination AS "makeUpSessionId",c.official,c.unmarked_all AS "unmarkedSheetRecords"
         FROM cohort c JOIN attendance_records r ON r.attendance_sheet_id=c.sheet_id AND r.organization_id=c.organization_id AND r.student_id=${studentId}::uuid
         LEFT JOIN class_sessions replacement ON replacement.rescheduled_from_session_id=c.id AND replacement.organization_id=c.organization_id
+        LEFT JOIN LATERAL (
+          SELECT make_up_current_session(b.occurrence_root_session_id,b.organization_id,b.destination_class_group_id) destination
+          FROM absence_requests a
+          JOIN make_up_credits cr ON cr.absence_request_id=a.id AND cr.organization_id=a.organization_id
+          JOIN make_up_bookings b ON b.credit_id=cr.id AND b.organization_id=cr.organization_id
+          WHERE a.organization_id=c.organization_id AND a.student_id=r.student_id AND b.status='CONFIRMED'
+            AND (a.resolved_session_id=c.id OR a.root_session_id=c.id OR cr.qualifying_session_id=c.id)
+          ORDER BY b.confirmed_at DESC,b.id LIMIT 1
+        ) makeup ON true
         ${officialOnly ? Prisma.sql`WHERE c.official` : Prisma.empty}
         ORDER BY c.starts_at DESC,c.id,r.id LIMIT ${pagination.pageSize} OFFSET ${(pagination.page-1)*pagination.pageSize}`);
-      return { ...context, student, regularAttendanceScope: 'REGULAR_ENROLLMENT', makeUpAttendance: await this.makeUpMetrics(tx, context, query.classGroupId, studentId), summary: attendanceReportMetrics(counts), summaryScope: 'SAVED_ROSTER_HISTORY', entries: entries.map(e => ({ ...e, participantType: 'REGULAR_ENROLLMENT' })), pagination };
+      return { ...context, student, regularAttendanceScope: 'REGULAR_ENROLLMENT', makeUpAttendance: await this.makeUpMetrics(tx, context, query.classGroupId, studentId, query.instructorId), summary: attendanceReportMetrics(counts), summaryScope: 'SAVED_ROSTER_HISTORY', entries: entries.map(e => ({ ...e, participantType: 'REGULAR_ENROLLMENT' })), pagination };
     });
   }
 

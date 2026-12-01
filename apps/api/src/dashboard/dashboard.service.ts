@@ -1,3 +1,4 @@
+import { dateKey, localDate } from '../billing/billing-calendar';
 import { Injectable } from '@nestjs/common';
 import { DemoOrganizationService } from '../common/demo-organization.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -44,19 +45,20 @@ export class DashboardService {
         select: { id: true, name: true, capacity: true, instructor: { select: { firstName: true, lastName: true } },
           _count: { select: { enrollments: { where: { status: 'ACTIVE' } } } } }
       }),
-      this.classSessions.listCalendar({ fromDate: weekStart, toDate: weekEnd })
+      this.classSessions.listCalendar({ fromDate: addLocalDays(weekStart, -2), toDate: addLocalDays(weekEnd, 2) }, 11)
     ]);
 
     const activeGroups = new Map(classGroups.map((group) => [group.id, group]));
+    const orgDate = (entry: (typeof calendar.data.entries)[number]) => entry.startsAt ? dateKey(localDate(new Date(entry.startsAt), organization.timezone)) : entry.sessionDate;
     const weeklyEntries = calendar.data.entries.filter((entry) => {
-      if (!activeGroups.has(entry.classGroupId) || entry.status === 'CANCELLED') return false;
+      if (!activeGroups.has(entry.classGroupId) || entry.status === 'CANCELLED' || orgDate(entry) < weekStart || orgDate(entry) > weekEnd) return false;
       // Persisted sessions belonging to an archived series remain visible in the calendar,
       // but they are not part of the effective recurring timetable KPI.
       if (entry.entryType === 'PERSISTED' && entry.recurringSchedule?.archivedAt) return false;
       return true;
     });
     const todayEntries = calendar.data.entries
-      .filter((entry) => entry.sessionDate === today && activeGroups.has(entry.classGroupId))
+      .filter((entry) => orgDate(entry) === today && activeGroups.has(entry.classGroupId))
       .map((entry) => {
         const group = activeGroups.get(entry.classGroupId)!;
         const persisted = entry.entryType === 'PERSISTED';

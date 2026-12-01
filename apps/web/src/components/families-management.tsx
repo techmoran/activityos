@@ -19,8 +19,9 @@ const labels: Record<string, string> = {
 const message = (error: unknown) => error instanceof Error ? error.message : 'The change could not be saved.';
 const name = (person: Student) => person.firstName + ' ' + person.lastName;
 
-function FamilyRecords({ studentId }: { studentId?: string }) {
+function FamilyRecords({ studentId, initialInvitation }: { studentId?: string; initialInvitation?: 'OPEN' }) {
   const [search, setSearch] = useState('');
+  const [invitation, setInvitation] = useState(initialInvitation ?? '');
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
   const [data, setData] = useState<FamiliesResult>();
@@ -32,12 +33,12 @@ function FamilyRecords({ studentId }: { studentId?: string }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    const query = new URLSearchParams({ search, page: String(page), ...(studentId ? { studentId } : {}) });
+    const query = new URLSearchParams({ search, page: String(page), ...(studentId ? { studentId } : {}), ...(invitation ? {invitation} : {}) });
     apiRequest<FamiliesResult>('/families?' + query, { signal: controller.signal })
       .then(result => { if (!controller.signal.aborted) { setData(result); setError(''); } })
       .catch(err => { if (!controller.signal.aborted) setError(message(err)); });
     return () => controller.abort();
-  }, [studentId, search, page, revision]);
+  }, [studentId, search, page, revision, invitation]);
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -55,7 +56,7 @@ function FamilyRecords({ studentId }: { studentId?: string }) {
     {studentId ? <div className="identity-panel-heading"><h2>Parents &amp; Guardians</h2>
       <button className="secondary-button" type="button" onClick={() => setAdding(value => !value)}>{adding ? 'Cancel' : 'Add guardian'}</button></div> :
       <div className="management-form"><label>Search families<input type="search" value={search}
-        placeholder="Search by name, email, or phone" onChange={e => { setSearch(e.target.value); setPage(1); }} /></label></div>}
+        placeholder="Search by name, email, or phone" onChange={e => { setSearch(e.target.value); setPage(1); }} /></label><label>Invitations<select value={invitation} onChange={e=>{setInvitation(e.target.value);setPage(1);}}><option value="">All families</option><option value="OPEN">Pending or failed</option></select></label></div>}
     {adding && <form className="management-form family-editor" onSubmit={save}>
       <GuardianFields draft={draft} onChange={patch => setDraft(old => ({ ...old, ...patch }))} />
       <button className="primary-button" disabled={busy}>{busy ? 'Saving…' : 'Save guardian'}</button>
@@ -177,10 +178,10 @@ export function StudentGuardians({ studentId }: { studentId: string }) {
   return <FamilyRecords key={studentId} studentId={studentId} />;
 }
 
-export function FamiliesManagement() {
+export function FamiliesManagement({invitation}: {invitation?: 'OPEN'} = {}) {
   return <ManagementShell active="families" title="Families">
     <div className="welcome-row"><div><h1>Families</h1><p>Manage guardian contacts and student portal access.</p></div><Link className="secondary-button" href="/payments?tab=accounts">Manage billing accounts</Link></div>
-    <FamilyRecords />
+    <FamilyRecords key={invitation ?? 'all'} initialInvitation={invitation}/>
     <OrganizationGuardianPolicy />
   </ManagementShell>;
 }

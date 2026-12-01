@@ -102,12 +102,12 @@ export class ClassSessionsService {
     };
   }
 
-  async listCalendar(query: ClassSessionsCalendarDto) {
+  async listCalendar(query: ClassSessionsCalendarDto, maxDays = 7) {
     const organizationId = await this.demoOrganization.getId();
     const organization = await this.prisma.organization.findUnique({ where: { id: organizationId }, select: { timezone: true } });
     if (!organization) throw new NotFoundException('Organization not found');
     const dates = (() => {
-      try { return getCalendarDates(query.fromDate, query.toDate, organization.timezone); }
+      try { return getCalendarDates(query.fromDate, query.toDate, organization.timezone, maxDays); }
       catch (error) {
         if (error instanceof SessionDateRangeError) {
           throw new BadRequestException({ message: error.message, fields: { [error.field]: error.message } });
@@ -174,6 +174,7 @@ export class ClassSessionsService {
         classGroupId: occurrence.classGroupId,
         instructorId: occurrence.instructorId,
         sessionDate: occurrence.localDate,
+        ...(occurrence.location ? {location: occurrence.location} : {}),
         startTime: occurrence.localStartTime,
         endTime: occurrence.localEndTime,
         timeZone: occurrence.timezone,

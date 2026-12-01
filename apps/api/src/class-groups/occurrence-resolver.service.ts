@@ -49,6 +49,7 @@ interface OccurrenceRuleMetadata {
 }
 
 interface OccurrenceBase extends OccurrenceRuleMetadata {
+  location?: string;
   attendanceSectionId?:string|null;
   occurrenceKey: string;
   organizationId: string;
@@ -244,7 +245,9 @@ export class OccurrenceResolverService {
         if (!baseOccurrence) continue;
         const rule = toRule(version);
         const occurrenceKey = `${schedule.id}:${version.id}:${date}`;
+        const settings = version.sessionSettings as {instructorId?: string; location?: string} | null | undefined;
         const common: OccurrenceBase = {attendanceSectionId:schedule.attendanceSectionId,
+          ...(settings?.location ? {location: settings.location} : {}),
           occurrenceKey, organizationId, classGroupId, classGroupName: data.group.name,
           scheduleId: schedule.id, scheduleVersionId: version.id, localDate: date,
           localStartTime: version.startTime, localEndTime: version.endTime,
@@ -258,7 +261,6 @@ export class OccurrenceResolverService {
           const endsBefore = pause.endsBefore ? dateOnly(pause.endsBefore) : null;
           return date >= startsOn && (endsBefore === null || date < endsBefore);
         });
-        const settings=version.sessionSettings as {instructorId?:string}|undefined;
         const override=settings?.instructorId?data.assignments.find(a=>a.instructorId===settings.instructorId):undefined;
         const assignments = settings?.instructorId ? (override?[{...override,id:null}]:[]) : data.assignments.filter((assignment) => isInHalfOpenDateRange(date, assignment.effectiveFrom, assignment.effectiveTo));
         const assignment = assignments.length === 1 ? assignments[0] : undefined;

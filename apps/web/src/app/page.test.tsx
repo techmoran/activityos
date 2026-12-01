@@ -22,8 +22,14 @@ const summary = {
   }] }
 };
 
+const reporting = {fromDate:'2026-10-08',toDate:'2026-11-06',timezone:'America/Los_Angeles',attendance:{rate:0.75,numerator:3,denominator:4},
+  pendingAttendance:2,expiringMakeUps:3,openInvitations:1,financial:{groups:[],draftCount:1,overdueCount:2},upcoming:[{id:'upcoming',sessionId:'saved',groupId:'group',group:'Jazz',date:'2026-11-07',sessionDate:'2026-11-07',
+    start:'17:00',startsAt:'2026-11-08T01:00:00Z',timezone:'America/Los_Angeles',tutor:'Ava Patel',location:'Studio A'}],upcomingTo:'2026-11-13'};
 function mockSummary(data: unknown = summary, ok = true) {
-  const fetchMock = vi.fn(async () => ({ ok, json: async () => ok ? { data } : { error: { message: 'Dashboard unavailable' } } }));
+  const fetchMock = vi.fn(async (url: string) => {
+    if (url.endsWith('/reporting/dashboard')) return {ok: true, json: async () => ({data: reporting})};
+    return { ok, json: async () => ok ? { data } : { error: { message: 'Dashboard unavailable' } } };
+  });
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
 }
@@ -38,11 +44,11 @@ describe('Provider Overview dashboard', () => {
     const settings = sidebar.getByRole('link', { name: 'Settings' });
     expect(settings.getAttribute('href')).toBe('/settings');
     expect(settings.getAttribute('href')).not.toContain('#');
-    expect(settings.className).toBe('nav-link muted-link');
+    expect(settings.className).toBe('nav-link ');
     expect(settings.querySelector('svg')).not.toBeNull();
     expect(sidebar.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
       '/', '/students', '/families', '/class-groups', '/instructors', '/class-sessions',
-      '/attendance', '/make-up-credits', '/settings', 'mailto:support@activityos.ai'
+      '/attendance', '/make-ups', '/reporting', '/payments', '/settings', 'mailto:support@activityos.ai'
     ]);
     expect(sidebar.getByRole('link', { name: 'Overview' }).className).toContain('active');
     expect(settings.className).not.toContain('active');
@@ -71,15 +77,29 @@ describe('Provider Overview dashboard', () => {
 
     expect(await screen.findAllByText('25')).toHaveLength(2);
     expect(screen.getByText('11')).toBeTruthy();
-    expect(screen.getByRole('link', { name: /Total students/ }).getAttribute('href')).toBe('/students');
-    expect(screen.getAllByRole('link').some((link) => link.getAttribute('href') === '/instructors' && link.className.includes('dashboard-kpi-card'))).toBe(true);
-    expect(screen.getAllByRole('link').some((link) => link.getAttribute('href') === '/class-groups' && link.className.includes('dashboard-kpi-card'))).toBe(true);
+    expect(await screen.findByText('75%')).toBeTruthy();
+    expect(screen.getByRole('link',{name:/Overdue invoices/}).getAttribute('href')).toBe('/payments?tab=invoices&status=OVERDUE');
+    expect(screen.getByRole('link', { name: /Total students/ }).getAttribute('href')).toBe('/students?status=ACTIVE');
+    expect(screen.getAllByRole('link').some((link) => link.getAttribute('href') === '/instructors?status=ACTIVE' && link.className.includes('dashboard-kpi-card'))).toBe(true);
+    expect(screen.getAllByRole('link').some((link) => link.getAttribute('href') === '/class-groups?status=ACTIVE' && link.className.includes('dashboard-kpi-card'))).toBe(true);
     expect(screen.getAllByRole('link').some((link) => link.getAttribute('href') === '/class-sessions' && link.className.includes('dashboard-kpi-card'))).toBe(true);
-    expect(await screen.findAllByText('Ballet Level 1')).toHaveLength(2);
+    expect(await screen.findByText('Ballet Level 1')).toBeTruthy();
     expect(screen.getByText('Ava Patel · 8 expected students')).toBeTruthy();
     expect(screen.getByText('Recurring projection')).toBeTruthy();
     expect(screen.queryByRole('textbox', { name: /search students/i })).toBeNull();
     expect(screen.queryByText('Student directory')).toBeNull();
+  });
+
+  it('shows upcoming class location, tutor and seasonal time zone without trend panels', async () => {
+    mockSummary();
+    render(<DashboardPage />);
+    const table = await screen.findByRole('table', {name: 'Upcoming classes'});
+    const row = within(table).getByRole('row', {name: /Jazz/});
+    expect(within(row).getByText('Studio A')).toBeTruthy();
+    expect(within(row).getByText('Ava Patel')).toBeTruthy();
+    expect(within(row).getByText('PST')).toBeTruthy();
+    expect(screen.queryByRole('heading', {name: 'Attendance trends'})).toBeNull();
+    expect(screen.queryByRole('heading', {name: 'Enrollment trends'})).toBeNull();
   });
 
   it('shows an empty state when no classes are scheduled today', async () => {
@@ -113,6 +133,6 @@ describe('Provider Overview dashboard', () => {
     expect((await screen.findAllByText('Dashboard unavailable')).length).toBeGreaterThanOrEqual(2);
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({ data: summary }) });
     await user.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findAllByText('Ballet Level 1')).toHaveLength(2);
+    expect(await screen.findByText('Ballet Level 1')).toBeTruthy();
   });
 });

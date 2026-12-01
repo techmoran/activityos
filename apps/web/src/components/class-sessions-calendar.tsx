@@ -246,6 +246,10 @@ export function ClassSessionsCalendar() {
       setWeekStart((current) => current || mondayOf(localDateInZone(zone)));
       const today = localDateInZone(zone);
       const params = new URLSearchParams(window.location.search);
+      const date = params.get('date');
+      if (date && /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date))) setWeekStart(mondayOf(date));
+      const groupId = params.get('classGroupId');
+      if (groupId && /^[0-9a-f-]{36}$/i.test(groupId)) setClassGroupFilter(groupId);
       const sessionId = params.get('sessionId');
       if (sessionId && /^[0-9a-f-]{36}$/i.test(sessionId)) {
         const session = await apiRequest<Omit<Session, 'entryType'>>(`/class-sessions/${sessionId}`);
@@ -373,7 +377,7 @@ export function ClassSessionsCalendar() {
     <section className="sessions-page">
       <div className="welcome-row sessions-welcome">
         <div><div className="eyebrow"><CalendarDays size={13} /> PROVIDER SCHEDULE</div><h1>Class Sessions</h1><p>Manage upcoming classes in your organization’s local time.</p></div>
-        <div className="session-top-actions"><button className="primary-button" disabled={!weekStart} onClick={() => openCreate()}><Plus size={16} /> Schedule Class</button></div>
+        <div className="session-top-actions"><button className="primary-button" disabled={!weekStart} onClick={() => openCreate()}><Plus size={16} /> Schedule Class</button><Link href="/attendance" className="secondary-button">Take attendance</Link><Link href="/attendance/operations" className="secondary-button">Attendance queue</Link></div>
       </div>
       {error && <div className="error-banner" role="alert">{error}<button onClick={() => setError('')}>Dismiss</button></div>}
       <details className="calendar-generation-notice"><summary>About bulk session generation</summary><p>Bulk session generation is temporarily unavailable while scheduling is being improved. Existing classes and calendar sessions remain available.</p></details>

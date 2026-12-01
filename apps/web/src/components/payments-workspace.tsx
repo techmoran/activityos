@@ -14,7 +14,7 @@ type Report = {currency: string; billed: number; collected: number; outstanding:
 type Workspace = {today: string; from: string; to: string; currency: string; groups: Report[]; invoices: Invoice[]; payments: Payment[]};
 type RunPreview = {warnings: string[]; drafts: {accountId: string; runDate: string; dueDate: string; details: Invoice['details']; total: number; currency: string}[]};
 
-export function PaymentsWorkspace({tab, student}: {tab: Tab; student?: string}) {
+export function PaymentsWorkspace({tab, student, status, account}: {tab: Tab; student?: string; status?: string; account?: string}) {
   const [range, setRange] = useState('');
   const data = useBillingData<Workspace>(tab === 'accounts' ? null : '/overview' + range);
   const directory = useBillingData<FamilyAccounts>(tab === 'overview' ? null : '/accounts');
@@ -25,7 +25,7 @@ export function PaymentsWorkspace({tab, student}: {tab: Tab; student?: string}) 
     {(data.error || directory.error) && <div className="error-banner" role="alert"><span>{data.error || directory.error}</span><button onClick={() => {data.reload(); directory.reload();}}>Try again</button></div>}
     {tab === 'accounts' && directory.data && <BillingAccounts directory={directory.data} student={student} reload={directory.reload}/>}
     {tab === 'overview' && data.data && <Overview data={data.data} onRange={(from, to) => setRange(`?from=${from}&to=${to}`)}/>}
-    {tab === 'invoices' && data.data && directory.data && <Invoices data={data.data} directory={directory.data} reload={data.reload}/>}
+    {tab === 'invoices' && data.data && directory.data && <Invoices key={(status ?? '') + (account ?? '')} data={data.data} directory={directory.data} reload={data.reload} initialStatus={status} initialAccount={account}/>}
     {tab === 'transactions' && data.data && directory.data && <Transactions data={data.data} directory={directory.data} reload={data.reload}/>}
     {!(data.error || directory.error) && (tab === 'accounts' ? !directory.data : !data.data || (tab !== 'overview' && !directory.data)) && <div className="panel management-state" role="status"><LoaderCircle className="spin" size={18}/> Loading payments…</div>}
   </ManagementShell>;
@@ -80,21 +80,22 @@ function AccountSelect({accounts, name = 'account', optional = false, value, onC
   </select>;
 }
 
-function Invoices({data, directory, reload}: {data: Workspace; directory: FamilyAccounts; reload: () => void}) {
+function Invoices({data, directory, reload, initialStatus, initialAccount}: {data: Workspace; directory: FamilyAccounts; reload: () => void; initialStatus?: string; initialAccount?: string}) {
   const [query, setQuery] = useState('');
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState(initialStatus ?? '');
+  const [billingAccount, setBillingAccount] = useState(initialAccount ?? '');
   const [period, setPeriod] = useState('');
   const [selected, setSelected] = useState('');
   const [manual, setManual] = useState(false);
   const [preview, setPreview] = useState<RunPreview>();
   const action = useBillingAction();
-  const visible = data.invoices.filter(invoice => (!status || (status === 'OVERDUE' ? invoice.overdue : status === invoice.status)) &&
+  const visible = data.invoices.filter(invoice => (!billingAccount || invoice.accountId === billingAccount) && (!status || (status === 'OVERDUE' ? invoice.overdue : status === invoice.status)) &&
     (!period || invoice.details.tuition.some(line => line.start.slice(0, 7) <= period && line.end.slice(0, 7) >= period) ||
       (!invoice.details.tuition.length && invoice.runDate?.startsWith(period))) &&
     [invoice.number, invoice.details.family, ...invoice.details.tuition.map(line => line.student)].join(' ').toLowerCase().includes(query.toLowerCase()));
   const invoice = data.invoices.find(item => item.id === selected);
   return <>
-    <section className="panel absence-panel"><h2>Generate invoice drafts</h2>
+    <section id="generate-invoices" className="panel absence-panel"><h2>Generate invoice drafts</h2>
       <BillingMessages error={action.error} notice={action.notice}/>
       <form className="management-form" onSubmit={event => {
         const form = formValues(event);
@@ -129,6 +130,7 @@ function Invoices({data, directory, reload}: {data: Workspace; directory: Family
     <section className="panel">
       <div className="table-toolbar">
         <label className="search-box"><Search size={16}/><input aria-label="Search invoices" placeholder="Search family, student or invoice number" type="search" value={query} onChange={event => setQuery(event.target.value)}/></label>
+        <label>Family <AccountSelect accounts={directory.accounts} optional value={billingAccount} onChange={event=>setBillingAccount(event.target.value)}/></label>
         <label>Billing month <input type="month" value={period} onChange={event => setPeriod(event.target.value)}/></label>
         <label>Payment status <select value={status} onChange={event => setStatus(event.target.value)}>
           <option value="">All statuses</option>{['DRAFT', 'ISSUED', 'PARTIALLY_PAID', 'PAID', 'OVERDUE', 'VOID'].map(option => <option key={option} value={option}>{option.toLowerCase().replaceAll('_', ' ')}</option>)}</select></label>

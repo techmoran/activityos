@@ -62,8 +62,8 @@ describe('DashboardService', () => {
 
     expect(result.data.counts).toEqual({ students: 25, classGroups: 3, instructors: 4 });
     expect(result.data.organization).toEqual({ name: 'Demo Dance Academy', timezone });
-    expect(result.data.weeklySchedule).toEqual({ startDate: weekStart, endDate: weekEnd, timeZone: timezone, count: 2 });
-    expect(classSessions.listCalendar).toHaveBeenCalledWith({ fromDate: weekStart, toDate: weekEnd });
+    expect(result.data.weeklySchedule).toEqual({ startDate: weekStart, endDate: weekEnd, timeZone: timezone, count: today === weekEnd ? 1 : 2 });
+    expect(classSessions.listCalendar).toHaveBeenCalledWith({ fromDate: shiftDate(weekStart,-2), toDate: shiftDate(weekEnd,2) }, 11);
     expect(result.data.todayActivity).toMatchObject({ localDate: today, timeZone: timezone });
     expect(result.data.todayActivity.entries).toHaveLength(2);
     expect(result.data.todayActivity.entries[0]).toMatchObject({

@@ -255,7 +255,7 @@ export class LedgerService {
     });
   }
 
-  async admin(org: string, filter: OverviewDto) {
+  async admin(org: string, filter: OverviewDto, summaryOnly = false) {
     return this.billing.read(async tx => {
       const {today, settings} = await this.billing.configuration(tx, org);
       const from = filter.from ? calendarDate(filter.from) : period(today, 1).start;
@@ -279,18 +279,36 @@ export class LedgerService {
             trend.set(month, (trend.get(month) ?? 0) + amount);
           }
         }
+        const periodInvoices = issued.filter(i => {
+          const tuition = (i.details as unknown as Snapshot).tuition;
+          const anchor = tuition.reduce<string | null>((first, line) => first === null || line.start < first ? line.start : first, null);
+          return included(anchor ? calendarDate(anchor) : i.runDate);
+        });
+        const accounts = new Map<string, {id: string; name: string; outstanding: number; overdue: number}>();
+        for (const invoice of issued) {
+          if (!invoice.outstanding) continue;
+          const row = accounts.get(invoice.accountId) ?? {id: invoice.accountId, name: (invoice.details as unknown as Snapshot).family, outstanding: 0, overdue: 0};
+          row.outstanding += invoice.outstanding;
+          if (invoice.overdue) row.overdue += invoice.outstanding;
+          accounts.set(invoice.accountId, row);
+        }
+        const manual = periodInvoices.flatMap(i => i.manual as unknown as ManualLineDto[]);
         return {currency,
-          billed: issued.filter(i => {
-            const tuition = (i.details as unknown as Snapshot).tuition;
-            return tuition.length ? tuition.some(line => included(calendarDate(line.start))) : included(i.runDate);
-          }).reduce((sum, i) => sum + i.total, 0),
+          billed: periodInvoices.reduce((sum, i) => sum + i.total, 0),
           collected: [...trend.values()].reduce((sum, amount) => sum + amount, 0),
           outstanding: issued.reduce((sum, i) => sum + i.outstanding, 0),
           overdue: issued.filter(i => i.overdue).reduce((sum, i) => sum + i.outstanding, 0),
+          discounts: periodInvoices.reduce((sum, i) => sum + (i.details as unknown as Snapshot).discounts.reduce((n, row) => n + row.amount, 0), 0)
+            + manual.filter(row => row.type === 'DISCOUNT').reduce((sum, row) => sum + row.amount, 0),
+          adjustments: manual.filter(row => ['ADJUSTMENT', 'CREDIT'].includes(row.type)).reduce((sum, row) => sum + row.amount, 0),
+          creditNotes: issued.reduce((sum, i) => sum + i.credits.filter(credit => included(credit.effectiveOn)).reduce((n, credit) => n + credit.amount, 0), 0),
+          unapplied: cash.filter(p => !p.reversedOn).reduce((sum, p) => sum + p.amount - p.allocations.reduce((n, row) => n + row.amount, 0), 0),
+          accounts: [...accounts.values()].sort((a, b) => b.outstanding - a.outstanding || a.name.localeCompare(b.name)),
           trends: [...trend.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([month, amount]) => ({month, amount}))
         };
       });
-      return {today: dateKey(today), from: dateKey(from), to: dateKey(to), currency: settings.currency, groups, invoices, payments};
+      return {today: dateKey(today), from: dateKey(from), to: dateKey(to), currency: settings.currency, groups, draftCount: invoices.filter(i => i.status === 'DRAFT').length, overdueCount: invoices.filter(i => i.overdue).length,
+        invoices: summaryOnly ? [] : invoices, payments: summaryOnly ? [] : payments};
     });
   }
 

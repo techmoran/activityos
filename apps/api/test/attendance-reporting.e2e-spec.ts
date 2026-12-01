@@ -137,8 +137,13 @@ describe('Stage 6C read-only attendance reports (isolated PostgreSQL, retained f
     const source=await session(f),target=await session(f,{groupId:dest.id});
     const sourceRoster=await request(app.getHttpServer()).post(`/api/v1/class-sessions/${source.session.id}/attendance/initialize`).expect(201);expect(sourceRoster.body.data.records).toEqual([]);
     const roster=await request(app.getHttpServer()).post(`/api/v1/class-sessions/${target.session.id}/attendance/initialize`).expect(201);expect(roster.body.data.records).toHaveLength(1);expect(roster.body.data.records[0].enrollmentId).toBe(next.id);
-    await request(app.getHttpServer()).patch(`/api/v1/class-sessions/${target.session.id}/attendance`).send({updates:[{recordId:roster.body.data.records[0].id,status:'PRESENT'}]}).expect(200);
-    for(const id of [source.session.id,target.session.id])await request(app.getHttpServer()).post(`/api/v1/class-sessions/${id}/attendance/submit`).expect(201);
+    const preEdit = roster.body.data;
+    const marked = await request(app.getHttpServer()).patch(`/api/v1/class-sessions/${target.session.id}/attendance`)
+      .send({expectedRevision:preEdit.sheet.revision,rosterVersion:preEdit.rosterVersion,updates:[{recordId:preEdit.records[0].id,status:'PRESENT'}]}).expect(200);
+    for(const [id,state] of [[source.session.id,sourceRoster.body.data],[target.session.id,marked.body.data]]) {
+      await request(app.getHttpServer()).post(`/api/v1/class-sessions/${id}/attendance/submit`)
+        .send({expectedRevision:state.sheet.revision,rosterVersion:state.rosterVersion}).expect(201);
+    }
     const report=(await get(`students/${student.id}/attendance/history`).expect(200)).body.data;expect(report.entries).toHaveLength(1);expect(report.entries[0].enrollmentId).toBe(next.id);expect(report.entries[0].enrollmentId).not.toBe(old.id);
     expect((await get('attendance/reports/summary').expect(200)).body.data).toMatchObject({dueSessions:2,submittedDueSessions:2,totalAttendanceRecords:1});
   });

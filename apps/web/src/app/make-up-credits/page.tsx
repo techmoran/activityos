@@ -1,2 +1,5 @@
-import { CreditHistoryView } from '@/components/credit-management';
-export default function CreditsPage() { return <CreditHistoryView />; }
+import { redirect } from 'next/navigation';
+import { preserveQuery } from '@/lib/preserve-query';
+export default async function Page({searchParams}: {searchParams: Promise<Record<string, string | string[] | undefined>>}) {
+  redirect(preserveQuery('/make-ups', await searchParams));
+}

@@ -146,13 +146,14 @@ export class GuardiansService {
     });
   }
 
-  async list(organizationId: string, search: string, page: number, studentId?: string) {
+  async list(organizationId: string, search: string, page: number, studentId?: string, invitation?: 'OPEN') {
     if (studentId && !await this.db.student.findUnique({ where: { id_organizationId: { id: studentId, organizationId } }, select: { id: true } })) {
       throw new NotFoundException('Student not found.');
     }
     const rows = await this.db.guardian.findMany({
       where: {
         organizationId, ...(studentId ? { links: { some: { studentId } } } : {}),
+        ...(invitation === 'OPEN' ? {invitations: {some: {...active, expiresAt: {gt: new Date()}}}} : {}),
         ...(search ? { AND: search.split(/\s+/).map(term => ({
           OR: (['firstName', 'lastName', 'email', 'phone'] as const).map(field => ({ [field]: { contains: term, mode: 'insensitive' } }))
         })) } : {})

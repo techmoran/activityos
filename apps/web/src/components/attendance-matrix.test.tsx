@@ -50,7 +50,7 @@ describe('Class attendance matrix', () => {
     expect(screen.getByRole('region', { name: 'Student attendance matrix' }).tabIndex).toBe(0);
     expect(fetcher.mock.calls.every(([url]) => !String(url).includes('/class-groups?'))).toBe(true);
     expect(screen.getByRole('link', { name: 'Attendance queue' }).getAttribute('href')).toBe('/attendance/operations');
-    expect(screen.getByRole('link', { name: 'Reports' }).getAttribute('href')).toBe('/attendance/reports');
+    expect(screen.getByRole('link', { name: 'Reports' }).getAttribute('href')).toBe('/reporting/attendance');
   });
   it('keeps make-up evidence separate and shows N/A, drafts and future submissions', async () => {
     mockApi(() => { const d = matrix(); d.rows[0].attendance = { numerator: 0, denominator: 0, percentage: null, valid: true };

@@ -11,6 +11,7 @@ export type DirectoryQueryState = {
   studentId: string;
   classGroupId: string;
   destinationSessionId: string;
+  expiresWithin: string;
   sortBy: string;
   sortOrder: 'asc' | 'desc';
 };
@@ -41,6 +42,7 @@ function parse(search: string, defaults: Partial<DirectoryQueryState>): Director
     studentId: params.get('studentId') ?? '',
     classGroupId: params.get('classGroupId') ?? '',
     destinationSessionId: params.get('destinationSessionId') ?? '',
+    expiresWithin: params.get('expiresWithin') ?? '',
     sortBy: params.get('sortBy') ?? defaults.sortBy ?? '',
     sortOrder: params.get('sortOrder') === 'desc' ? 'desc' : 'asc',
   };

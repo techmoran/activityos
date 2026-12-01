@@ -169,6 +169,39 @@ describe('Holiday calendar and Phase 1 billing against disposable PostgreSQL', (
     expect((await db.billingSettings.findUniqueOrThrow({where: {organizationId: org.id}})).lastGeneratedOn).toEqual(today);
     expect((await api().get(parent(first.id)).set(parentHeaders).expect(200)).body.data.invoices).toHaveLength(1);
 
+    const reports = '/api/v1/reporting';
+    const nowDay = dateKey(today);
+    const endedDay = dateKey(addDays(today, -2));
+    const officialSession = await oneTime(endedDay);
+    const enrollment = await db.enrollment.findFirstOrThrow({where: {organizationId: org.id, studentId: first.id, classGroupId: quarter.id}});
+    const sheet = await db.attendanceSheet.create({data: {organizationId: org.id, classGroupId: quarter.id,
+      classSessionId: officialSession.id, status: 'SUBMITTED', rosterSnapshottedAt: new Date(), submittedAt: new Date()}});
+    await db.attendanceRecord.create({data: {organizationId: org.id, classGroupId: quarter.id, classSessionId: officialSession.id,
+      attendanceSheetId: sheet.id, studentId: first.id, enrollmentId: enrollment.id, status: 'LATE'}});
+    await oneTime(dateKey(addDays(today, -1)));
+    const upcoming = await oneTime(dateKey(addDays(today, 1)));
+    await db.classSession.update({where: {id: upcoming.id}, data: {location: 'Studio A'}});
+    const liveSummary = await api().get('/api/v1/dashboard/summary').set(header).expect(200);
+    expect(liveSummary.body.data.counts).toEqual({students: 2, instructors: 1, classGroups: 2});
+    const dashboard = await api().get(reports + '/dashboard').set(header).expect(200);
+    expect(dashboard.body.data).toMatchObject({pendingAttendance: 1, expiringMakeUps: 0,
+      attendance: {rate: 1, numerator: 1, denominator: 1}, financial: {draftCount: 1, overdueCount: 1}});
+    expect(dashboard.body.data.upcoming).toContainEqual(expect.objectContaining({sessionId: upcoming.id, location: 'Studio A', tutor: 'Fixture Instructor', timezone: 'UTC'}));
+    const enrollmentReport = await api().get(reports + '/enrollment?from=2024-01-01&to=2024-01-31').set(header).expect(200);
+    expect(enrollmentReport.body.data).toMatchObject({active: 3, entered: 3, ended: 0, trends: [{month: '2024-01', entered: 3, ended: 0}]});
+    const financial = await api().get(reports + '/financial?from=2025-01-01&to=2025-01-31').set(header).expect(200);
+    expect(financial.body.data.groups).toEqual([expect.objectContaining({billed: 114250, discounts: -5750, outstanding: 111750, overdue: 111750, unapplied: 0})]);
+    const received = await api().get(reports + '/financial?from=' + nowDay + '&to=' + nowDay).set(header).expect(200);
+    expect(received.body.data.groups[0]).toMatchObject({collected: 0, creditNotes: 2500, unapplied: 0});
+    const attendance = await api().get('/api/v1/attendance/reports/summary').query({fromDate: endedDay, toDate: nowDay, studentId: first.id, instructorId: instructor.id}).set(header).expect(200);
+    expect(attendance.body.data).toMatchObject({lateCount: 1, attendance: {rate: 1}});
+    for (const path of ['/dashboard', '/enrollment', '/financial', '/make-ups']) {
+      await api().get(reports + path).set(headers(other.id)).expect(403);
+      await api().get(reports + path).set({...parentHeaders, 'X-ActivityOS-Organization': org.id}).expect(403);
+    }
+    const noEntitlements = await api().get(reports + '/make-ups').set(header).expect(200);
+    expect(noEntitlements.body.data).toMatchObject({rows: [], counts: [], total: 0});
+
     await api().put(billing + '/accounts/' + accountId).set(header).send(accountDto).expect(200);
     expect((await api().get(parent(first.id)).set(parentHeaders).expect(200)).body.data).toBeNull();
   }, 45000);

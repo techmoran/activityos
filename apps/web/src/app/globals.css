@@ -583,3 +583,40 @@ label.scheduling-checkbox input[type=checkbox] { width:16px; height:16px; min-he
   background-position: right 4px center;
   background-size: 12px;
 }
+
+@media (min-width: 1100px) {
+  .dashboard-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+
+.dashboard-content .dashboard-welcome p { font-size: 14px; }
+.dashboard-content .dashboard-zone-note,
+.dashboard-content .stat-note,
+.dashboard-content .dashboard-panel .panel-header p { font-size: 11px; color: #666579; }
+.dashboard-content .dashboard-state { font-size: 12px; }
+.dashboard-content .attention-copy small,
+.dashboard-content .today-activity-time span,
+.dashboard-content .today-activity-details > span,
+.dashboard-content .today-activity-details > small,
+.dashboard-content .quick-action small { font-size: 10px; }
+.dashboard-content .attention-copy small,
+.dashboard-content .today-activity-details > span,
+.dashboard-content .quick-action small { white-space: normal; color: #666579; }
+.dashboard-content .today-activity-meta > small,
+.dashboard-content .today-activity-meta .status-pill { font-size: 9px; }
+.dashboard-content .dashboard-text-link { font-size: 11px; }
+.dashboard-content .dashboard-class-link { color: #38304e; font-size: 13px; font-weight: 700; }
+.dashboard-content .dashboard-class-link:hover { text-decoration: underline; }
+.dashboard-content .dashboard-panel .student-table td { font-size: 12px; }
+
+@media (max-width: 560px) {
+  .dashboard-content .dashboard-welcome p { font-size: 13px; }
+}
+
+.dashboard-content .stat-label { font-size: 12px; }
+.dashboard-content .dashboard-panel .student-table thead th { font-size: 10px; }
+.dashboard-content .page-footer { font-size: 11px; }
+
+@media (max-width: 560px) {
+  .dashboard-content .page-footer,
+  .dashboard-content .dashboard-text-link { font-size: 10px; }
+}

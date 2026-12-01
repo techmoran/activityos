@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
-import { IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import { DemoOrganizationService } from '../common/demo-organization.service';
 import { IdentityOnly } from '../identity/workspace.guard';
@@ -11,6 +11,7 @@ class FamiliesQuery {
   @IsString() @MaxLength(150) search = '';
   @Type(() => Number) @IsInt() @Min(1) @Max(10000) page = 1;
   @IsOptional() @IsUUID() studentId?: string;
+  @IsOptional() @IsIn(['OPEN']) invitation?: 'OPEN';
 }
 
 @Controller()
@@ -19,7 +20,7 @@ export class GuardiansController {
 
   @Get('families')
   async list(@Query() query: FamiliesQuery) {
-    return { data: await this.families.list(await this.scope.getId(), query.search.trim(), query.page, query.studentId) };
+    return { data: await this.families.list(await this.scope.getId(), query.search.trim(), query.page, query.studentId, query.invitation) };
   }
 
   @Post('students/:id/guardians')
