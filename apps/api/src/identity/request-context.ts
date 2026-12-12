@@ -7,6 +7,7 @@ export type RequestIdentity = {
   principal?: ExternalPrincipal;
   organizationId?: string;
   parentStudentId?: string;
+  instructorId?:string;
   roles?: OrganizationRole[];
 };
 

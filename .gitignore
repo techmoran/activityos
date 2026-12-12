@@ -12,3 +12,4 @@ playwright-report/
 prisma/generated/
 
 /generated/
+.copilot-azure/

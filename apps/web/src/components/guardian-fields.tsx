@@ -61,16 +61,18 @@ export function GuardianContactFields({ value, onChange }: {
 }
 
 type Relationship = Pick<GuardianDraft, 'relationship' | 'loginEnabled' | 'primaryContact'>;
-export function GuardianRelationshipFields({ value, onChange }: { value: Relationship; onChange: (update: Partial<Relationship>) => void }) {
+export function GuardianRelationshipFields({ value, onChange,toggles=false }: {toggles?:boolean; value: Relationship; onChange: (update: Partial<Relationship>) => void }) {
   return <>
     <label>Relationship<input value={value.relationship} onChange={e => onChange({ relationship: e.target.value })} placeholder="e.g. Parent" maxLength={80} required /></label>
+    {toggles?<div className="family-editor-toggles">{([{key:'primaryContact',label:'Primary contact'},{key:'loginEnabled',label:'Allow Parent Portal Login'}] as const).map(({key,label})=><div className="family-draft-toggle" key={key}><span>{label}</span><button type="button" role="switch" aria-label={label} aria-checked={value[key]} className="notification-switch" onClick={()=>onChange({[key]:!value[key]})}><span/></button></div>)}</div>:<>
     <label className="scheduling-checkbox"><input type="checkbox" checked={value.primaryContact} onChange={e => onChange({ primaryContact: e.target.checked })} /> Primary contact</label>
     <label className="scheduling-checkbox"><input type="checkbox" checked={value.loginEnabled} onChange={e => onChange({ loginEnabled: e.target.checked })} /> Allow Parent Portal Login</label>
+    </>}
     {value.loginEnabled && <p>Portal login requires an email. Invitations are queued when you save.</p>}
   </>;
 }
 
-export function GuardianFields({ draft, onChange }: { draft: GuardianDraft; onChange: (patch: Partial<GuardianDraft>) => void }) {
+export function GuardianFields({ draft, onChange,toggles=false }: {toggles?:boolean; draft: GuardianDraft; onChange: (patch: Partial<GuardianDraft>) => void }) {
   return <>
     <label>Guardian record<select value={draft.mode} onChange={e => onChange({ mode: e.target.value === 'existing' ? 'existing' : 'new' })}>
       <option value="new">Create guardian</option><option value="existing">Link existing guardian</option>
@@ -78,6 +80,6 @@ export function GuardianFields({ draft, onChange }: { draft: GuardianDraft; onCh
     {draft.mode === 'new' ? <GuardianContactFields value={draft} onChange={onChange} /> :
       <EntityAutocomplete label="Find guardian" value={draft.existing} getLabel={guardianLabel} loadOptions={loadGuardians}
         onChange={existing => onChange({ existing })} required />}
-    <GuardianRelationshipFields value={draft} onChange={onChange} />
+    <GuardianRelationshipFields toggles={toggles} value={draft} onChange={onChange} />
   </>;
 }

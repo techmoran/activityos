@@ -7,6 +7,7 @@ export type DirectoryQueryState = {
   pageSize: 10 | 25 | 50;
   search: string;
   status: string;
+  invitation: string;
   instructorId: string;
   studentId: string;
   classGroupId: string;
@@ -37,6 +38,7 @@ function parse(search: string, defaults: Partial<DirectoryQueryState>): Director
     page: Number.isInteger(rawPage) && rawPage > 0 ? rawPage : 1,
     pageSize: PAGE_SIZES.includes(rawSize as 10 | 25 | 50) ? rawSize as 10 | 25 | 50 : 25,
     search: params.get('search') ?? '',
+    invitation: params.get('invitation') ?? '',
     status: params.get('status') ?? defaults.status ?? '',
     instructorId: params.get('instructorId') ?? '',
     studentId: params.get('studentId') ?? '',

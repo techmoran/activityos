@@ -25,7 +25,8 @@ export function invitationId(token: string) {
 export function invitationLink(id: string) {
   const origin = process.env.GUARDIAN_INVITATION_ORIGIN ?? (guardianPreviewEnabled() ? 'http://localhost:3000' : '');
   const url = new URL('/family/invite', origin);
-  if (url.protocol !== 'https:' && !(guardianPreviewEnabled() && url.origin === 'http://localhost:3000')) {
+  const localDevelopment = process.env.NODE_ENV === 'development' && process.env.WEB_ORIGIN === 'http://localhost:3000' && url.origin === 'http://localhost:3000';
+  if (url.username || url.password || (url.protocol !== 'https:' && !localDevelopment)) {
     throw new ServiceUnavailableException('Invitation links require an HTTPS origin.');
   }
   url.hash = id + '.' + signature(id).toString('base64url');

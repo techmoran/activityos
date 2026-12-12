@@ -496,7 +496,7 @@ function ParentPolicies({ request }: { request: Request }) {
   </>;
 }
 
-type Preferences = { emailReminders: boolean; bookingNotifications: boolean };
+type Preferences = { emailReminders: boolean; bookingNotifications: boolean; scheduleChanges?:boolean };
 function ParentSettings({ request }: { request: Request }) {
   const { data, error } = useParentData<Preferences>(request, '/preferences');
   const [message, setMessage] = useState('');
@@ -509,14 +509,15 @@ function ParentSettings({ request }: { request: Request }) {
         event.preventDefault(); const values = new FormData(event.currentTarget); setBusy(true); setSaveError(''); setMessage('');
         try {
           await request('/preferences', { method: 'PUT', ...jsonBody({
-            emailReminders: values.has('emailReminders'), bookingNotifications: values.has('bookingNotifications')
+            emailReminders: values.has('emailReminders'), bookingNotifications: values.has('bookingNotifications'), scheduleChanges: values.has('scheduleChanges')
           }) });
           setMessage('Email preferences saved.');
         } catch (err) { setSaveError(errorText(err)); } finally { setBusy(false); }
       }}>
         <label className="scheduling-checkbox"><input type="checkbox" name="emailReminders" defaultChecked={data.emailReminders} /> Class reminders</label>
         <label className="scheduling-checkbox"><input type="checkbox" name="bookingNotifications" defaultChecked={data.bookingNotifications} /> Booking notifications</label>
-        <p>ActivityOS saves these preferences. Parent reminders and booking notifications aren’t sent in this release.</p>
+        <label className="scheduling-checkbox"><input type="checkbox" name="scheduleChanges" defaultChecked={data.scheduleChanges??false} /> Class reschedules and cancellations</label>
+        <p>Class reminders, class changes and booking updates are emailed only when you opt in and your organization enables them. Reminders use the timing chosen by your school.</p>
         <button className="primary-button" disabled={busy}>Save preferences</button>
       </form>}
       {message && <p role="status">{message}</p>}

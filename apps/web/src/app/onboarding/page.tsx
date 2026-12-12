@@ -43,7 +43,7 @@ export default function OrganizationOnboarding() {
       sessionStorage.setItem(storageKey, commandKey);
       const result = await apiRequest<{ id: string }>('/workspaces', { method: 'POST', ...jsonBody({ ...profile, commandKey }) });
       sessionStorage.removeItem(storageKey);
-      workspace.select(result.id);
+      workspace.select(result.id,'/settings/setup');
     } catch (cause) {
       if (storageKey && cause instanceof ApiError && cause.status === 400) sessionStorage.removeItem(storageKey);
       setError(cause instanceof Error ? cause.message : 'Could not create organization.');

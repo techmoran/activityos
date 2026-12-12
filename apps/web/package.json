@@ -6,6 +6,7 @@
     "dev": "next dev --hostname localhost --port 3000",
     "build": "next build",
     "start": "next start --hostname localhost --port 3000",
+    "start:hosted": "next start --hostname 0.0.0.0",
     "lint": "eslint .",
     "test": "vitest run",
     "test:e2e": "playwright test"

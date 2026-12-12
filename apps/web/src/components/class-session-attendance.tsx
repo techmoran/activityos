@@ -31,8 +31,8 @@ function statusClass(status: AttendanceStatus) {
   return status ? `attendance-status-${status.toLowerCase()}` : 'attendance-status-unmarked';
 }
 
-export function ClassSessionAttendance({ sessionId }: { sessionId: string }) {
-  const attendance = useAttendance(sessionId);
+export function ClassSessionAttendance({ sessionId,instructorMode=false }: { sessionId: string;instructorMode?:boolean }) {
+  const attendance = useAttendance(sessionId,instructorMode?'/instructor/classes':'/class-sessions');
   const { snapshot, edits, phase, failure, notice, hasPending, canSubmit, select, initialize, submit, retry, needsRefresh, discardRemovedChoices, reconcileCredit } = attendance;
   const [confirmingSubmit, setConfirmingSubmit] = useState(false);
   const confirmCancel = useRef<HTMLButtonElement>(null);
@@ -96,7 +96,7 @@ export function ClassSessionAttendance({ sessionId }: { sessionId: string }) {
 
   return <ManagementShell active="attendance" title="Attendance">
     <div className="attendance-page">
-      <div className="management-back"><Link href="/class-sessions">← Back to Class Sessions</Link></div>
+      <div className="management-back"><Link href={instructorMode?'/instructor':'/class-sessions'}>← Back to {instructorMode?'My Classes':'Class Sessions'}</Link></div>
       {snapshot && Object.keys(edits).some(id => !snapshot.records.some(r => r.id === id)) && <div className="panel attendance-state" role="alert"><p>Some unsaved choices belong to participants removed from the current roster. They have not been discarded or saved.</p><button type="button" className="secondary-button" disabled={busy} onClick={discardRemovedChoices}>Discard removed participant choices</button></div>}
       {!!snapshot?.rosterConflicts?.length && <div className="panel attendance-state" role="alert"><strong>Roster needs manual review.</strong><p>{snapshot.rosterConflicts[0].message}</p><p>Saved enrollment identities and marks have been preserved. Submission is blocked.</p></div>}
       {snapshot?.rosterChanged && !snapshot.rosterConflicts?.length && <div className="panel attendance-state" role="alert"><p>The roster changed. Synchronize to include eligible participants and exclude cancelled bookings. Saved marks remain preserved.</p><button type="button" className="secondary-button" disabled={busy} onClick={() => void initialize()}>Synchronize roster</button></div>}
@@ -135,7 +135,7 @@ export function ClassSessionAttendance({ sessionId }: { sessionId: string }) {
                 const status = currentStatus(record);
                 const name = `${record.student.firstName} ${record.student.lastName}`;
                 return <article className="attendance-roster-row" key={record.id}>
-                  <Link className="attendance-student" href={`/students/${record.student.id}`}><span className="attendance-student-avatar">{record.student.firstName.slice(0, 1)}{record.student.lastName.slice(0, 1)}</span><span><strong>{name}</strong><small>{record.regularMakeUpBookingId?'Regular place · make-up booking':record.participantType === 'MAKE_UP_BOOKING' ? 'Make-up booking' : 'Enrollment record preserved'}</small></span></Link>
+                  {instructorMode?<span className="attendance-student"><><span className="attendance-student-avatar">{record.student.firstName.slice(0, 1)}{record.student.lastName.slice(0, 1)}</span><span><strong>{name}</strong><small>{record.regularMakeUpBookingId?'Regular place · make-up booking':record.participantType === 'MAKE_UP_BOOKING' ? 'Make-up booking' : 'Enrollment record preserved'}</small></span></></span>:<Link className="attendance-student" href={`/students/${record.student.id}`}> <><span className="attendance-student-avatar">{record.student.firstName.slice(0, 1)}{record.student.lastName.slice(0, 1)}</span><span><strong>{name}</strong><small>{record.regularMakeUpBookingId?'Regular place · make-up booking':record.participantType === 'MAKE_UP_BOOKING' ? 'Make-up booking' : 'Enrollment record preserved'}</small></span></></Link>}
                   <span className={`attendance-status-badge ${statusClass(status)}`}>{statusLabel(status)}</span>
                   <div className="attendance-marking">
                     <div className="attendance-status-controls" role="radiogroup" aria-label={`Attendance for ${name}`}>
@@ -157,7 +157,7 @@ export function ClassSessionAttendance({ sessionId }: { sessionId: string }) {
                       <small>{edits[record.id] ? submitted ? `Unsaved choice: ${statusLabel(edits[record.id].status)}` : failure ? 'Not saved' : 'Saving…' : 'Saved'}</small>
                     </div>
                   </div>
-                  {(record.makeUpCredit?.message||record.makeUpCredit?.creditId||record.makeUpCredit?.canReconcile)&&<div className="attendance-credit-status" aria-live="polite">{record.makeUpCredit?.message&&<p>{record.makeUpCredit.message}</p>}{record.makeUpCredit?.creditId&&<Link href={`/make-up-credits/${record.makeUpCredit.creditId}`}>Make-up credit details{record.makeUpCredit.status?` · ${record.makeUpCredit.status.toLowerCase()}`:''}</Link>}{record.makeUpCredit?.canReconcile&&<button type="button" className="secondary-button" disabled={busy||hasPending} onClick={()=>void reconcileCredit(record.id)}>Reconcile saved absence</button>}</div>}
+                  {(record.makeUpCredit?.message||record.makeUpCredit?.creditId||record.makeUpCredit?.canReconcile)&&<div className="attendance-credit-status" aria-live="polite">{record.makeUpCredit?.message&&<p>{record.makeUpCredit.message}</p>}{!instructorMode&&record.makeUpCredit?.creditId&&<Link href={`/make-up-credits/${record.makeUpCredit.creditId}`}>Make-up credit details{record.makeUpCredit.status?` · ${record.makeUpCredit.status.toLowerCase()}`:''}</Link>}{!instructorMode&&record.makeUpCredit?.canReconcile&&<button type="button" className="secondary-button" disabled={busy||hasPending} onClick={()=>void reconcileCredit(record.id)}>Reconcile saved absence</button>}</div>}
                 </article>;
               })}
             </div>}

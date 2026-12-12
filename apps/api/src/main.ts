@@ -5,6 +5,7 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { installIdentityBoundary } from './identity/identity-boundary';
 import { HttpExceptionFilter } from './common/http-exception.filter';
+import { serverAddress } from './common/server-address';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
@@ -24,7 +25,9 @@ async function bootstrap(): Promise<void> {
     }
   }));
   app.useGlobalFilters(new HttpExceptionFilter());
-  await app.listen(Number(process.env.API_PORT ?? 4000), '127.0.0.1');
+  const { host, port } = serverAddress();
+  app.enableShutdownHooks();
+  await app.listen(port, host);
 }
 
 void bootstrap();

@@ -7,13 +7,13 @@ import { usePathname } from 'next/navigation';
 import React, { createContext, Fragment, useContext, useEffect, useState, type ReactNode } from 'react';
 import { apiRequest, setApiIdentity } from '@/lib/management-api';
 
-export type Workspace = { id: string; name: string; timezone: string; roles: string[]; access: boolean };
+export type Workspace = { id: string; name: string; timezone: string; roles: string[]; access: boolean;instructorAccess?:boolean };
 export type WorkspaceDirectory = {
   accountId: string;
   workspaces: Workspace[];
   legal: { terms: { url: string; version: string }; privacy: { url: string; version: string } } | null;
 };
-type WorkspaceState = WorkspaceDirectory & { active?: Workspace; select: (id: string) => void };
+type WorkspaceState = WorkspaceDirectory & { active?: Workspace; select: (id: string,destination?:string) => void };
 const WorkspaceContext = createContext<WorkspaceState | null>(null);
 export const useWorkspace = () => useContext(WorkspaceContext);
 const roleLabel = (roles: string[]) => roles.map(role => ({
@@ -34,7 +34,7 @@ function SignedInWorkspace({ children, userId, getToken }: {
   const [error, setError] = useState('');
   const [readyFor, setReadyFor] = useState<string>();
   const [switching, setSwitching] = useState(false);
-  const active = directory?.workspaces.find(workspace => workspace.access && workspace.id === selected);
+  const active = directory?.workspaces.find(workspace => (workspace.access||workspace.instructorAccess) && workspace.id === selected);
 
   useEffect(() => {
     let current = true;
@@ -42,7 +42,7 @@ function SignedInWorkspace({ children, userId, getToken }: {
     apiRequest<WorkspaceDirectory>('/workspaces').then(data => {
       if (!current) return;
       const saved = window.localStorage.getItem(key) ?? sessionStorage.getItem(key);
-      const available = data.workspaces.filter(workspace => workspace.access);
+      const available = data.workspaces.filter(workspace => workspace.access||workspace.instructorAccess);
       const resolved = available.find(workspace => workspace.id === saved) ?? (available.length === 1 ? available[0] : undefined);
       if (resolved) window.localStorage.setItem(key, resolved.id);
       setSelected(resolved?.id);
@@ -66,10 +66,10 @@ function SignedInWorkspace({ children, userId, getToken }: {
     return () => window.removeEventListener('pageshow', restored);
   }, []);
 
-  function select(id: string) {
+  function select(id: string,destination='/') {
     window.localStorage.setItem(key, id);
     setSwitching(true);
-    window.location.assign('/');
+    window.location.assign(['/','/settings/setup','/instructor'].includes(destination)?destination:'/');
   }
 
   if (error) return <main className="identity-screen"><section className="panel identity-panel">
@@ -79,12 +79,12 @@ function SignedInWorkspace({ children, userId, getToken }: {
   if (!directory || readyFor !== (active?.id ?? '') || switching) return <WorkspaceLoading label="Loading workspace…" />;
 
   return <WorkspaceContext.Provider value={{ ...directory, active, select }}>
-    {pathname === '/onboarding' || active ? <Fragment key={active?.id}>{children}</Fragment> :
+    {pathname === '/onboarding' || active ? <Fragment key={active?.id}>{active&&!active.access&&pathname!=='/instructor'&&!pathname.startsWith('/instructor/')?<InstructorRedirect/>:children}</Fragment> :
       <main className="identity-screen"><section className="panel identity-panel">
         <div className="identity-panel-heading"><h1>Choose a workspace</h1><UserButton /></div>
         {directory.workspaces.length === 0 && <p>Open My Family to view linked students, or create an organization to use the Admin Portal.</p>}
         <ul className="workspace-list">{directory.workspaces.map(workspace => <li key={workspace.id}>
-          <button className="secondary-button" disabled={!workspace.access} onClick={() => select(workspace.id)}>
+          <button className="secondary-button" disabled={!workspace.access&&!workspace.instructorAccess} onClick={() => select(workspace.id)}>
             {workspace.name} · {roleLabel(workspace.roles)}
           </button>
         </li>)}</ul>
@@ -93,10 +93,12 @@ function SignedInWorkspace({ children, userId, getToken }: {
   </WorkspaceContext.Provider>;
 }
 
+function InstructorRedirect(){useEffect(()=>{window.location.replace('/instructor')},[]);return <WorkspaceLoading label="Opening your assigned classes…"/>}
+
 export function WorkspaceSession({ children }: { children: ReactNode }) {
   const { isLoaded, userId, getToken } = useAuth();
   const pathname = usePathname();
-  if (pathname === '/family' || pathname === '/family/invite' || /^\/sign-(in|up)(\/|$)/.test(pathname) || /^\/dev-policies\/(terms|privacy)$/.test(pathname)) return children;
+  if (pathname === '/staff/invite' || pathname === '/family' || pathname === '/family/invite' || /^\/sign-(in|up)(\/|$)/.test(pathname) || /^\/dev-policies\/(terms|privacy)$/.test(pathname)) return children;
   if (!isLoaded || !userId) return <WorkspaceLoading label="Checking your session…" />;
   return <SignedInWorkspace key={userId} userId={userId} getToken={getToken}>{children}</SignedInWorkspace>;
 }
@@ -117,7 +119,7 @@ export function WorkspaceMenu() {
       <summary aria-label="Change workspace"><span>{workspace.active?.name ?? 'Workspaces'}</span><ChevronDown size={14} /></summary>
       <div className="panel workspace-menu-options">
         {workspace.workspaces.map(item => <button key={item.id} type="button"
-          disabled={!item.access || item.id === workspace.active?.id}
+          disabled={(!item.access&&!item.instructorAccess) || item.id === workspace.active?.id}
           aria-current={item.id === workspace.active?.id ? 'true' : undefined}
           onClick={() => workspace.select(item.id)}>
           <strong>{item.name}</strong><small>{roleLabel(item.roles)}</small>

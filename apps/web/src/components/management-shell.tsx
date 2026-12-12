@@ -2,13 +2,14 @@
 
 import Link from 'next/link';
 import React from 'react';
-import { WorkspaceMenu, WorkspaceSummary } from './workspace-session';
+import { WorkspaceMenu, WorkspaceSummary,useWorkspace } from './workspace-session';
 import { useState } from 'react';
 import { Activity, BarChart3, CalendarDays, Clock3, CreditCard, GraduationCap, LayoutDashboard, Menu, Settings2, Users, X } from 'lucide-react';
 
 type ActivePage = 'overview' | 'families' | 'instructors' | 'classes' | 'students' | 'sessions' | 'attendance' | 'credits' | 'bookings' | 'make-ups' | 'reporting' | 'payments' | 'settings';
 
 export function ManagementShell({ active, title, children }: { active: ActivePage; title: string; children: React.ReactNode }) {
+  const instructor=useWorkspace()?.active?.access===false;
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   return <div className="app-shell">
     {mobileNavOpen && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)} />}
@@ -16,13 +17,15 @@ export function ManagementShell({ active, title, children }: { active: ActivePag
       <div className="brand-row"><div className="brand-mark"><Activity size={20} strokeWidth={2.5} /></div><span className="brand-name">activity<span>os</span></span><button className="icon-button sidebar-close" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)}><X size={18} /></button></div>
       <WorkspaceSummary />
       <WorkspaceNavigation active={active}/>
-      <div className="sidebar-bottom"><div className="help-card"><strong>Need a hand?</strong><p>We’re here to help you get set up.</p><a href="mailto:support@activityos.ai">Visit help center →</a></div><div className="profile-row"><span className="profile-avatar">DA</span><span className="profile-copy"><strong>Dance Admin</strong><small>Administrator</small></span></div></div>
+      <div className="sidebar-bottom"><div className="help-card"><strong>Need a hand?</strong><p>We’re here to help you get set up.</p><a href="mailto:support@activityos.ai">Visit help center →</a></div><div className="profile-row"><span className="profile-avatar">DA</span><span className="profile-copy"><strong>{instructor?'Instructor':'Dance Admin'}</strong><small>{instructor?'Assigned classes & attendance':'Administrator'}</small></span></div></div>
     </aside>
     <main className="main-area"><header className="topbar"><button className="icon-button menu-button" aria-label="Open navigation" onClick={() => setMobileNavOpen(true)}><Menu size={21} /></button><div className="breadcrumbs"><Link href="/">Workspace</Link><span className="crumb-slash">/</span><strong>{title}</strong></div><div className="topbar-actions"><div className="local-badge"><span />Local development</div><WorkspaceMenu /></div></header><div className="content-wrap">{children}</div></main>
   </div>;
 }
 
 export function WorkspaceNavigation({active, studentCount}: {active: ActivePage; studentCount?: number | string}) {
+  const workspace=useWorkspace();
+  if(workspace?.active&&!workspace.active.access&&workspace.active.instructorAccess)return <><div className="nav-label">INSTRUCTOR</div><nav className="main-nav" aria-label="Instructor navigation"><Link className="nav-link active" href="/instructor"><CalendarDays size={18}/><span>My Classes</span></Link></nav></>;
   return <>
       <div className="nav-label">WORKSPACE</div>
       <nav className="main-nav" aria-label="Main navigation">

@@ -89,7 +89,12 @@ describe('Parent portal with real PostgreSQL rules and fixture authentication', 
     expect(await db.attendanceRecord.count({ where: { organizationId: home.org.id } })).toBe(0);
     await api().put(parent(home.student.id, '/preferences')).set(auth).send({ emailReminders: true, bookingNotifications: false }).expect(200);
     const settings = await api().get(parent(sibling.student.id, '/preferences')).set(auth).expect(200);
-    expect(settings.body.data).toEqual({ emailReminders: true, bookingNotifications: false });
+    expect(settings.body.data).toEqual({ emailReminders: true, bookingNotifications: false, scheduleChanges:false });
+    await api().put(parent(home.student.id, '/preferences')).set(auth).send({emailReminders:true,bookingNotifications:false,scheduleChanges:true}).expect(200);
+    await api().put(parent(home.student.id, '/preferences')).set(auth).send({emailReminders:false,bookingNotifications:true}).expect(200);
+    const readback=await api().get(parent(sibling.student.id, '/preferences')).set(auth).expect(200);
+    expect(readback.body.data).toEqual({emailReminders:false,bookingNotifications:true,scheduleChanges:true});
+    await api().put(parent(home.student.id, '/preferences')).set(auth).send({emailReminders:false,bookingNotifications:true,scheduleChanges:null}).expect(400);
     const account = await api().get(parent(home.student.id, '/account')).set(auth).expect(200);
     expect(account.body.data.verifiedEmail).toBe('parent-portal@example.test');
     await api().patch(parent(home.student.id, '/account')).set(auth).send({ firstName: 'Fixture', lastName: 'Parent', email: 'other@example.test' }).expect(400);

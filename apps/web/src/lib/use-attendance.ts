@@ -76,12 +76,12 @@ function canSubmit(model: Model) {
 }
 
 /** One coordinator owns all requests for one sheet. Local choices survive older responses. */
-function coordinator(sessionId: string, notify: (model: Model) => void) {
+function coordinator(sessionId: string, apiBase:string, notify: (model: Model) => void) {
   let model = initialModel();
   let active = true;
   let timer: number | undefined;
   const abort = new AbortController();
-  const path = `/class-sessions/${sessionId}/attendance`;
+  const path = `${apiBase}/${sessionId}/attendance`;
   const emit = (change: Partial<Model>) => {
     if (!active) return;
     model = { ...model, ...change };
@@ -234,15 +234,15 @@ function coordinator(sessionId: string, notify: (model: Model) => void) {
   return { load, select, initialize, submit, retry, discardRemovedChoices, reconcileCredit, dispose: () => { active = false; cancelTimer(); abort.abort(); } };
 }
 
-export function useAttendance(sessionId: string) {
+export function useAttendance(sessionId: string,apiBase='/class-sessions') {
   const [model, setModel] = useState<Model>(initialModel);
   const controller = useRef<ReturnType<typeof coordinator> | null>(null);
   useEffect(() => {
-    const instance = coordinator(sessionId, setModel);
+    const instance = coordinator(sessionId,apiBase,setModel);
     controller.current = instance;
     const start = window.setTimeout(() => { void instance.load(); }, 0);
     return () => { window.clearTimeout(start); instance.dispose(); controller.current = null; };
-  }, [sessionId]);
+  }, [sessionId,apiBase]);
   const select = useCallback((id: string, status: AttendanceStatus) => controller.current?.select(id, status), []);
   const initialize = useCallback(() => controller.current?.initialize(), []);
   const retry = useCallback(() => controller.current?.retry(), []);

@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { ValidateIf, IsBoolean, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { MakeUpBookingsService } from '../bookings/make-up-bookings.service';
 import { IdentityOnly } from '../identity/workspace.guard';
 import { ParentPortalService } from './parent-portal.service';
@@ -42,6 +42,7 @@ class ParentContactDto {
   @IsOptional() @Transform(trim) @Matches(/^\+?[\d(). -]{7,30}$/) phone?: string | null;
 }
 class ParentPreferencesDto {
+  @ValidateIf((_o,v)=>v!==undefined) @IsBoolean() scheduleChanges?: boolean;
   @IsBoolean() emailReminders!: boolean;
   @IsBoolean() bookingNotifications!: boolean;
 }

@@ -1,5 +1,5 @@
 import { assertOpenDate } from '../billing/billing-calendar';
-import { authenticatedWorkspace } from '../identity/request-context';
+import { authenticatedWorkspace,requestIdentity } from '../identity/request-context';
 import {AttendanceCreditService} from '../attendance/attendance-credit.service';
 import {requireSectionWrites} from '../sections/sections.service';
 import { SchedulingSafetyService, schedulingTransaction, safetyEnabled } from '../class-groups/scheduling-safety.service';
@@ -241,6 +241,7 @@ export class ClassSessionsService {
       await this.lockClassGroupSchedule(tx, organizationId, initial.classGroupId);
       await this.lockClassGroupRow(tx, organizationId, initial.classGroupId);
       const session = await this.lockSessionRow(tx, organizationId, id);
+      await this.assertInstructorAttendance(tx,organizationId,id);
 
       const existingSheet = await tx.attendanceSheet.findFirst({ where: { organizationId, classSessionId: id } });
       if (existingSheet) {
@@ -275,7 +276,7 @@ export class ClassSessionsService {
       }
       if (this.attendanceParticipation) await this.attendanceParticipation.synchronize(tx, organizationId, session, sheet, authorized);
       await tx.attendanceEvent.create({
-        data: { organizationId, attendanceSheetId: sheet.id, eventType: 'ROSTER_INITIALIZED', actorId: null }
+        data: { organizationId, attendanceSheetId: sheet.id, eventType: 'ROSTER_INITIALIZED', actorId: requestIdentity.getStore()?.instructorId?requestIdentity.getStore()!.accountId!:null }
       });
       return { data: await this.getAttendanceSnapshot(tx, organizationId, id), alreadyInitialized: false };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
@@ -331,7 +332,7 @@ export class ClassSessionsService {
         let actionEvent:{id:string};
         if(this.attendanceCredit){
           const [event]=await tx.$queryRaw<Array<{id:string}>>`INSERT INTO attendance_events(id,organization_id,attendance_sheet_id,attendance_record_id,event_type,previous_status,new_status,actor_id,occurred_at)
-           VALUES(gen_random_uuid(),${organizationId}::uuid,${sheet.id}::uuid,${item.recordId}::uuid,${current.status===null?'MARKED':'CORRECTED'}::"AttendanceEventType",${current.status}::"AttendanceStatus",${item.status}::"AttendanceStatus",NULL,clock_timestamp()) RETURNING id`;
+           VALUES(gen_random_uuid(),${organizationId}::uuid,${sheet.id}::uuid,${item.recordId}::uuid,${current.status===null?'MARKED':'CORRECTED'}::"AttendanceEventType",${current.status}::"AttendanceStatus",${item.status}::"AttendanceStatus",${requestIdentity.getStore()?.instructorId?requestIdentity.getStore()!.accountId!:null}::uuid,clock_timestamp()) RETURNING id`;
           actionEvent=event;
         }else{
         actionEvent = await tx.attendanceEvent.create({
@@ -342,7 +343,7 @@ export class ClassSessionsService {
             eventType: current.status === null ? 'MARKED' : 'CORRECTED',
             previousStatus: current.status,
             newStatus: item.status,
-            actorId: null
+            actorId: requestIdentity.getStore()?.instructorId?requestIdentity.getStore()!.accountId!:null
           }
         });
         }
@@ -396,10 +397,10 @@ export class ClassSessionsService {
       const submittedAt = new Date();
       await tx.attendanceSheet.update({
         where: { id: sheet.id },
-        data: { status: 'SUBMITTED', submittedAt, submittedByActorId: null, revision: { increment: 1 } }
+        data: { status: 'SUBMITTED', submittedAt, submittedByActorId: requestIdentity.getStore()?.instructorId?requestIdentity.getStore()!.accountId!:null, revision: { increment: 1 } }
       });
       await tx.attendanceEvent.create({
-        data: { organizationId, attendanceSheetId: sheet.id, eventType: 'ROSTER_SUBMITTED', actorId: null }
+        data: { organizationId, attendanceSheetId: sheet.id, eventType: 'ROSTER_SUBMITTED', actorId: requestIdentity.getStore()?.instructorId?requestIdentity.getStore()!.accountId!:null }
       });
       return { data: await this.getAttendanceSnapshot(tx, organizationId, id), submitted: true };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
@@ -793,6 +794,7 @@ export class ClassSessionsService {
       }
     });
     if (!session) throw new NotFoundException('Class session not found');
+    await this.assertInstructorAttendance(client,organizationId,id);
     const sheet = await client.attendanceSheet.findFirst({
       where: { organizationId, classSessionId: id },
       include: {
@@ -1052,6 +1054,12 @@ export class ClassSessionsService {
     if (result.booked) throw new ConflictException({ reasonCode: 'SESSION_HAS_BOOKINGS', message: 'This class session has confirmed make-up bookings. Resolve those bookings before changing or cancelling the session.' });
   }
 
+  private async assertInstructorAttendance(tx:Prisma.TransactionClient|PrismaService,org:string,id:string){
+    const c=requestIdentity.getStore();if(!c?.instructorId)return;
+    const [allowed]=await tx.$queryRaw<Array<{ok:boolean}>>`SELECT EXISTS(SELECT FROM class_sessions s JOIN staff_instructor_accounts b ON b.organization_id=s.organization_id AND b.instructor_id=s.instructor_id JOIN instructors i ON i.id=b.instructor_id AND i.organization_id=b.organization_id JOIN organization_memberships m ON m.organization_id=b.organization_id AND m.account_id=b.account_id WHERE s.id=${id}::uuid AND s.organization_id=${org}::uuid AND b.account_id=${c.accountId}::uuid AND b.instructor_id=${c.instructorId}::uuid AND i.status='ACTIVE' AND m.revoked_at IS NULL AND EXISTS(SELECT FROM organization_role_assignments r WHERE r.organization_id=m.organization_id AND r.account_id=m.account_id AND r.role='INSTRUCTOR')) ok`;
+    if(!allowed?.ok)throw new NotFoundException('Assigned class not found or instructor access has changed.');
+  }
+
   private async lockAttendanceSheetContext(tx: Prisma.TransactionClient, organizationId: string, sessionId: string) {
     // Shared organization -> class-group -> session lock order prevents races with session
     // edits/cancellation/rescheduling and with concurrent attendance operations.
@@ -1061,6 +1069,7 @@ export class ClassSessionsService {
     await this.lockClassGroupSchedule(tx, organizationId, initial.classGroupId);
     await this.lockClassGroupRow(tx, organizationId, initial.classGroupId);
     const session=await this.lockSessionRow(tx, organizationId, sessionId);
+    await this.assertInstructorAttendance(tx,organizationId,sessionId);
     if(session.status==='CANCELLED')throw new ConflictException({reasonCode:'SESSION_CANCELLED',message:'Cancelled session attendance remains read-only.'});
     const sheetRows = await tx.$queryRaw<Array<{ id: string }>>`
       SELECT "id" FROM "attendance_sheets"

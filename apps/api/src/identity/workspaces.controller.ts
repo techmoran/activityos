@@ -1,3 +1,5 @@
+import { requireOrganizationRegistrationApproval } from './registration-access';
+import { ClerkIdentityService } from './clerk-identity.service';
 import { registrationPolicies } from './registration-policies';
 import { BadRequestException, Body, ConflictException, Controller, Get, Post, ServiceUnavailableException } from '@nestjs/common';
 import { Transform } from 'class-transformer';
@@ -32,7 +34,7 @@ const organizationSelect = { id: true, name: true, timezone: true } as const;
 @Controller('workspaces')
 @IdentityOnly()
 export class WorkspacesController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly clerk: ClerkIdentityService) {}
 
   @Get()
   async list() {
@@ -42,15 +44,18 @@ export class WorkspacesController {
       select: { organization: { select: organizationSelect }, roles: { select: { role: true } } },
       orderBy: [{ organization: { name: 'asc' } }, { organizationId: 'asc' }]
     });
+    const bindings=await this.prisma.staffInstructorAccount.findMany({where:{accountId}});const profiles=await this.prisma.instructor.findMany({where:{id:{in:bindings.map(b=>b.instructorId)},status:'ACTIVE'},select:{id:true}});
     return { data: { accountId, workspaces: memberships.map(({ organization, roles }) => {
       const assigned = roles.map(({ role }) => role);
-      return { ...organization, roles: assigned, access: hasWorkspaceAccess(assigned) };
+      return { ...organization, roles: assigned, access: hasWorkspaceAccess(assigned),instructorAccess:assigned.includes('INSTRUCTOR')&&bindings.some(b=>b.organizationId===organization.id&&profiles.some(p=>p.id===b.instructorId)) };
     }), legal: registrationPolicies() } };
   }
 
   @Post()
   async register(@Body() dto: RegisterOrganizationDto) {
-    const accountId = requestIdentity.getStore()!.accountId!;
+    const identity = requestIdentity.getStore()!;
+    const accountId = identity.accountId!;
+    await requireOrganizationRegistrationApproval(() => this.clerk.verifiedEmail(identity.principal!.subject));
     const { commandKey, acceptedTerms, acceptedPrivacy, termsVersion, privacyVersion, ...profile } = dto;
     const fingerprint = createHash('sha256').update(JSON.stringify({ profile, acceptedTerms, acceptedPrivacy, termsVersion, privacyVersion })).digest('hex');
     return this.prisma.$transaction(async tx => {

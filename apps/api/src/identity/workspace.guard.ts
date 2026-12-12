@@ -8,6 +8,7 @@ import { IdentityService } from './identity.service';
 import { hasWorkspaceAccess, requestIdentity } from './request-context';
 
 const access = Symbol('activityos-access');
+export const InstructorAccess = () => SetMetadata(access, 'instructor');
 export const IdentityOnly = () => SetMetadata(access, 'identity');
 export const PublicHealth = () => SetMetadata(access, 'public');
 
@@ -42,8 +43,13 @@ export class WorkspaceGuard implements CanActivate {
       select: { revokedAt: true, roles: { select: { role: true } } }
     });
     const roles = membership?.roles.map(({ role }) => role) ?? [];
-    if (!membership || membership.revokedAt || !hasWorkspaceAccess(roles)) {
+    if (!membership || membership.revokedAt || (!hasWorkspaceAccess(roles)&&!(level==='instructor'&&roles.includes('INSTRUCTOR')))) {
       throw new ForbiddenException('You do not have access to this workspace.');
+    }
+    if(level==='instructor'){
+      const binding=await this.prisma.staffInstructorAccount.findUnique({where:{organizationId_accountId:{organizationId,accountId}}});
+      if(!binding||!roles.includes('INSTRUCTOR')||!await this.prisma.instructor.findFirst({where:{id:binding.instructorId,organizationId,status:'ACTIVE'},select:{id:true}}))throw new ForbiddenException('An active instructor login is required.');
+      identity.instructorId=binding.instructorId;
     }
     Object.assign(identity, { accountId, organizationId, roles });
     return true;

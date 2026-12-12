@@ -235,12 +235,12 @@ export class ParentPortalService {
     }, true);
   }
 
-  preferences(org: string, student: string, input?: { emailReminders: boolean; bookingNotifications: boolean }) {
+  preferences(org: string, student: string, input?: { emailReminders: boolean; bookingNotifications: boolean; scheduleChanges?: boolean }) {
     const accountId = requestIdentity.getStore()!.accountId!;
-    const select = { emailReminders: true, bookingNotifications: true } as const;
+    const select = { emailReminders: true, bookingNotifications: true, scheduleChanges:true } as const;
     return this.transaction(org, student, async tx => {
       if (!input) return await tx.parentPreferences.findUnique({ where: { accountId }, select }) ??
-        { emailReminders: false, bookingNotifications: false };
+        { emailReminders: false, bookingNotifications: false, scheduleChanges:false };
       return tx.parentPreferences.upsert({ where: { accountId }, create: { accountId, ...input }, update: input, select });
     }, Boolean(input));
   }

@@ -178,4 +178,85 @@ describe('Guardian invitation and student permissions (isolated PostgreSQL)', ()
     await api().post('/api/v1/families/' + link.guardianId + '/invitation/revoke').set(admin()).expect(201);
 
   });
+  it('does not consume preview messages and serializes separate delivery workers', async () => {
+    mail.mockClear();
+    const student = (await api().post('/api/v1/students').set(admin()).send({firstName:'Concurrent',lastName:'Mail fixture',guardians:[{firstName:'Concurrent',lastName:'Guardian',email:'concurrent-'+run+'@example.test',relationship:'Parent'}]}).expect(201)).body.data;
+    const link=await db.guardianStudent.findFirstOrThrow({where:{studentId:student.id}});
+    const invitation=await db.guardianInvitation.findFirstOrThrow({where:{guardianId:link.guardianId}});
+    const worker=app.get(GuardianMailWorker);
+    Object.assign(process.env,{NODE_ENV:'development',GUARDIAN_MAIL_MODE:'preview',WEB_ORIGIN:'http://localhost:3000'});
+    try {await worker.drain();expect((await db.guardianNotification.findUniqueOrThrow({where:{invitationId:invitation.id}})).attempts).toBe(0);expect(mail).not.toHaveBeenCalled();}
+    finally {Object.assign(process.env,{NODE_ENV:'test',GUARDIAN_MAIL_MODE:'fixture'});}
+    const second=new GuardianMailWorker(db,app.get(GuardianMailAdapter));
+    await Promise.all([worker.drain(),second.drain()]);
+    expect(mail).toHaveBeenCalledTimes(1);
+    expect((await db.guardianNotification.findUniqueOrThrow({where:{invitationId:invitation.id}})).attempts).toBe(1);
+  });
+  it('requires explicit resend after an ambiguous attempt ages past the provider deduplication window', async () => {
+    mail.mockClear();
+    const student=(await api().post('/api/v1/students').set(admin()).send({firstName:'Aged',lastName:'Mail fixture',guardians:[{firstName:'Aged',lastName:'Guardian',email:'aged-'+run+'@example.test',relationship:'Parent'}]}).expect(201)).body.data;
+    const link=await db.guardianStudent.findFirstOrThrow({where:{studentId:student.id}});
+    const invitation=await db.guardianInvitation.findFirstOrThrow({where:{guardianId:link.guardianId}});
+    await db.guardianInvitation.update({where:{id:invitation.id},data:{createdAt:new Date(Date.now()-24*3600000)}});
+    await db.guardianNotification.update({where:{invitationId:invitation.id},data:{attempts:1}});
+    process.env.GUARDIAN_MAIL_MODE='resend';
+    try {await app.get(GuardianMailWorker).drain();expect(mail).not.toHaveBeenCalled();expect((await db.guardianNotification.findUniqueOrThrow({where:{invitationId:invitation.id}})).failedAt).not.toBeNull();}
+    finally {process.env.GUARDIAN_MAIL_MODE='fixture';}
+  });
+
+  it('persists notification preferences, scopes history, and requires confirmation before resuming a queued email', async () => {
+    mail.mockClear();
+    await api().get('/api/v1/organization/notifications').expect(401);
+    await api().get('/api/v1/organization/notifications').set(headers(parent)).expect(403);
+    await api().patch('/api/v1/organization/notifications').set(headers(outsider,organizationId)).send({guardianInvitationsEnabled:false}).expect(403);
+    const before=(await api().get('/api/v1/organization/notifications').set(admin()).expect(200)).body.data;
+    expect(before.guardianInvitationsEnabled).toBe(true);expect(before.delivery.operational).toBe(false);
+    await api().patch('/api/v1/organization/notifications').set(admin()).send({guardianInvitationsEnabled:false}).expect(200);
+    expect((await api().get('/api/v1/organization/notifications').set(admin())).body.data.guardianInvitationsEnabled).toBe(false);
+    const student=(await api().post('/api/v1/students').set(admin()).send({firstName:'Paused',lastName:'Mail fixture',guardians:[{firstName:'Paused',lastName:'Guardian',email:'paused-'+run+'@example.test',relationship:'Parent'}]}).expect(201)).body.data;
+    const link=await db.guardianStudent.findFirstOrThrow({where:{studentId:student.id}}),invitation=await db.guardianInvitation.findFirstOrThrow({where:{guardianId:link.guardianId}});
+    await app.get(GuardianMailWorker).drain();expect(mail).not.toHaveBeenCalled();expect((await db.guardianNotification.findUniqueOrThrow({where:{invitationId:invitation.id}})).attempts).toBe(0);
+    await api().patch('/api/v1/organization/notifications').set(admin()).send({guardianInvitationsEnabled:true}).expect(409);
+    await api().patch('/api/v1/organization/notifications').set(admin()).send({guardianInvitationsEnabled:true,resumePendingInvitations:true}).expect(200);
+    await app.get(GuardianMailWorker).drain();expect(mail).toHaveBeenCalledTimes(1);
+    const history=(await api().get('/api/v1/organization/notifications/history?page=1&pageSize=10').set(admin()).expect(200)).body;
+    expect(history.data.some((row:{id:string})=>row.id===invitation.id)).toBe(true);expect(JSON.stringify(history)).not.toContain('fixture-signing');expect(JSON.stringify(history)).not.toContain('token');
+    const foreign=(await api().get('/api/v1/organization/notifications/history').set(headers(outsider,otherOrganizationId)).expect(200)).body;expect(foreign.data.some((row:{id:string})=>row.id===invitation.id)).toBe(false);
+    const policy=await db.organizationMakeUpPolicyVersion.findMany({where:{organizationId}});expect(policy).toEqual([]);
+  });
+
+  it('searches linked student names, guardian names, email and normalized phone numbers within the organization',async()=>{
+    const suffix=randomUUID().slice(0,8),lastName='Directory'+suffix;
+    const student=await db.student.create({data:{organizationId,firstName:'Aurora',lastName}});
+    const guardian=await db.guardian.create({data:{organizationId,firstName:'Ana',lastName,email:'directory-'+suffix+'@example.test',phone:'+1 (425) 555-0134'}});
+    await db.guardianStudent.create({data:{organizationId,guardianId:guardian.id,studentId:student.id,relationship:'Parent',loginEnabled:false}});
+    await db.guardian.create({data:{organizationId:otherOrganizationId,firstName:'Ana',lastName,email:'foreign-'+suffix+'@example.test',phone:'+1 (425) 555-0134'}});
+    const before=await Promise.all([db.guardianInvitation.count({where:{organizationId}}),db.guardianNotification.count(),db.guardianStudentGrant.count({where:{organizationId}})]);
+    for(const search of['Aurora '+lastName,'ana '+lastName,guardian.email!,'4255550134','(425) 555-0134']){
+      const response=await api().get('/api/v1/families').query({search,pageSize:10}).set(admin()).expect(200);
+      expect(response.body.data.guardians.map((g:any)=>g.id)).toEqual([guardian.id]);expect(response.body.data.pagination).toMatchObject({totalRecords:1,pageSize:10,totalPages:1});
+    }
+    for(const search of['%',"' OR 1=1 --"]){const response=await api().get('/api/v1/families').query({search}).set(admin()).expect(200);expect(response.body.data.guardians).toHaveLength(0)}
+    const after=await Promise.all([db.guardianInvitation.count({where:{organizationId}}),db.guardianNotification.count(),db.guardianStudentGrant.count({where:{organizationId}})]);expect(after).toEqual(before);
+  });
+  it('provides accurate bounded pagination and preserves invitation and student filters',async()=>{
+    const lastName='Page'+randomUUID().slice(0,8),student=await db.student.create({data:{organizationId,firstName:'Pagination',lastName}});
+    for(let i=0;i<13;i++){const guardian=await db.guardian.create({data:{organizationId,firstName:'Contact'+String(i).padStart(2,'0'),lastName}});await db.guardianStudent.create({data:{organizationId,guardianId:guardian.id,studentId:student.id,relationship:'Parent',loginEnabled:false}})}
+    const first=(await api().get('/api/v1/families').query({search:lastName,pageSize:10,page:1}).set(admin()).expect(200)).body.data;
+    const second=(await api().get('/api/v1/families').query({search:lastName,pageSize:10,page:2}).set(admin()).expect(200)).body.data;
+    expect(first.guardians).toHaveLength(10);expect(second.guardians).toHaveLength(3);expect(first.pagination).toEqual({page:1,pageSize:10,totalRecords:13,totalPages:2});expect(first.hasNext).toBe(true);expect(second.hasNext).toBe(false);
+    const again=(await api().get('/api/v1/families').query({studentId:student.id,pageSize:10,page:1}).set(admin()).expect(200)).body.data;expect(again.guardians.map((g:any)=>g.id)).toEqual(first.guardians.map((g:any)=>g.id));
+    const filtered=(await api().get('/api/v1/families').query({search:lastName,invitation:'OPEN'}).set(admin()).expect(200)).body.data;expect(filtered.pagination.totalRecords).toBe(0);
+    await api().get('/api/v1/families?pageSize=11').set(admin()).expect(400);
+  });
+
+  it('limits family notification visibility and retries to authorized workspace administrators',async()=>{
+    const g=await db.guardian.create({data:{organizationId,firstName:'Visibility',lastName:'Fixture'}});
+    const path='/api/v1/families/'+g.id+'/notifications';
+    await api().get(path).set(admin()).expect(200);
+    await api().get(path).set(headers(parent,organizationId)).expect(403);
+    await api().get(path).set(headers(outsider,otherOrganizationId)).expect(404);
+    await api().post(path+'/'+randomUUID()+'/retry').set(headers(parent,organizationId)).send({kind:'BOOKING',confirmed:true,idempotencyKey:randomUUID()}).expect(403);
+  });
+
 });

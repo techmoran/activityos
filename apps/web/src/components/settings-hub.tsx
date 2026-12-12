@@ -3,12 +3,13 @@ import Link from 'next/link';
 import { Building2, CalendarCheck, Bell, CreditCard, ShieldCheck, SlidersHorizontal, ArrowRight } from 'lucide-react';
 import { ManagementShell } from './management-shell';
 const items = [
+  {name:'Organization Setup',description:'Resume your setup checklist and prepare staff logins.',icon:Building2,href:'/settings/setup'},
   { name: 'Organization Profile', description: 'Business details and scheduling preferences.', icon: Building2, href: '/settings/organization-profile' },
   { name: 'Absence & Make-up Policy', description: 'Manage your organization default, scheduled changes and policy history.', icon: CalendarCheck, href: '/settings/absence-make-up-policy' },
-  { name: 'Notifications', description: 'Communication and reminder preferences.', icon: Bell },
+  { name: 'Notifications', description: 'Guardian invitations, class changes and make-up booking emails.', icon: Bell, href: '/settings/notifications' },
   { name: 'Holiday Calendar', description: 'Import holidays and manage dates your organization is closed.', icon: CalendarCheck, href: '/settings/holiday-calendar' },
   { name: 'Billing Settings', description: 'Set billing periods, discounts, payment terms and Zelle instructions.', icon: CreditCard, href: '/settings/billing-settings' },
-  { name: 'Users & Permissions', description: 'Team access and administrator permissions.', icon: ShieldCheck },
+  { name: 'Users & Permissions', description: 'Team access and administrator permissions.', icon: ShieldCheck,href:'/settings/users' },
   { name: 'General Preferences', description: 'Workspace preferences.', icon: SlidersHorizontal }
 ];
 export function SettingsHub() {

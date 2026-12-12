@@ -1,0 +1,100 @@
+# Prepared configuration, not a deployment. Import only after pilot launch gates pass.
+# Fresh database only; never supply the local ActivityOS DATABASE_URL.
+services:
+  - type: web
+    name: activityos-pilot-api
+    runtime: node
+    region: oregon
+    plan: starter
+    numInstances: 1
+    autoDeployTrigger: off
+    buildCommand: pnpm install --frozen-lockfile && pnpm exec prisma generate && pnpm --filter @activityos/api build
+    preDeployCommand: node scripts/pilot/check-environment.mjs api && pnpm exec prisma migrate deploy
+    startCommand: cd apps/api && node dist/main.js
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_VERSION
+        value: 26.13.0
+      - key: NODE_ENV
+        value: production
+      - key: API_HOST
+        value: 0.0.0.0
+      - key: DATABASE_URL
+        fromDatabase:
+          name: activityos-pilot-db
+          property: connectionString
+      - key: WEB_ORIGIN
+        sync: false
+      - key: CLERK_SECRET_KEY
+        sync: false
+      - key: CLERK_PUBLISHABLE_KEY
+        sync: false
+      - key: CLERK_ISSUER
+        sync: false
+      - key: ACTIVITYOS_REGISTRATION_MODE
+        value: invite-only
+      - key: ACTIVITYOS_PILOT_OWNER_EMAILS
+        sync: false
+      - key: ACTIVITYOS_LOCAL_POLICIES
+        value: "false"
+      - key: ACTIVITYOS_TERMS_URL
+        sync: false
+      - key: ACTIVITYOS_TERMS_VERSION
+        sync: false
+      - key: ACTIVITYOS_PRIVACY_URL
+        sync: false
+      - key: ACTIVITYOS_PRIVACY_VERSION
+        sync: false
+      # Delivery remains paused until recipient review and hosted end-to-end testing.
+      - key: GUARDIAN_MAIL_MODE
+        value: ""
+      - key: GUARDIAN_INVITATION_ORIGIN
+        sync: false
+      - key: GUARDIAN_INVITATION_SECRET
+        generateValue: true
+      # Enter each reviewed feature setting explicitly; never copy the local .env wholesale.
+      - key: MAKE_UP_BOOKING_ADMIN_ENABLED
+        sync: false
+      - key: ATTENDANCE_SECTION_WRITES_ENABLED
+        sync: false
+      - key: GROUP_CREDIT_POLICY_WRITES_ENABLED
+        sync: false
+      - key: SCHEDULING_SAFETY_ENABLED
+        sync: false
+      - key: RECURRING_SCHEDULING_ENABLED
+        sync: false
+  - type: web
+    name: activityos-pilot-web
+    runtime: node
+    region: oregon
+    plan: starter
+    numInstances: 1
+    autoDeployTrigger: off
+    buildCommand: node scripts/pilot/check-environment.mjs web && pnpm install --frozen-lockfile && pnpm --filter @activityos/web build
+    startCommand: pnpm --filter @activityos/web start:hosted
+    healthCheckPath: /sign-in
+    envVars:
+      - key: NODE_VERSION
+        value: 26.13.0
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_PUBLIC_API_URL
+        sync: false
+      - key: NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
+        sync: false
+      - key: CLERK_SECRET_KEY
+        sync: false
+      - key: NEXT_PUBLIC_CLERK_SIGN_IN_URL
+        value: /sign-in
+      - key: NEXT_PUBLIC_CLERK_SIGN_UP_URL
+        value: /sign-up
+      - key: ACTIVITYOS_LOCAL_POLICIES
+        value: "false"
+databases:
+  - name: activityos-pilot-db
+    region: oregon
+    plan: basic-1gb
+    postgresMajorVersion: "17"
+    databaseName: activityos_pilot
+    user: activityos_pilot
+    ipAllowList: []

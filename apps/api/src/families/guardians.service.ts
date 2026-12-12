@@ -146,26 +146,32 @@ export class GuardiansService {
     });
   }
 
-  async list(organizationId: string, search: string, page: number, studentId?: string, invitation?: 'OPEN') {
-    if (studentId && !await this.db.student.findUnique({ where: { id_organizationId: { id: studentId, organizationId } }, select: { id: true } })) {
-      throw new NotFoundException('Student not found.');
-    }
-    const rows = await this.db.guardian.findMany({
-      where: {
-        organizationId, ...(studentId ? { links: { some: { studentId } } } : {}),
-        ...(invitation === 'OPEN' ? {invitations: {some: {...active, expiresAt: {gt: new Date()}}}} : {}),
-        ...(search ? { AND: search.split(/\s+/).map(term => ({
-          OR: (['firstName', 'lastName', 'email', 'phone'] as const).map(field => ({ [field]: { contains: term, mode: 'insensitive' } }))
-        })) } : {})
-      },
+  async list(organizationId: string, search: string, page: number, studentId?: string, invitation?: 'OPEN', pageSize=25) {
+    if (studentId && !await this.db.student.findUnique({ where: { id_organizationId: { id: studentId, organizationId } }, select: { id: true } })) throw new NotFoundException('Student not found.');
+    const digits=search.replace(/\D/g,'');
+    const phone=digits.length>=3 && /^[+\d().\s-]+$/.test(search);
+    const terms=search.split(/\s+/).filter(Boolean).map(term=>'%'+term.replace(/[\\%_]/g,'\\$&')+'%');
+    const filters=Prisma.sql`g.organization_id=${organizationId}::uuid
+      ${studentId?Prisma.sql`AND EXISTS(SELECT FROM guardian_students gs WHERE gs.guardian_id=g.id AND gs.organization_id=g.organization_id AND gs.student_id=${studentId}::uuid)`:Prisma.empty}
+      ${invitation==='OPEN'?Prisma.sql`AND EXISTS(SELECT FROM guardian_invitations gi WHERE gi.guardian_id=g.id AND gi.organization_id=g.organization_id AND gi.revoked_at IS NULL AND gi.accepted_at IS NULL AND gi.expires_at>now())`:Prisma.empty}
+      ${phone?Prisma.sql`AND regexp_replace(COALESCE(g.phone,''),'[^0-9]','','g') LIKE ${'%'+digits+'%'}`:terms.length?Prisma.sql`AND ${Prisma.join(terms.map(term=>Prisma.sql`(concat_ws(' ',g.first_name,g.last_name,g.email,g.phone) ILIKE ${term} OR EXISTS(SELECT FROM guardian_students gs JOIN students st ON st.id=gs.student_id AND st.organization_id=gs.organization_id WHERE gs.guardian_id=g.id AND gs.organization_id=g.organization_id AND concat_ws(' ',st.first_name,st.last_name) ILIKE ${term}))`),' AND ')}`:Prisma.empty}`;
+    const {rows,totalRecords}=await this.db.$transaction(async tx=>{
+      const [counts,ids]=await Promise.all([
+        tx.$queryRaw<Array<{count:number}>>`SELECT count(*)::int count FROM guardians g WHERE ${filters}`,
+        tx.$queryRaw<Array<{id:string}>>`SELECT g.id FROM guardians g WHERE ${filters} ORDER BY g.last_name,g.first_name,g.id OFFSET ${(page-1)*pageSize} LIMIT ${pageSize}`
+      ]);
+      const rows=await tx.guardian.findMany({where:{organizationId,id:{in:ids.map(row=>row.id)}},
       select: { ...contact, links: { where: studentId ? { studentId } : undefined, select: linkFields, orderBy: { id: 'asc' } },
         invitations: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1, select: {
           id: true, relationshipIds: true, expiresAt: true, revokedAt: true, acceptedAt: true,
           notification: { select: { failedAt: true } }
         } } },
-      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }], skip: (page - 1) * 25, take: 26
-    });
-    return { preview: guardianPreviewEnabled(), hasNext: rows.length > 25, guardians: rows.slice(0, 25).map(({ invitations, links, ...guardian }) => {
+      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }]
+      });return{rows,totalRecords:counts[0].count};
+    },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
+    return { preview: guardianPreviewEnabled(), hasNext: page*pageSize<totalRecords,
+      pagination:{page,pageSize,totalRecords,totalPages:Math.ceil(totalRecords/pageSize)},
+      guardians: rows.map(({ invitations, links, ...guardian }) => {
       const latest = invitations[0];
       return { ...guardian, links: links.map(({ grant, ...link }) => ({ ...link,
         status: !link.loginEnabled ? 'LOGIN_DISABLED' : grant ? 'CONNECTED' :

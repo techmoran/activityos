@@ -222,4 +222,25 @@ describe('Authenticated workspace API (isolated PostgreSQL, fixture authenticati
     } finally { process.env = previous; }
   });
 
+  it('blocks unapproved pilot registration before creating an organization and checks current verified email', async () => {
+    const oldMode=process.env.ACTIVITYOS_REGISTRATION_MODE, oldEmails=process.env.ACTIVITYOS_PILOT_OWNER_EMAILS;
+    const count=await db.organization.count();
+    try {
+      process.env.ACTIVITYOS_REGISTRATION_MODE='invite-only';process.env.ACTIVITYOS_PILOT_OWNER_EMAILS='other@example.test';
+      const denied=await api().post(path('/workspaces')).set(headers(sessionA)).send(registration('Blocked pilot')).expect(403);
+      expect(denied.body.error.message).toContain('invite-only');
+      expect(await db.organization.count()).toBe(count);
+      process.env.ACTIVITYOS_PILOT_OWNER_EMAILS=' SHARED@example.test ';
+      const payload=registration('Approved pilot');
+      const created=await api().post(path('/workspaces')).set(headers(sessionA)).send(payload).expect(201);
+      const replay=await api().post(path('/workspaces')).set(headers(sessionA)).send(payload).expect(201);
+      expect(replay.body.data.id).toBe(created.body.data.id);
+      expect(await db.organization.count()).toBe(count+1);
+    } finally {
+      if(oldMode===undefined)delete process.env.ACTIVITYOS_REGISTRATION_MODE;else process.env.ACTIVITYOS_REGISTRATION_MODE=oldMode;
+      if(oldEmails===undefined)delete process.env.ACTIVITYOS_PILOT_OWNER_EMAILS;else process.env.ACTIVITYOS_PILOT_OWNER_EMAILS=oldEmails;
+    }
+  });
+
+
 });

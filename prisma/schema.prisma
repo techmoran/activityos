@@ -82,6 +82,14 @@ model OrganizationRegistration {
 }
 
 model Organization {
+  classReminderEmailsEnabled Boolean @default(false) @map("class_reminder_emails_enabled")
+  classReminderHours Int @default(24) @map("class_reminder_hours")
+  classReminderEnabledAt DateTime? @map("class_reminder_enabled_at") @db.Timestamptz(6)
+  sessionRescheduleEmailsEnabled Boolean @default(false) @map("session_reschedule_emails_enabled")
+  sessionCancellationEmailsEnabled Boolean @default(false) @map("session_cancellation_emails_enabled")
+  makeUpBookingConfirmationEmailsEnabled Boolean @default(true) @map("make_up_booking_confirmation_emails_enabled")
+  makeUpBookingCancellationEmailsEnabled Boolean @default(true) @map("make_up_booking_cancellation_emails_enabled")
+  guardianInvitationEmailsEnabled Boolean @default(true) @map("guardian_invitation_emails_enabled")
   guardians Guardian[]
   guardianPolicyUrl String? @map("guardian_policy_url")
   guardianPolicyVersion String? @map("guardian_policy_version")
@@ -1331,6 +1339,7 @@ model GuardianNotification {
 
 model ParentPreferences {
   accountId String @id @map("account_id") @db.Uuid
+  scheduleChanges Boolean @default(false) @map("schedule_changes")
   emailReminders Boolean @default(false) @map("email_reminders")
   bookingNotifications Boolean @default(false) @map("booking_notifications")
   account UserAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
@@ -1517,4 +1526,142 @@ model BillingCreditNote {
   invoice BillingInvoice @relation(fields: [invoiceId, organizationId, accountId], references: [id, organizationId, accountId])
   @@unique([organizationId, commandId])
   @@index([invoiceId])
+}
+
+model BookingNotification {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @map("organization_id") @db.Uuid
+ eventId String @map("event_id") @db.Uuid
+ bookingId String @map("booking_id") @db.Uuid
+ studentId String @map("student_id") @db.Uuid
+ creditId String @map("credit_id") @db.Uuid
+ guardianId String @map("guardian_id") @db.Uuid
+ accountId String @map("account_id") @db.Uuid
+ recipient String
+ kind String
+ payload Json
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ firstAttemptAt DateTime? @map("first_attempt_at") @db.Timestamptz(6)
+ attempts Int @default(0)
+ nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+ leaseUntil DateTime? @map("lease_until") @db.Timestamptz(6)
+ processedAt DateTime? @map("processed_at") @db.Timestamptz(6)
+ failedAt DateTime? @map("failed_at") @db.Timestamptz(6)
+ suppressedAt DateTime? @map("suppressed_at") @db.Timestamptz(6)
+ lastError String? @map("last_error")
+ providerMessageId String? @map("provider_message_id")
+ @@unique([eventId,recipient])
+ @@index([organizationId,createdAt], map:"booking_notifications_org_created")
+ @@index([nextAttemptAt], map:"booking_notifications_pending")
+ @@map("booking_notifications")
+}
+
+model SessionNotification {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @map("organization_id") @db.Uuid
+ eventId String @map("event_id") @db.Uuid
+ sessionId String @map("session_id") @db.Uuid
+ guardianId String @map("guardian_id") @db.Uuid
+ accountId String @map("account_id") @db.Uuid
+ recipient String
+ kind String
+ payload Json
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ firstAttemptAt DateTime? @map("first_attempt_at") @db.Timestamptz(6)
+ attempts Int @default(0)
+ nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+ leaseUntil DateTime? @map("lease_until") @db.Timestamptz(6)
+ processedAt DateTime? @map("processed_at") @db.Timestamptz(6)
+ failedAt DateTime? @map("failed_at") @db.Timestamptz(6)
+ suppressedAt DateTime? @map("suppressed_at") @db.Timestamptz(6)
+ lastError String? @map("last_error")
+ providerMessageId String? @map("provider_message_id")
+ @@unique([eventId,recipient])
+ @@index([organizationId,createdAt], map:"session_notifications_org_created")
+ @@index([nextAttemptAt], map:"session_notifications_pending")
+ @@map("session_notifications")
+}
+
+model SessionChangeEvent {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @map("organization_id") @db.Uuid
+ sessionId String @map("session_id") @db.Uuid
+ kind String
+ previousValues Json @map("previous_values")
+ payload Json
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ @@map("session_change_events")
+}
+
+model ClassReminder {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @map("organization_id") @db.Uuid
+ sessionId String @map("session_id") @db.Uuid
+ occurrenceRootId String @map("occurrence_root_id") @db.Uuid
+ startsAt DateTime @map("starts_at") @db.Timestamptz(6)
+ dueAt DateTime @map("due_at") @db.Timestamptz(6)
+ leadHours Int @map("lead_hours")
+ guardianId String @map("guardian_id") @db.Uuid
+ accountId String @map("account_id") @db.Uuid
+ recipient String
+ payload Json
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ firstAttemptAt DateTime? @map("first_attempt_at") @db.Timestamptz(6)
+ attempts Int @default(0)
+ nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+ leaseUntil DateTime? @map("lease_until") @db.Timestamptz(6)
+ processedAt DateTime? @map("processed_at") @db.Timestamptz(6)
+ failedAt DateTime? @map("failed_at") @db.Timestamptz(6)
+ suppressedAt DateTime? @map("suppressed_at") @db.Timestamptz(6)
+ lastError String? @map("last_error")
+ providerMessageId String? @map("provider_message_id")
+ @@unique([organizationId,occurrenceRootId,recipient,startsAt])
+ @@index([organizationId,createdAt], map:"class_reminders_org_created")
+ @@index([nextAttemptAt], map:"class_reminders_pending")
+ @@map("class_reminders")
+}
+
+model StaffInstructorAccount {
+ organizationId String @map("organization_id") @db.Uuid
+ accountId String @map("account_id") @db.Uuid
+ instructorId String @map("instructor_id") @db.Uuid
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ @@id([organizationId,accountId])
+ @@unique([organizationId,instructorId])
+ @@map("staff_instructor_accounts")
+}
+model StaffInvitation {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @map("organization_id") @db.Uuid
+ email String
+ role String
+ instructorId String? @map("instructor_id") @db.Uuid
+ createdBy String @map("created_by") @db.Uuid
+ commandKey String @map("command_key") @db.Uuid
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+ revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+ acceptedAt DateTime? @map("accepted_at") @db.Timestamptz(6)
+ acceptedBy String? @map("accepted_by") @db.Uuid
+ firstAttemptAt DateTime? @map("first_attempt_at") @db.Timestamptz(6)
+ attempts Int @default(0)
+ nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+ leaseUntil DateTime? @map("lease_until") @db.Timestamptz(6)
+ sentAt DateTime? @map("sent_at") @db.Timestamptz(6)
+ failedAt DateTime? @map("failed_at") @db.Timestamptz(6)
+ lastError String? @map("last_error")
+ providerMessageId String? @map("provider_message_id")
+ @@unique([organizationId,commandKey])
+ @@index([organizationId,createdAt],map:"staff_invitation_org_created")
+ @@map("staff_invitations")
+}
+model OrganizationSetupReview {
+ organizationId String @map("organization_id") @db.Uuid
+ step String
+ fingerprint String
+ evidence Json
+ reviewedBy String @map("reviewed_by") @db.Uuid
+ reviewedAt DateTime @default(now()) @map("reviewed_at") @db.Timestamptz(6)
+ @@id([organizationId,step])
+ @@map("organization_setup_reviews")
 }

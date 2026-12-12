@@ -1,5 +1,7 @@
+import {FamilyNotificationsService,type FamilyMailKind} from './family-notifications.service';
+import {PaginationQueryDto} from '../common/dto/pagination-query.dto';
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
-import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import { Equals, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import { DemoOrganizationService } from '../common/demo-organization.service';
 import { IdentityOnly } from '../identity/workspace.guard';
@@ -7,21 +9,33 @@ import { requestIdentity } from '../identity/request-context';
 import { AcceptGuardianInvitationDto, GuardianContactDto, GuardianPolicyDto, GuardianRelationshipDto, InvitationTokenDto } from './guardian.dto';
 import { GuardiansService } from './guardians.service';
 
+class RetryFamilyEmailDto {
+ @Equals(true) confirmed!:true;
+ @IsUUID() idempotencyKey!:string;
+ @IsIn(['INVITATION','BOOKING','CLASS_CHANGE','REMINDER']) kind!:FamilyMailKind;
+}
+
 class FamiliesQuery {
   @IsString() @MaxLength(150) search = '';
   @Type(() => Number) @IsInt() @Min(1) @Max(10000) page = 1;
+  @Type(() => Number) @IsIn([10,25,50]) pageSize = 25;
   @IsOptional() @IsUUID() studentId?: string;
   @IsOptional() @IsIn(['OPEN']) invitation?: 'OPEN';
 }
 
 @Controller()
 export class GuardiansController {
-  constructor(private readonly families: GuardiansService, private readonly scope: DemoOrganizationService) {}
+  constructor(private readonly families: GuardiansService, private readonly scope: DemoOrganizationService,private readonly notifications:FamilyNotificationsService) {}
 
   @Get('families')
   async list(@Query() query: FamiliesQuery) {
-    return { data: await this.families.list(await this.scope.getId(), query.search.trim(), query.page, query.studentId, query.invitation) };
+    return { data: await this.families.list(await this.scope.getId(), query.search.trim(), query.page, query.studentId, query.invitation, query.pageSize) };
   }
+
+  @Get('families/:id/notifications')
+  async notificationsView(@Param('id',ParseUUIDPipe) id:string,@Query()q:PaginationQueryDto){return{data:await this.notifications.get(await this.scope.getId(),id,q)}}
+  @Post('families/:id/notifications/:messageId/retry')
+  async retryEmail(@Param('id',ParseUUIDPipe)id:string,@Param('messageId',ParseUUIDPipe)message:string,@Body()dto:RetryFamilyEmailDto){return{data:await this.notifications.retry(await this.scope.getId(),id,message,dto.kind,dto.idempotencyKey)}}
 
   @Post('students/:id/guardians')
   async add(@Param('id', ParseUUIDPipe) id: string, @Body() dto: GuardianRelationshipDto) {

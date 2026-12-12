@@ -3,6 +3,7 @@ import React from 'react';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiRequest } from '@/lib/management-api';
+import {ManagementShell} from './management-shell';
 import { WorkspaceMenu, WorkspaceSession, WorkspaceSummary } from './workspace-session';
 
 const auth = vi.hoisted(() => ({
@@ -14,7 +15,8 @@ vi.mock('@clerk/nextjs', () => ({
   useAuth: () => auth,
   UserButton: () => <button>Account menu</button>
 }));
-vi.mock('next/navigation', () => ({ usePathname: () => '/' }));
+const route=vi.hoisted(()=>({path:'/'}));
+vi.mock('next/navigation', () => ({ usePathname: () => route.path }));
 
 const owner = { id: 'organization-1', name: 'Owner Workspace', timezone: 'America/Chicago', roles: ['OWNER'], access: true };
 const admin = { id: 'organization-2', name: 'Admin Workspace', timezone: 'America/Toronto', roles: ['ADMINISTRATOR'], access: true };
@@ -77,3 +79,5 @@ describe('Workspace session', () => {
     expect(screen.getByText('Business content')).toBeTruthy();
   });
 });
+
+it('allows an explicitly linked instructor workspace with only instructor navigation',async()=>{route.path='/instructor';try{respond([{...restricted,instructorAccess:true} as typeof owner]);render(<WorkspaceSession><ManagementShell active="sessions" title="My Classes"><p>Assigned instructor classes</p></ManagementShell></WorkspaceSession>);await screen.findByText('Assigned instructor classes');expect(screen.getByRole('link',{name:'My Classes'}).getAttribute('href')).toBe('/instructor');expect(screen.queryByRole('link',{name:'Settings'})).toBeNull();expect(screen.queryByRole('link',{name:'Students'})).toBeNull();expect(screen.queryByRole('link',{name:'Payments'})).toBeNull()}finally{route.path='/'}});
