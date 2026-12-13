@@ -1,0 +1,18 @@
+[extend]
+useDefault = true
+
+# Exact synthetic unit-test HMAC fixture, not an issued credential. Keep both
+# secret value and path constrained; never whitelist a whole file or key prefix.
+[[allowlists]]
+description = "Synthetic guardian-mail unit-test signing fixture"
+condition = "AND"
+regexTarget = "secret"
+paths = ['''^apps/api/src/families/guardian-mail\.service\.spec\.ts$''']
+regexes = ['''^fixture-signing-secret-at-least-32-characters$''']
+
+[[allowlists]]
+description = "Inert CI-only Clerk publishable key for container prerendering"
+condition = "AND"
+regexTarget = "secret"
+paths = ['''^\.github/workflows/ci\.yml$''']
+regexes = ['''^pk_test_YWN0aXZpdHlvc3Rlc3QuY2xlcmsuYWNjb3VudHMuZGV2JA$''']

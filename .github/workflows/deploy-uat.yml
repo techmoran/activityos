@@ -1,0 +1,120 @@
+name: Deploy isolated UAT
+on:
+  workflow_run:
+    workflows: [ActivityOS CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: activityos-uat-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: >-
+      vars.ACTIVITYOS_UAT_CD_ENABLED == 'true' &&
+      github.repository == 'techmoran/activityos' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == 'techmoran/activityos' &&
+       github.event.workflow_run.head_branch == 'main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: uat
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      UAT_SUBSCRIPTION_ID: a19bea86-aa82-4d2f-992f-d8b6f2f046c6
+      UAT_API_IMAGE: ''
+      UAT_WEB_IMAGE: ''
+      UAT_CLERK_PUBLISHABLE_KEY: ${{ vars.UAT_CLERK_PUBLISHABLE_KEY }}
+      UAT_CLERK_ISSUER: ${{ vars.UAT_CLERK_ISSUER }}
+      UAT_APPROVED_OWNER_EMAILS: ${{ vars.UAT_APPROVED_OWNER_EMAILS }}
+      UAT_TERMS_URL: ${{ vars.UAT_TERMS_URL }}
+      UAT_TERMS_VERSION: ${{ vars.UAT_TERMS_VERSION }}
+      UAT_PRIVACY_URL: ${{ vars.UAT_PRIVACY_URL }}
+      UAT_PRIVACY_VERSION: ${{ vars.UAT_PRIVACY_VERSION }}
+      UAT_DEPLOY_APPROVED: 'true'
+    steps:
+      - name: Resolve the exact tested main commit
+        id: revision
+        env:
+          EVENT_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          SHA="${EVENT_SHA:-$GITHUB_SHA}"
+          [[ "$SHA" =~ ^[a-f0-9]{40}$ ]]
+          COUNT=$(gh api "repos/techmoran/activityos/actions/workflows/ci.yml/runs?head_sha=$SHA&event=push&status=success" --jq '.total_count')
+          test "$COUNT" -gt 0
+          MAIN=$(gh api repos/techmoran/activityos/git/ref/heads/main --jq '.object.sha')
+          test "$SHA" = "$MAIN"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ steps.revision.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 26.13.0
+      - uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2
+        with:
+          client-id: ${{ vars.AZURE_UAT_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_UAT_TENANT_ID }}
+          subscription-id: a19bea86-aa82-4d2f-992f-d8b6f2f046c6
+      - name: Verify isolated foundation and application settings
+        id: endpoints
+        run: node scripts/azure-uat/release-preflight.mjs
+      - name: Sign in to the exact UAT image registry using OIDC
+        run: az acr login --name cractivityosuatc405
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        id: api
+        with:
+          context: .
+          file: ops/azure-uat/Dockerfile.api
+          push: true
+          platforms: linux/amd64
+          tags: cractivityosuatc405.azurecr.io/activityos-api:${{ steps.revision.outputs.sha }}
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        id: web
+        with:
+          context: .
+          file: ops/azure-uat/Dockerfile.web
+          push: true
+          platforms: linux/amd64
+          tags: cractivityosuatc405.azurecr.io/activityos-web:${{ steps.revision.outputs.sha }}
+          build-args: |
+            NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=${{ vars.UAT_CLERK_PUBLISHABLE_KEY }}
+            NEXT_PUBLIC_API_URL=${{ steps.endpoints.outputs.api_origin }}/api/v1
+      - name: Scan exact release API image
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          version: v0.76.1
+          image-ref: cractivityosuatc405.azurecr.io/activityos-api@${{ steps.api.outputs.digest }}
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          ignore-unfixed: false
+      - name: Scan exact release web image
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          version: v0.76.1
+          image-ref: cractivityosuatc405.azurecr.io/activityos-web@${{ steps.web.outputs.digest }}
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          ignore-unfixed: false
+      - name: Private migration, preservation check, then coordinated UAT rollout
+        env:
+          UAT_EXPECTED_COMMIT: ${{ steps.revision.outputs.sha }}
+          UAT_API_IMAGE: cractivityosuatc405.azurecr.io/activityos-api@${{ steps.api.outputs.digest }}
+          UAT_WEB_IMAGE: cractivityosuatc405.azurecr.io/activityos-web@${{ steps.web.outputs.digest }}
+        run: node scripts/azure-uat/deploy.mjs release
+      - name: Read-only hosted health and authorization smoke checks
+        env:
+          UAT_WEB_ORIGIN: ${{ steps.endpoints.outputs.web_origin }}
+          UAT_API_ORIGIN: ${{ steps.endpoints.outputs.api_origin }}
+        run: node scripts/azure-uat/smoke.mjs

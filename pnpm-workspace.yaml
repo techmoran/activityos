@@ -7,3 +7,13 @@ allowBuilds:
   '@prisma/client': true
   esbuild: true
   prisma: true
+
+# Security fixes required by the hosted CI/release gate. Keep the application
+# framework and deployed Prisma version unchanged; validate these transitive
+# replacements through the complete regression suite and migration rehearsal.
+overrides:
+  deepmerge-ts@7.1.5: 8.0.2
+  multer@2.4.0: 2.5.0
+  effect@3.21.0: 3.22.1
+  cross-spawn@7.0.6: 7.1.1
+  ws@8.22.1: 8.23.2

@@ -17,7 +17,7 @@ function mockLookup() {
     return new Response(JSON.stringify({ data: matches.slice((page-1)*pageSize,page*pageSize), pagination: { page, pageSize, totalRecords: matches.length, totalPages: Math.ceil(matches.length/pageSize) } }));
   }); vi.stubGlobal('fetch',fetcher); return { calls, fetcher };
 }
-function Harness({ required = false, initial = '', selectedOption, onCommit = vi.fn(), disabled = false }: { required?: boolean; initial?: string; selectedOption?: Row; onCommit?: ReturnType<typeof vi.fn>; disabled?: boolean }) {
+function Harness({ required = false, initial = '', selectedOption, onCommit = vi.fn(), disabled = false }: { required?: boolean; initial?: string; selectedOption?: Row; onCommit?: (id: string, item: Row | null) => void; disabled?: boolean }) {
   const [id,setId] = useState(initial);
   return <form onSubmit={e=>e.preventDefault()}><LookupSelect<Row> label="Entity" endpoint="/students/lookup" value={id} selectedOption={selectedOption} required={required} disabled={disabled}
     onChange={(next,item)=>{setId(next);onCommit(next,item);}} renderOption={r=>r.name}/><output data-testid="id">{id}</output><button type="submit">Save</button></form>;

@@ -1,0 +1,13 @@
+import {spawnSync} from 'node:child_process';import {appendFileSync} from 'node:fs';
+import {SUBSCRIPTION,GROUP,PREFIX} from '../../ops/azure-uat/guards.mjs';
+const run=args=>{const p=spawnSync('az',args,{encoding:'utf8'});if(p.status!==0)throw new Error('UAT foundation is not ready; no deployment attempted.');return p.stdout.trim();};
+const account=JSON.parse(run(['account','show','--query','{id:id,tenantId:tenantId}','-o','json']));if(account.id!==SUBSCRIPTION)throw new Error('Wrong subscription.');
+for(const key of ['UAT_CLERK_PUBLISHABLE_KEY','UAT_CLERK_ISSUER','UAT_APPROVED_OWNER_EMAILS','UAT_TERMS_URL','UAT_TERMS_VERSION','UAT_PRIVACY_URL','UAT_PRIVACY_VERSION'])if(!process.env[key])throw new Error('Missing environment variable '+key);
+if(!/^pk_(test|live)_/.test(process.env.UAT_CLERK_PUBLISHABLE_KEY))throw new Error('Independent hosted Clerk instance is required.');
+for(const key of ['UAT_CLERK_ISSUER','UAT_TERMS_URL','UAT_PRIVACY_URL'])if(new URL(process.env[key]).protocol!=='https:')throw new Error('Hosted HTTPS configuration required.');
+const domain=run(['containerapp','env','show','--subscription',SUBSCRIPTION,'-g',GROUP,'-n','cae-'+PREFIX,'--query','properties.defaultDomain','-o','tsv']);
+if(!/^[a-z0-9.-]+\.azurecontainerapps\.io$/.test(domain))throw new Error('Unexpected UAT domain.');
+const network=JSON.parse(run(['postgres','flexible-server','show','--subscription',SUBSCRIPTION,'-g',GROUP,'-n','pg-'+PREFIX,'--query','network','-o','json']));
+if(network.publicNetworkAccess!=='Disabled' || !network.delegatedSubnetResourceId?.endsWith('/subnets/postgres'))throw new Error('UAT database is not private.');
+if(process.env.GITHUB_OUTPUT)appendFileSync(process.env.GITHUB_OUTPUT,`web_origin=https://ca-${PREFIX}-web.${domain}\napi_origin=https://ca-${PREFIX}-api.${domain}\n`);
+console.log('Verified isolated UAT foundation and public configuration; no credentials printed.');

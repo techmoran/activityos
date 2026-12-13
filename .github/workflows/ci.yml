@@ -1,0 +1,116 @@
+name: ActivityOS CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    name: Tests and types
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-disposable-only
+          POSTGRES_DB: postgres
+        ports: [5433:5432]
+        options: >-
+          --health-cmd "pg_isready -U ci -d postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      CI_DISPOSABLE_PG_URL: postgresql://ci:ci-disposable-only@127.0.0.1:5433/postgres
+      DATABASE_URL: postgresql://ci:ci-disposable-only@127.0.0.1:5433/postgres
+      NODE_ENV: test
+      GUARDIAN_MAIL_MODE: fixture
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 26.13.0
+      - name: Install exact package manager and frozen dependencies
+        run: npm install --global pnpm@12.16.1 && pnpm install --frozen-lockfile
+      - run: pnpm exec prisma generate
+      - run: pnpm --filter @activityos/api test
+      - run: pnpm --filter @activityos/web test
+      - run: pnpm --filter @activityos/student-validation test
+      - run: pnpm --filter @activityos/api exec tsc --noEmit
+      - run: pnpm --filter @activityos/api build
+      - run: node --test scripts/pilot/check-environment.test.mjs ops/azure-uat/guards.test.mjs scripts/azure-uat/deploy.test.mjs
+      - name: Disposable PostgreSQL migrations, tenant isolation and onboarding regressions
+        run: node scripts/azure-uat/integration.mjs
+      - name: Dependency vulnerability gate
+        run: pnpm audit --audit-level high
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITLEAKS_ENABLE_COMMENTS: 'false'
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: 'false'
+  infrastructure:
+    name: Infrastructure checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Compile all deployment definitions without deploying
+        run: |
+          az bicep install
+          for template in main runtime bootstrap bootstrap-access; do
+            az bicep build --file "infra/$template.bicep" --outfile "/tmp/$template.json"
+          done
+      - name: Security policy scan
+        run: |
+          python3 -m venv /tmp/checkov
+          /tmp/checkov/bin/pip install checkov==3.4.14
+          /tmp/checkov/bin/checkov -d infra --framework bicep --compact
+      - run: node --test scripts/azure-uat/infrastructure.test.mjs
+  images:
+    name: Linux images and vulnerability scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Build API image without local data or credentials
+        run: docker build -f ops/azure-uat/Dockerfile.api -t activityos-api:ci .
+      - uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          version: v0.76.1
+          image-ref: activityos-api:ci
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          ignore-unfixed: false
+      - name: Build web image with an inert test-only public key
+        run: >-
+          docker build -f ops/azure-uat/Dockerfile.web -t activityos-web:ci
+          --build-arg NEXT_PUBLIC_API_URL=https://api.example.test/api/v1
+          --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_YWN0aXZpdHlvc3Rlc3QuY2xlcmsuYWNjb3VudHMuZGV2JA .
+      - uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          version: v0.76.1
+          image-ref: activityos-web:ci
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          ignore-unfixed: false

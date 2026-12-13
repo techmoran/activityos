@@ -1,0 +1,36 @@
+FROM node:26.13.0-alpine3.24 AS build
+RUN apk upgrade --no-cache && apk add --no-cache openssl ca-certificates
+RUN npm install --global pnpm@12.16.1
+WORKDIR /app
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY apps/api/package.json apps/api/package.json
+COPY apps/web/package.json apps/web/package.json
+COPY packages packages
+RUN pnpm install --frozen-lockfile
+COPY prisma prisma
+RUN DATABASE_URL=postgresql://build:build@127.0.0.1:1/build pnpm exec prisma generate
+COPY apps/web apps/web
+RUN mkdir -p apps/web/public
+ARG NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
+ARG NEXT_PUBLIC_API_URL
+ENV NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=$NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+# Only a noncredential sentinel is present during prerendering. The real secret
+# is supplied from private Key Vault at runtime, never as a build argument.
+RUN CLERK_SECRET_KEY=sk_test_build_only_not_a_real_secret pnpm --filter @activityos/web build
+FROM node:26.13.0-alpine3.24 AS runtime
+# Runtime needs Node only; package managers and their extra attack surface are removed.
+RUN apk upgrade --no-cache && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /opt/yarn* /usr/local/bin/yarn*
+WORKDIR /app
+COPY --from=build /app/node_modules node_modules
+COPY --from=build /app/apps/web/.next apps/web/.next
+COPY --from=build /app/apps/web/node_modules apps/web/node_modules
+COPY --from=build /app/apps/web/package.json apps/web/package.json
+COPY --from=build /app/apps/web/public apps/web/public
+COPY --from=build /app/apps/web/next.config.ts apps/web/next.config.ts
+COPY --from=build /app/packages packages
+ENV NODE_ENV=production PORT=3000 NODE_OPTIONS=--max-old-space-size=320
+USER node
+EXPOSE 3000
+HEALTHCHECK --interval=30s --start-period=90s CMD node -e "fetch('http://127.0.0.1:3000/sign-in').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+WORKDIR /app/apps/web
+CMD ["node", "node_modules/next/dist/bin/next", "start", "--hostname", "0.0.0.0"]

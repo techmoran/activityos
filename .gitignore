@@ -13,3 +13,7 @@ prisma/generated/
 
 /generated/
 .copilot-azure/
+
+.azure/
+/infra/*.json
+/infra/modules/*.json

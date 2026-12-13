@@ -96,6 +96,12 @@ function SignedInWorkspace({ children, userId, getToken }: {
 function InstructorRedirect(){useEffect(()=>{window.location.replace('/instructor')},[]);return <WorkspaceLoading label="Opening your assigned classes…"/>}
 
 export function WorkspaceSession({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  if (/^\/pilot\/(terms|privacy)$/.test(pathname)) return children;
+  return <AuthenticatedWorkspaceSession>{children}</AuthenticatedWorkspaceSession>;
+}
+
+function AuthenticatedWorkspaceSession({ children }: { children: ReactNode }) {
   const { isLoaded, userId, getToken } = useAuth();
   const pathname = usePathname();
   if (pathname === '/staff/invite' || pathname === '/family' || pathname === '/family/invite' || /^\/sign-(in|up)(\/|$)/.test(pathname) || /^\/dev-policies\/(terms|privacy)$/.test(pathname)) return children;

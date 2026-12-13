@@ -1,0 +1,29 @@
+FROM node:26.13.0-alpine3.24 AS build
+RUN apk upgrade --no-cache && apk add --no-cache openssl ca-certificates
+RUN npm install --global pnpm@12.16.1
+WORKDIR /app
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY apps/api/package.json apps/api/package.json
+COPY apps/web/package.json apps/web/package.json
+COPY packages packages
+RUN pnpm install --frozen-lockfile
+COPY prisma prisma
+RUN DATABASE_URL=postgresql://build:build@127.0.0.1:1/build pnpm exec prisma generate
+COPY apps/api apps/api
+RUN pnpm --filter @activityos/api build
+FROM node:26.13.0-alpine3.24 AS runtime
+# Runtime needs Node only; package managers and their extra attack surface are removed.
+RUN apk upgrade --no-cache && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /opt/yarn* /usr/local/bin/yarn*
+RUN apk upgrade --no-cache && apk add --no-cache openssl ca-certificates
+WORKDIR /app
+COPY --from=build /app/node_modules node_modules
+COPY --from=build /app/apps/api/dist apps/api/dist
+COPY --from=build /app/apps/api/node_modules apps/api/node_modules
+COPY --from=build /app/packages packages
+COPY --from=build /app/prisma prisma
+COPY ops/azure-uat/*.mjs ops/azure-uat/
+ENV NODE_ENV=production API_HOST=0.0.0.0 PORT=4000 NODE_OPTIONS=--max-old-space-size=320
+USER node
+EXPOSE 4000
+HEALTHCHECK --interval=30s --start-period=90s CMD node -e "fetch('http://127.0.0.1:4000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["node", "apps/api/dist/main.js"]

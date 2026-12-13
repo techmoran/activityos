@@ -4,6 +4,7 @@ import { NextResponse, type NextFetchEvent, type NextRequest } from 'next/server
 const protect = clerkMiddleware(async auth => { await auth.protect(); });
 
 export default function proxy(request: NextRequest, event: NextFetchEvent) {
+  if (/^\/pilot\/(terms|privacy)$/.test(request.nextUrl.pathname)) return NextResponse.next();
   if (process.env.NODE_ENV === 'development' && process.env.ACTIVITYOS_LOCAL_POLICIES === 'true' &&
       request.nextUrl.origin === 'http://localhost:3000' && /^\/dev-policies\/(terms|privacy)$/.test(request.nextUrl.pathname)) return NextResponse.next();
   if (request.nextUrl.pathname === '/staff/invite' || request.nextUrl.pathname === '/family/invite' || /^\/sign-(in|up)(\/|$)/.test(request.nextUrl.pathname)) return NextResponse.next();
