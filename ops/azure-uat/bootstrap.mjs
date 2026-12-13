@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { assertUatDatabase, assertPrivateHost, DATABASE_HOST, connection } from './guards.mjs';
 import { secret } from './vault.mjs';
+import { grantBootstrapAccess } from './database-access.mjs';
 const fresh = () => randomBytes(32).toString('base64url');
 let db;
 try {
@@ -30,12 +31,7 @@ try {
       const password=decodeURIComponent(u.password);if(!/^[A-Za-z0-9_-]{43}$/.test(password))throw new Error('Unexpected generated password');
       if(!rows.length)await tx.$executeRawUnsafe(`CREATE ROLE ${name} LOGIN PASSWORD '${password}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION`);
     }
-    await tx.$executeRawUnsafe('GRANT CONNECT, CREATE ON DATABASE activityos_pilot TO activityos_migrator');
-    await tx.$executeRawUnsafe('GRANT USAGE, CREATE ON SCHEMA public TO activityos_migrator');
-    await tx.$executeRawUnsafe('GRANT CONNECT ON DATABASE activityos_pilot TO activityos_runtime');
-    await tx.$executeRawUnsafe('GRANT USAGE ON SCHEMA public TO activityos_runtime');
-    await tx.$executeRawUnsafe('ALTER DEFAULT PRIVILEGES FOR ROLE activityos_migrator IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO activityos_runtime');
-    await tx.$executeRawUnsafe('ALTER DEFAULT PRIVILEGES FOR ROLE activityos_migrator IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO activityos_runtime');
+    await grantBootstrapAccess(tx);
     // Persist credentials before the role transaction commits. Retried bootstrap reuses
     // these values; it never rotates or overwrites an existing credential silently.
     if(!priorRuntime)await secret('runtime-database-url',runtimeUrl);
