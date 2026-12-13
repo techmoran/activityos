@@ -35,3 +35,19 @@ test('bootstrap privilege defaults off and CI cannot assign the bootstrap identi
  const runtimeTemplates=runtime.filter(r=>r.type==='Microsoft.App/containerApps');
  assert.ok(runtimeTemplates.every(r=>r.properties.template.revisionSuffix==="[parameters('releaseRevision')]"));
 });
+
+const databaseTemplate=JSON.parse(readFileSync(join(root,'database.json'),'utf8'));
+const database=resources(databaseTemplate);
+function dbValue(value){const match=typeof value==='string'&&value.match(/^\[variables\('([^']+)'\)\]$/);return match?databaseTemplate.variables[match[1]]:value;}
+test('cross-region database creates no replacement West US2 application resources',()=>{
+ for(const type of ['Microsoft.App/managedEnvironments','Microsoft.KeyVault/vaults','Microsoft.ContainerRegistry/registries','Microsoft.OperationalInsights/workspaces','Microsoft.ManagedIdentity/userAssignedIdentities'])assert.ok(!database.some(r=>r.type===type));
+ assert.equal(databaseTemplate.parameters.databaseLocation.defaultValue,'westus3');
+ const pg=database.find(r=>r.type==='Microsoft.DBforPostgreSQL/flexibleServers');assert.equal(pg.location,"[parameters('databaseLocation')]");assert.equal(pg.properties.network.publicNetworkAccess,'Disabled');assert.ok(dbValue(pg.properties.network.delegatedSubnetResourceId).includes('-db-wus3'));
+ const vn=database.find(r=>r.type==='Microsoft.Network/virtualNetworks');assert.deepEqual(vn.properties.addressSpace.addressPrefixes,['10.85.0.0/16']);assert.equal(dbValue(vn.properties.subnets[0].properties.addressPrefix),'10.85.1.0/27');
+});
+test('private inter-region links have no gateway transit or broad database access',()=>{
+ const peers=database.filter(r=>r.type==='Microsoft.Network/virtualNetworks/virtualNetworkPeerings');assert.equal(peers.length,2);
+ for(const peer of peers){assert.equal(peer.properties.allowVirtualNetworkAccess,true);assert.equal(peer.properties.allowForwardedTraffic,false);assert.equal(peer.properties.allowGatewayTransit,false);assert.equal(peer.properties.useRemoteGateways,false);}
+ assert.ok(database.some(r=>r.type==='Microsoft.Network/privateDnsZones/virtualNetworkLinks'));
+ const rules=database.find(r=>r.type==='Microsoft.Network/networkSecurityGroups').properties.securityRules;const app=rules.find(r=>r.name==='AppPostgres');assert.equal(dbValue(app.properties.sourceAddressPrefix),'10.84.0.0/24');assert.equal(app.properties.destinationPortRange,'5432');assert.equal(rules.find(r=>r.name==='DenyOtherInbound').properties.access,'Deny');
+});

@@ -15,9 +15,14 @@ if(cmd==='gh'){
 }
 else if(cmd==='git')console.log(args[0]==='status'?(process.env.FAKE_DIRTY==='true'?' M unexpected':''):'a'.repeat(40));
 else if(args[0]==='account')console.log(JSON.stringify({id:'a19bea86-aa82-4d2f-992f-d8b6f2f046c6'}));
-else if(args[0]==='deployment'&&args[2]==='what-if')console.log(JSON.stringify({status:'Succeeded',changes:[]}));
+else if(args[0]==='postgres'){
+ let count=0;try{count=JSON.parse(fs.readFileSync(process.env.FAKE_STATE)).capabilityCount??0;}catch{}count++;fs.writeFileSync(process.env.FAKE_STATE,JSON.stringify({capabilityCount:count}));
+ const restricted=process.env.FAKE_PG_RESTRICTED==='true'||(process.env.FAKE_PG_CHANGES==='true'&&count>1);
+ console.log(JSON.stringify([{supportedFeatures:[{name:'OfferRestricted',status:restricted?'Enabled':'Disabled'}],supportedServerVersions:[{name:'17'}],supportedServerEditions:[{name:'Burstable',supportedServerSkus:[{name:'Standard_B1ms'}]}]}]));
+}
+else if(args[0]==='deployment'&&args[2]==='what-if')console.log(JSON.stringify({status:'Succeeded',changes:process.env.FAKE_MODIFY==='true'?[{changeType:'Modify'}]:[]}));
 else if(args[0]==='deployment'&&args[1]==='sub'&&args[2]==='create'){}
-else if(args[0]==='deployment'){const i=args.indexOf('--parameters');if(i>=0){const p=JSON.parse(fs.readFileSync(args[i+1].slice(1))).parameters;fs.writeFileSync(process.env.FAKE_STATE,JSON.stringify({revision:p.releaseRevision.value}));}}
+else if(args[0]==='deployment'){const i=args.indexOf('--parameters');if(i>=0){const p=JSON.parse(fs.readFileSync(args[i+1].slice(1))).parameters;if(p.releaseRevision)fs.writeFileSync(process.env.FAKE_STATE,JSON.stringify({revision:p.releaseRevision.value}));}}
 else if(args[0]==='containerapp'&&args[1]==='list')console.log(JSON.stringify(['existing']));
 else if(args[1]==='revision'&&args[2]==='list')console.log(JSON.stringify(['old-revision']));
 else if(args[1]==='job'&&args[2]==='start')console.log(JSON.stringify({name:'execution-one'}));
@@ -54,3 +59,9 @@ test('foundation refuses red current-main CI before granting cloud access',()=>{
 test('foundation permits the approved sole-owner workflow without a second PR reviewer',()=>{const r=execute({UAT_DATABASE_ADMIN_PASSWORD:'synthetic-admin-password-at-least-32-characters',UAT_BUDGET_EMAIL:'owner@example.test'},'foundation');assert.equal(r.status,0,r.stderr);assert.ok(r.calls.some(x=>x.cmd==='az'&&x.args[0]==='deployment'&&x.args[2]==='create'));});
 test('foundation refuses an unrelated deployment approver',()=>{const r=execute({FAKE_NO_OWNER:'true'},'foundation');assert.notEqual(r.status,0);assert.ok(r.stderr.includes('owner-only'));assert.ok(!r.calls.some(x=>x.cmd==='az'&&x.args[0]==='deployment'));});
 test('foundation refuses an additional deployment approver',()=>{const r=execute({FAKE_EXTRA_REVIEWER:'true'},'foundation');assert.notEqual(r.status,0);assert.ok(r.stderr.includes('owner-only'));assert.ok(!r.calls.some(x=>x.cmd==='az'&&x.args[0]==='deployment'));});
+
+const databaseInputs={UAT_DATABASE_ADMIN_PASSWORD:'synthetic-admin-password-at-least-32-characters'};
+test('database deployment checks West US3 availability both before preview and immediately before creating',()=>{const r=execute(databaseInputs,'database');assert.equal(r.status,0,r.stderr);const probes=r.calls.map((c,i)=>c.cmd==='az'&&c.args[0]==='postgres'?i:-1).filter(i=>i>=0);const preview=r.calls.findIndex(c=>c.args.includes('what-if')),create=r.calls.findIndex(c=>c.args.includes('create'));assert.equal(probes.length,2);assert.ok(probes[0]<preview&&preview<probes[1]&&probes[1]<create);assert.ok(r.calls.filter(c=>c.args[0]==='postgres').every(c=>c.args.includes('westus3')));});
+test('database restriction stops before any resource preview or creation',()=>{const r=execute({...databaseInputs,FAKE_PG_RESTRICTED:'true'},'database');assert.notEqual(r.status,0);assert.ok(!r.calls.some(c=>c.args[0]==='deployment'));});
+test('a restriction introduced after preview still stops resource creation',()=>{const r=execute({...databaseInputs,FAKE_PG_CHANGES:'true'},'database');assert.notEqual(r.status,0);assert.ok(r.calls.some(c=>c.args.includes('what-if')));assert.ok(!r.calls.some(c=>c.args.includes('create')));});
+test('additive database deployment refuses modification of existing infrastructure',()=>{const r=execute({...databaseInputs,FAKE_MODIFY:'true'},'database');assert.notEqual(r.status,0);assert.ok(r.stderr.includes('additive only'));assert.ok(!r.calls.some(c=>c.args.includes('create')));});

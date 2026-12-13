@@ -7,8 +7,8 @@ test('accepts only exact UAT DB and strict TLS',()=>{
  assert.throws(()=>assertUatDatabase(good,{}));
 });
 test('requires private DNS in the expected subnet and rejects mixed/public answers',async()=>{
- await assertPrivateHost(DATABASE_HOST,1,async()=>[{address:'10.84.1.4'}]);
- for(const answers of [[],[{address:'8.8.8.8'}],[{address:'10.84.1.4'},{address:'8.8.8.8'}],[{address:'10.84.2.4'}],[{address:'10.84.1.40'}]])await assert.rejects(assertPrivateHost(DATABASE_HOST,1,async()=>answers));
+ await assertPrivateHost(DATABASE_HOST,1,async()=>[{address:'10.85.1.4'}]);
+ for(const answers of [[],[{address:'8.8.8.8'}],[{address:'10.85.1.4'},{address:'8.8.8.8'}],[{address:'10.84.2.4'}],[{address:'10.84.1.4'}],[{address:'10.85.1.40'}]])await assert.rejects(assertPrivateHost(DATABASE_HOST,1,async()=>answers));
 });
 test('accepts immutable UAT image digests only',()=>{
  const ref='cractivityosuatc405.azurecr.io/activityos-api@sha256:'+'a'.repeat(64);assert.equal(assertImage(ref),ref);

@@ -45,7 +45,7 @@ jobs:
       - run: pnpm --filter @activityos/student-validation test
       - run: pnpm --filter @activityos/api exec tsc --noEmit
       - run: pnpm --filter @activityos/api build
-      - run: node --test scripts/pilot/check-environment.test.mjs ops/azure-uat/guards.test.mjs scripts/azure-uat/deploy.test.mjs
+      - run: node --test scripts/pilot/check-environment.test.mjs ops/azure-uat/guards.test.mjs scripts/azure-uat/deploy.test.mjs scripts/azure-uat/database-capability.test.mjs
       - name: Disposable PostgreSQL migrations, tenant isolation and onboarding regressions
         run: node scripts/azure-uat/integration.mjs
       - name: Dependency vulnerability gate
@@ -77,7 +77,7 @@ jobs:
       - name: Compile all deployment definitions without deploying
         run: |
           az bicep install
-          for template in main runtime bootstrap bootstrap-access; do
+          for template in main runtime bootstrap bootstrap-access database; do
             az bicep build --file "infra/$template.bicep" --outfile "/tmp/$template.json"
           done
       - name: Security policy scan
