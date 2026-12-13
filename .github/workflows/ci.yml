@@ -46,6 +46,8 @@ jobs:
       - run: pnpm --filter @activityos/api exec tsc --noEmit
       - run: pnpm --filter @activityos/api build
       - run: node --test scripts/pilot/check-environment.test.mjs ops/azure-uat/guards.test.mjs scripts/azure-uat/deploy.test.mjs scripts/azure-uat/database-capability.test.mjs
+      - name: Nonsuperuser bootstrap and migration-owner privilege regression
+        run: node scripts/azure-uat/bootstrap-privileges.mjs
       - name: Disposable PostgreSQL migrations, tenant isolation and onboarding regressions
         run: node scripts/azure-uat/integration.mjs
       - name: Dependency vulnerability gate

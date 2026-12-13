@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { readdirSync,readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
+import { grantRuntimeAccess } from './database-access.mjs';
 import { assertUatDatabase,assertPrivateHost,DATABASE_HOST } from './guards.mjs';
 let db;
 const quote=x=>'"'+x.replaceAll('"','""')+'"';
@@ -36,9 +37,7 @@ try {
   const applied=await db.$queryRawUnsafe('SELECT migration_name,checksum FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL');
   if(applied.length!==migrations.size || applied.some(r=>migrations.get(r.migration_name)!==r.checksum))throw new Error('Migration readback mismatch');
   for(const {query,digest} of evidence){const [{value}]=await db.$queryRawUnsafe(query);if(createHash('sha256').update(value).digest('hex')!==digest)throw new Error('Preexisting records changed');}
-  await db.$executeRawUnsafe('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO activityos_runtime');
-  await db.$executeRawUnsafe('REVOKE ALL ON TABLE _prisma_migrations FROM activityos_runtime');
-  await db.$executeRawUnsafe('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO activityos_runtime');
+  await grantRuntimeAccess(db);
   console.log(`Verified ${applied.length} migration checksums; preserved ${evidence.length} preexisting table-value digests.`);
 } catch { console.error('UAT migration/preservation gate failed; keep applications stopped and use reviewed forward recovery.');process.exitCode=1; }
 finally { await db?.$disconnect(); }
