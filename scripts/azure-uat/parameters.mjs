@@ -2,10 +2,13 @@
 import {writeFileSync,chmodSync} from 'node:fs';
 import {assertImage,GROUP,PREFIX,SUBSCRIPTION} from '../../ops/azure-uat/guards.mjs';
 const mode=process.argv[2],out=process.argv[3];
-if(!out || !['runtime','foundation','bootstrap'].includes(mode))throw new Error('Usage: parameters.mjs runtime|foundation|bootstrap PRIVATE_OUTPUT_FILE');
+if(!out || !['runtime','foundation','bootstrap','database'].includes(mode))throw new Error('Usage: parameters.mjs runtime|foundation|bootstrap PRIVATE_OUTPUT_FILE');
 const required=k=>{const v=process.env[k];if(!v?.trim())throw new Error('Missing '+k);return v;};
 let values={prefix:PREFIX};
-if(mode==='foundation'){
+if(mode==='database'){
+ const password=required('UAT_DATABASE_ADMIN_PASSWORD');if(password.length<32)throw new Error('Fresh32+character password required');
+ values={...values,databaseAdminPassword:password};
+}else if(mode==='foundation'){
  const p=required('UAT_DATABASE_ADMIN_PASSWORD');if(p.length<32)throw new Error('Use a fresh32+character generated password.');
  values={...values,databaseAdminPassword:p,budgetEmail:required('UAT_BUDGET_EMAIL'),monthlyBudget:100,bootstrapAccessEnabled:process.env.UAT_BOOTSTRAP_ACCESS_ENABLED==='true'};
 }else if(mode==='bootstrap'){

@@ -1,9 +1,10 @@
+import {assertPostgresCapability} from './database-capability.mjs';
 import {randomBytes} from 'node:crypto';
 import {spawnSync} from 'node:child_process';import {mkdtempSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';
 import {SUBSCRIPTION,GROUP,PREFIX,assertImage} from '../../ops/azure-uat/guards.mjs';
 const mode=process.argv[2];
-if(!['foundation-preview','foundation','bootstrap','release'].includes(mode))throw new Error('Choose foundation-preview|foundation|bootstrap|release.');
-if(mode!=='foundation-preview'&&process.env.UAT_DEPLOY_APPROVED!=='true')throw new Error('Explicit hosted-UAT deployment approval is required.');
+if(!['foundation-preview','foundation','database-preview','database','bootstrap','release'].includes(mode))throw new Error('Choose foundation-preview|foundation|bootstrap|release.');
+if(!['foundation-preview','database-preview'].includes(mode)&&process.env.UAT_DEPLOY_APPROVED!=='true')throw new Error('Explicit hosted-UAT deployment approval is required.');
 const run=(args,options={})=>{
  const r=spawnSync('az',args,{encoding:'utf8',maxBuffer:8*1024*1024,...options});
  if(r.status!==0)throw new Error('Azure operation failed; details remain in private operator output. Do not reset or reopen private endpoints.');
@@ -40,7 +41,19 @@ const job=(name)=>{
  throw new Error('Private-network job timed out; inspect its state before retry.');
 };
 try{
- if(mode.startsWith('foundation')){
+ if(mode.startsWith('database')){
+  if(mode==='database')assertGithubBoundary();
+  const capability=()=>assertPostgresCapability(JSON.parse(run(['postgres','flexible-server','list-skus','--subscription',SUBSCRIPTION,'--location','westus3','-o','json'])));
+  capability();parameters('database');
+  const args=['deployment','group','what-if','--subscription',SUBSCRIPTION,'-g',GROUP,'-n',PREFIX+'-database-preview','--template-file','infra/database.bicep','--parameters','@'+params,'--result-format','ResourceIdOnly','--no-pretty-print','-o','json'];
+  const preview=JSON.parse(run(args));
+  if(preview.status!=='Succeeded'||!Array.isArray(preview.changes)||preview.changes.some(c=>!['Create','NoChange','Ignore'].includes(c.changeType)))throw new Error('Database preview must be additive only; no existing resource changes allowed');
+  console.log('Verified additive West US3 database preview: '+preview.changes.filter(c=>c.changeType==='Create').length+' creates; West US2 resources retained.');
+  if(mode==='database'){
+   capability();
+   run(['deployment','group','create','--subscription',SUBSCRIPTION,'-g',GROUP,'-n',PREFIX+'-database','--template-file','infra/database.bicep','--parameters','@'+params,'--only-show-errors']);
+  }
+ }else if(mode.startsWith('foundation')){
   if(mode==='foundation')assertGithubBoundary();
   parameters('foundation');
   const preview=JSON.parse(run(['deployment','sub','what-if','--subscription',SUBSCRIPTION,'--location','westus2','--name',PREFIX+'-preview','--template-file','infra/main.bicep','--parameters','@'+params,'--result-format','ResourceIdOnly','--no-pretty-print','-o','json']));
@@ -53,7 +66,7 @@ try{
   run(['deployment','group','create','--subscription',SUBSCRIPTION,'-g',GROUP,'-n',PREFIX+'-bootstrap','--template-file','infra/bootstrap.bicep','--parameters','@'+params,'--only-show-errors']);
   job('job-'+PREFIX+'-init');
   run(['deployment','group','create','--subscription',SUBSCRIPTION,'-g',GROUP,'-n',PREFIX+'-secret-access','--template-file','infra/bootstrap-access.bicep','--only-show-errors']);
-  const assignment=run(['deployment','sub','show','--subscription',SUBSCRIPTION,'--name',PREFIX+'-foundation','--query','properties.outputs.foundation.value.bootstrapSecretsAssignmentId','-o','tsv']);
+  const assignment=run(['deployment','group','show','--subscription',SUBSCRIPTION,'-g',GROUP,'--name',PREFIX+'-database','--query','properties.outputs.endpoints.value.bootstrapSecretsAssignmentId','-o','tsv']);
   if(!assignment.startsWith('/subscriptions/'+SUBSCRIPTION+'/resourceGroups/'+GROUP+'/providers/Microsoft.KeyVault/vaults/kv-'+PREFIX+'/providers/Microsoft.Authorization/roleAssignments/'))throw new Error('Unexpected bootstrap assignment scope');
   run(['role','assignment','delete','--subscription',SUBSCRIPTION,'--ids',assignment]);
   // Delete only this one-use credential-bearing job after verified success.

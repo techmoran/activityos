@@ -7,7 +7,7 @@ if(!/^pk_(test|live)_/.test(process.env.UAT_CLERK_PUBLISHABLE_KEY))throw new Err
 for(const key of ['UAT_CLERK_ISSUER','UAT_TERMS_URL','UAT_PRIVACY_URL'])if(new URL(process.env[key]).protocol!=='https:')throw new Error('Hosted HTTPS configuration required.');
 const domain=run(['containerapp','env','show','--subscription',SUBSCRIPTION,'-g',GROUP,'-n','cae-'+PREFIX,'--query','properties.defaultDomain','-o','tsv']);
 if(!/^[a-z0-9.-]+\.azurecontainerapps\.io$/.test(domain))throw new Error('Unexpected UAT domain.');
-const network=JSON.parse(run(['postgres','flexible-server','show','--subscription',SUBSCRIPTION,'-g',GROUP,'-n','pg-'+PREFIX,'--query','network','-o','json']));
-if(network.publicNetworkAccess!=='Disabled' || !network.delegatedSubnetResourceId?.endsWith('/subnets/postgres'))throw new Error('UAT database is not private.');
+const network=JSON.parse(run(['postgres','flexible-server','show','--subscription',SUBSCRIPTION,'-g',GROUP,'-n','pg-'+PREFIX,'--query','{network:network,location:location}','-o','json']));
+if(network.location!=='westus3' || network.network.publicNetworkAccess!=='Disabled' || network.network.delegatedSubnetResourceId!==`/subscriptions/${SUBSCRIPTION}/resourceGroups/${GROUP}/providers/Microsoft.Network/virtualNetworks/vnet-${PREFIX}-db-wus3/subnets/postgres`)throw new Error('UAT database is not private.');
 if(process.env.GITHUB_OUTPUT)appendFileSync(process.env.GITHUB_OUTPUT,`web_origin=https://ca-${PREFIX}-web.${domain}\napi_origin=https://ca-${PREFIX}-api.${domain}\n`);
 console.log('Verified isolated UAT foundation and public configuration; no credentials printed.');

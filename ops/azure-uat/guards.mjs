@@ -13,7 +13,7 @@ export function assertUatDatabase(value, env = process.env) {
 }
 export async function assertPrivateHost(host, subnet, resolver = lookup) {
   const addresses = await resolver(host, {all:true});
-  if (!addresses.length || addresses.some(({address}) => !new RegExp('^10\\.84\\.' + subnet + '\\.(?:[0-9]|[12][0-9]|3[01])$').test(address))) throw new Error('Private DNS verification failed; no operation attempted.');
+  if (!addresses.length || addresses.some(({address}) => !new RegExp('^10\\.' + (subnet === 1 ? '85' : '84') + '\\.' + subnet + '\\.(?:[0-9]|[12][0-9]|3[01])$').test(address))) throw new Error('Private DNS verification failed; no operation attempted.');
 }
 export function assertImage(image) {
   if (!/^cractivityosuatc405\.azurecr\.io\/activityos-(api|web)@sha256:[a-f0-9]{64}$/.test(image)) throw new Error('Use an immutable digest from the exact UAT registry.');
